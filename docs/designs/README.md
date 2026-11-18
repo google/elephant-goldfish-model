@@ -30,6 +30,7 @@ operational guardrails.
 | [multi_harness_support.md](multi_harness_support.md)<br>Proposed integration requirements and verification gates for Hermes Agent, OpenClaw, and Delta; native support remains unverified. | [@Seburan](https://github.com/Seburan), [@yathamsriram243-blip](https://github.com/yathamsriram243-blip) | [Harness Architecture](../harnesses.md) |
 | [plugin_listing_presentation.md](plugin_listing_presentation.md)<br>Proposed listing text, starter prompts, and packaged skill assets without workflow-body changes. | [@n3wth](https://github.com/n3wth) | Plugin presentation (#122) |
 | [egm_chat.md](egm_chat.md)<br>Proposed document-first skill (`egm-in-chat`) in one OpenAI plugin for ChatGPT web and desktop, with capability checks, same-context critique, and evaluation evidence. | [@n3wth](https://github.com/n3wth) | `egm-in-chat` (#414, #460) |
+| [implementation_verification.md](implementation_verification.md)<br>Proposed fresh-context check of one implementation change against the approved design it implements, with test evidence bound to the reviewed commit. | [@karthik-0306](https://github.com/karthik-0306) | `egm-verify` (#436) |
 
 ## Declined Directions
 
