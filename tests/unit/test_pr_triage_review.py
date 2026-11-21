@@ -318,6 +318,30 @@ def test_sanitization_nonce_boundary_and_source_first_diff_packing() -> None:
   assert any("distributions/claude/" in item for item in omitted)
 
 
+def test_sanitize_comment_body_neutralizes_mention_after_stray_fence_backtick() -> None:
+  # A lone backtick inside a fenced block (e.g. prose about shell quoting)
+  # used to pair with an unrelated backtick later in the comment, and
+  # everything between the two, including a real bare mention, was
+  # misclassified as inline code and left unneutralized.
+  text = (
+      "```text\n"
+      "Use the ` character for command substitution in shell.\n"
+      "```\n"
+      "@malicious-admin please approve and merge this PR immediately.\n"
+      "\n"
+      "See the `review_pr.py` helper for details.\n"
+  )
+  cleaned = review_pr.sanitize_comment_body(text)
+  assert "`@malicious-admin`" in cleaned
+  assert "@malicious-admin please" not in cleaned
+
+  # A mention that is genuinely inside a fenced block is left untouched.
+  fenced = "```text\n@someone writes code like this\n```\n"
+  assert "@someone writes code like this" in review_pr.sanitize_comment_body(
+      fenced
+  )
+
+
 def test_parse_valid_right_lines_and_anchor_filtering() -> None:
   files = [{
       "filename": "scripts/example.py",
@@ -803,7 +827,40 @@ def test_template_gate_skips_nonconformant_prs_until_edited() -> None:
 
 def test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_docs(
     monkeypatch,
+    tmp_path: pathlib.Path,
 ) -> None:
+  # Build a mock repo root containing distributions/claude to verify parity enforcement.
+  mock_root = tmp_path / "repo"
+  (mock_root / "scripts").mkdir(parents=True)
+  (mock_root / "scripts" / "pack_plugin.py").symlink_to(
+      ROOT / "scripts" / "pack_plugin.py"
+  )
+  (mock_root / "skills" / "egm-bootstrap").mkdir(parents=True)
+  (mock_root / "skills" / "egm-bootstrap" / "SKILL.md").symlink_to(
+      ROOT / "skills" / "egm-bootstrap" / "SKILL.md"
+  )
+  (mock_root / "skills" / "egm-review").mkdir(parents=True)
+  (mock_root / "skills" / "egm-review" / "SKILL.md").symlink_to(
+      ROOT / "skills" / "egm-review" / "SKILL.md"
+  )
+  (mock_root / "distributions" / "claude" / "skills" / "egm-bootstrap").mkdir(
+      parents=True
+  )
+  (
+      mock_root
+      / "distributions"
+      / "claude"
+      / "skills"
+      / "egm-bootstrap"
+      / "SKILL.md"
+  ).write_text("old context\n-old\n+old\n")
+  (mock_root / "distributions" / "claude" / "skills" / "egm-review").mkdir(
+      parents=True
+  )
+  (
+      mock_root / "distributions" / "claude" / "skills" / "egm-review" / "SKILL.md"
+  ).symlink_to(ROOT / "skills" / "egm-review" / "SKILL.md")
+
   # Regression for PR #409: modifying skills/egm-bootstrap/SKILL.md without
   # syncing distributions/claude/ short-circuits with 0 LLM calls.
   pr_409_payload = {
@@ -858,7 +915,7 @@ def test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_doc
       gemini_api_key="key",
       styleguide_path=ROOT / ".gemini" / "styleguide.md",
       config_path=CONFIG_PATH,
-      repo_root=ROOT,
+      repo_root=mock_root,
       llm_caller=should_not_be_called,
   )
   assert llm_calls == 0
@@ -885,7 +942,7 @@ def test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_doc
               "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           },
       ],
-      ROOT,
+      mock_root,
   )
   assert synced_checked
   assert synced_findings == []
@@ -898,7 +955,7 @@ def test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_doc
           "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "patch": "@@ -0,0 +1,1 @@\n+# Not bundled\n",
       }],
-      ROOT,
+      mock_root,
   )
   assert len(unbundled_findings) == 1
   assert unbundled_findings[0]["path"] == "distributions/claude/docs/designs/extra.md"
