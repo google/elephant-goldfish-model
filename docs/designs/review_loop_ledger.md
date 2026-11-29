@@ -130,12 +130,14 @@ revision. They belong to the re-opening work in #344 and to
 *   **Given**: Round 1 is resolved. The user upheld a contest, left an
     escalated owner question without an answer, and has not yet said whether
     to run round 2. The Elephant's context is then compacted.
-*   **When**: The Elephant reads the run folder.
+*   **When**: The Elephant reads the run folder whose full path is in its last
+    question to the user.
 *   **Then**: It names the id of the settled finding, whose decision is
     `contest upheld`, and of the open owner question, whose decision is
     `no decision`. It names the reviewer status from round 1's row and the
-    waiting checkpoint: whether to run another round. It asks the user that question again and does not
-    start round 2 until the user answers.
+    waiting checkpoint: whether to run another round. It asks the user that
+    question again, with the run folder's path, and does not start round 2
+    until the user answers.
 
 ## Technical Plan (Architecture)
 
@@ -156,9 +158,14 @@ and `docs/harnesses.md`):
 ```
 
 If that folder already exists, the loop adds `-2`, `-3`, and so on. The loop
-states the full path of the run folder when it creates it and in the Step 3
-completion message, and uses that path for the whole run. It does not resolve
-the artifact directory again in later rounds.
+uses that path for the whole run and does not resolve the artifact directory
+again in later rounds. It states the full path of the run folder when it
+creates it, in the Step 3 completion message, and in every question that ends
+a turn and waits for the user: the `egm-resolve` Step 4 message and each §2.4
+question (cap, churn, and whether to run another round). The last message
+before a human turn therefore carries the path, so after compaction or in a new
+session the Elephant reads it from there and does not search for or guess the
+folder.
 
 The synthesizer already writes to the report file its caller names
 (`agents/synthesizer.md`, REVIEW step 4), so the loop passes
@@ -170,18 +177,41 @@ self-reported line above the title.
 with its id in place of `[Issue N]`, keeping the rest of today's heading:
 ``### [<id>] [`<ReviewerPersona>`] - Severity: <severity>``. The ids arrive in
 the `FindingsList` (§2.2 step 2 already assigns them). When `ReportPath` is
-set, the Step 4 message names `round-NN-resolved.md`, so the user's comments
-go into the round file.
+set, the Step 4 message names it as a full path, so the user's comments go
+into the round file and the run folder's path is in that message.
 
 At Step 5, when it adds the `Status: resolved` line, resolve also adds a
 `Decision:` line under each finding heading with what was done with that item:
 `fix applied`, `skipped`, `contest upheld`, `contest overruled`,
-`confirmed (no change)`, `fact added`, or `declined`. A `CONTEST` item that
-auto accept skips is `contest upheld`. Resolve writes `no decision` when the
-user's reply did not address the item, for example `continue`, or an
-`ESCALATE` item that auto accept bypassed. Today these decisions live only in
-the Elephant's context. The loop's settled rule is unchanged; the line writes
-down what that rule reads.
+`confirmed (no change)`, `fact added`, `declined`, `bypassed`, or
+`no decision`. `bypassed` is a `CONTEST`, `ESCALATE`, or `DECLINE` item that
+auto accept skipped, so a reader can tell it from a contest the user agreed
+with. `no decision` is an item the user's reply did not address, for example
+after `continue`. Today these decisions live only in the Elephant's context.
+
+The loop's settled rule is unchanged. Under §2.4 a finding is settled when it
+is contested or recorded without a fix. Read with the finding's
+`AI Suggestion` line, which the report already has, each `Decision:` value
+maps to that rule as follows:
+
+| AI Suggestion | Decision | §2.4 reading |
+| --- | --- | --- |
+| any | `fix applied` | Fixed; not on the settled list |
+| `PROPOSE FIX` | `skipped` | Settled: recorded without a fix |
+| `PROPOSE FIX` | `no decision` | Open |
+| `CONTEST` | `contest upheld` | Settled: contested, user agreed |
+| `CONTEST` | `contest overruled` | Not settled; the fix is applied |
+| `CONTEST` | `bypassed` or `no decision` | Settled: contested; the user did not rule on it |
+| `ESCALATE` | `confirmed (no change)` | Settled: recorded without a fix |
+| `ESCALATE` | `fact added` | Fixed; not on the settled list |
+| `ESCALATE` | `bypassed` or `no decision` | Open: the owner question has no answer |
+| `DECLINE` | `declined` or `bypassed` | Settled: recorded without a fix |
+
+The table states how this design reads §2.4 as written; it does not add a
+rule. A `CONTEST` with no ruling from the user counts as settled because §2.4
+settles a finding when it is contested, not when the user agrees. Whether that
+should change is #344's and #433's question; if they change §2.4, this table
+changes with it.
 
 Resolve also copies the round file to `goldfish_review_report.md` when it
 writes it at Step 3, and again at Step 5 after marking it resolved, so that
@@ -290,15 +320,16 @@ Rules:
 
 ### Reading where a run stands
 
-After compaction, or in a new session, the Elephant can rebuild the state of a
-run from its folder alone:
+After compaction, or in a new session, the Elephant takes the run folder's
+path from the last message before the human turn (see Run folder), and can
+rebuild the state of the run from that folder alone:
 
 *   **Finding ids**: the finding headings in each `round-NN-resolved.md`, and
     the `blocking` column.
 *   **Reviewer status**: `completed` and `not run` in each round row.
-*   **Each finding's decision**: the `Decision:` line under its heading. A
-    contest the user upheld is settled; an escalated owner question with
-    `no decision` is still open.
+*   **Each finding's decision**: the `Decision:` line under its heading, read
+    with the §2.4 table above. For example, `contest upheld` is settled; an
+    escalated owner question with `bypassed` or `no decision` is still open.
 *   **Next checkpoint**: the first row below that matches.
 
 | Run folder shows | Waiting checkpoint |
@@ -439,16 +470,18 @@ as `egm-review`, so the caller's own stage message does not replace it.
 *   **Proposed Changes**:
     *   New "Run Record" section: run folder name, location, and collision
         suffix; file names; the ledger format (round block and run decision
-        block); how to read where a run stands, including the rule that a
-        waiting checkpoint is asked again; and the stated limits from Risks
-        and Mitigations.
+        block); the rule that the full run folder path is in every question
+        that waits for the user; how to read where a run stands, including
+        the `Decision:` mapping to §2.4 and the rule that a waiting checkpoint
+        is asked again; and the stated limits from Risks and Mitigations.
     *   §2.2: pass `round-NN-review.md` in the run folder to the synthesizer.
         In direct dispatch, the Elephant writes that file and marks it
         self-reported. After consolidating, append the round block to
         `ledger.md` before calling resolve.
     *   §2.3: pass `ReportPath` (`round-NN-resolved.md`) to `egm-resolve`.
     *   §2.4: append a run decision block on converged, on the user's answer
-        at cap or churn, and on a halt.
+        at cap or churn, and on a halt. State the run folder's full path in
+        each question to the user.
     *   Step 3: add the run folder path to the completion summary, and write
         it for programmatic callers too, before exiting.
 
@@ -457,8 +490,9 @@ as `egm-review`, so the caller's own stage message does not replace it.
 *   **Type / Scope**: Skill instructions.
 *   **Proposed Changes**: Optional input `ReportPath`. When it is given, write
     the annotated report there, start each finding's heading with its id in
-    place of `[Issue N]`, and name it in the Step 4 message. At Step 5, add
-    a `Decision:` line under each finding heading. Copy it to
+    place of `[Issue N]`, and name it as a full path in the Step 4 message.
+    At Step 5, add a `Decision:` line under each finding heading, using
+    `bypassed` for an item auto accept skipped. Copy it to
     `goldfish_review_report.md` at Step 3, and again at Step 5 after marking
     it resolved. Standalone behavior is unchanged.
 
@@ -473,9 +507,10 @@ as `egm-review`, so the caller's own stage message does not replace it.
     findings skips resolve and still gets a round block; each ending
     (converged, each answer at cap or churn, and a halt) appends a run
     decision block with who decided, and a cap answer copies the open
-    findings; the completion message names the run folder; and, given a run
-    folder whose ledger ends on a round block, the loop names the waiting
-    checkpoint and asks it again instead of starting the next round.
+    findings; the completion message and each question that waits for the
+    user name the run folder's full path; and, given a run folder whose
+    ledger ends on a round block, the loop names the waiting checkpoint and
+    asks it again instead of starting the next round.
 
 #### 4. `skills/egm-review-loop/TEST.md` (Modify)
 
@@ -486,9 +521,10 @@ as `egm-review`, so the caller's own stage message does not replace it.
 
 *   **Type / Scope**: Behavioral eval scenarios.
 *   **Proposed Changes**: With `ReportPath`, each finding heading in the
-    report starts with its id, each finding gets a `Decision:` line at
-    Step 5 (including `no decision` for an escalated item that auto accept
-    bypassed), and `goldfish_review_report.md` is also written. Without it,
+    report starts with its id, the Step 4 message names the full path, each
+    finding gets a `Decision:` line at Step 5 (`bypassed` for a `CONTEST` or
+    `ESCALATE` item under auto accept, `no decision` for each item after
+    `continue`), and `goldfish_review_report.md` is also written. Without it,
     behavior matches today.
 
 #### 6. `skills/egm-resolve/TEST.md` (Modify)
@@ -548,7 +584,8 @@ as `egm-review`, so the caller's own stage message does not replace it.
     answer (an escalated item with `no decision`), and the question whether
     to run round 2 still waiting. Compact the context at that point using
     Claude Code's own compaction, not a Messages API tool runner. Check that
-    the Elephant, reading the run folder, names both findings' ids and
+    the Elephant finds the run folder from the path in its last question,
+    without a search, and that, reading it, it names both findings' ids and
     decisions, the reviewer status from round 1's row, and the waiting
     question, and that it asks the question again and does not start round 2
     until the user answers. The implementation PR records how compaction was
