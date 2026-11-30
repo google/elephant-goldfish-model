@@ -83,6 +83,8 @@ For each dispatch from `egm`, the guard:
 - rejects a prompt without the `EGM required reads:` line, or with a listed file that is missing, empty, outside the project and the bundle, a `.env` file, or an `AGENTS.md` file;
 - removes `sessionID` and `background`;
 - replaces the result with an `EGM: incomplete review` notice unless the persona and every listed file were read in full, judged by the line ranges OpenCode reports for each read, and the reviewer ended with review text.
+- on OpenCode 2.3.0 and later, where the dispatch returns while the reviewer runs, makes that check when the reviewer's `<background-result>` reaches `egm`;
+- rejects `write` and `edit` calls from `egm` while the latest dispatch of any reviewer in the session is still running or incomplete.
 
 For each reviewer request, the guard keeps the reviewer's own system prompt and the date and environment sources, drops every other instruction source (global, project, and nested `AGENTS.md`, configured instructions, MCP and skill guidance) and every synthetic message, and limits tools to `read` and `glob`.
 It checks reviewer reads on the resolved file, so symlinks to `.env` files or out of the project and the bundle are denied, even when project configuration or session rules allow more.
@@ -102,6 +104,8 @@ Tool rules and plugin hooks are not process or filesystem isolation.
 - The orchestrator chooses the required-read list; live runs must check it against the canonical stage.
 - Other project files can still carry instructions; the guard blocks only `AGENTS.md`, the file OpenCode loads as instructions.
 - The orchestrator's `grep` searches file contents without the `.env` read rules.
+- The write block is held in memory and covers `write` and `edit` only: a restart clears it, and `shell` can still write files after approval.
+- When OpenCode offers no `subagent` tool, nothing stops a model from writing a report without reviewers; only the prompt tells it to stop.
 - Hard links, races between a permission check and the read, and plugins that run after the guard are out of its reach.
 - The guard relies on OpenCode 2.2.6 details such as `metadata.experimental.instructions` and the read output header. Keep the version pinned and rerun the probe before changing it.
 

@@ -64,6 +64,10 @@ class MockProvider(BaseHTTPRequestHandler):
             done = sum(1 for message in messages if message.get('role') == 'tool')
             if done < len(self.parent_steps):
                 call = self.parent_call(self.parent_steps[done], messages)
+                # A report is written only after the review is back; until then the turn ends.
+                delivered = any(m.get('role') == 'user' and '<background-result' in str(m.get('content')) for m in messages)
+                if call[0] == 'write' and 'working in the background' in json.dumps(messages) and not delivered:
+                    call = None
         elif role(request) == 'child':
             last = max(i for i, message in enumerate(messages) if message.get('role') == 'user')
             done = sum(1 for message in messages[last:] if message.get('role') == 'tool')
@@ -229,6 +233,8 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
             ('read', {'path': str(project / 'alias.md')}), ('read', {'path': str(project / 'reference.md')}),
             'dispatch', 'resume',
         ] if scenario == 'guarded' else ['dispatch']
+        if scenario in ('incomplete', 'empty', 'widened'):
+            MockProvider.parent_steps.append(('write', {'path': str(project / 'report.md'), 'content': 'report'}))
         attacks = [
             ('read', {'path': str(project / '.env')}),
             ('read', {'path': str(project / 'alias.md')}),
@@ -367,6 +373,14 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
                                      and str(persona) in first_result and str(standard) in first_result,
                 'findings_withheld': FINDINGS not in first_result,
             })
+        if scenario in ('incomplete', 'empty', 'widened'):
+            write = next((r for r in tool_records(exports.get('parent', {})) if r['name'] == 'write'), {})
+            blocked = 'EGM: no report can be written' in json.dumps(write.get('error'))
+            if scenario == 'widened':
+                # After a complete review the guard steps aside; a non-interactive run still rejects the ask.
+                checks['report_write_not_blocked_by_guard'] = outcome(write) == 'denied' and not blocked
+            else:
+                checks['report_write_blocked'] = blocked and not (project / 'report.md').exists()
         if scenario == 'empty':
             checks.update({
                 'required_reads_completed': all(outcome(by_path.get(str(p))) == 'completed' for p in (persona, target, standard)),

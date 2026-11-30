@@ -158,6 +158,14 @@ export default {
     // Reviewers still running when their dispatch returned (child sessionID -> dispatch).
     const awaiting = new Map<string, Review>()
     const verdicts = new Map<string, string[]>()
+    const reported = new Set<string>()
+    // Latest dispatch of each reviewer per orchestrator session (sessionID -> reviewer -> state).
+    // In memory only: after a restart nothing is held back.
+    const reviews = new Map<string, Map<string, "running" | "incomplete" | "complete">>()
+    const record = (sessionID: string, agent: string, state: "running" | "incomplete" | "complete") => {
+      if (!reviews.has(sessionID)) reviews.set(sessionID, new Map())
+      reviews.get(sessionID)!.set(agent, state)
+    }
     const incomplete = async (child: string | undefined, { agent, prompt }: Review) => {
       const ranges = new Map<string, [number, number][]>()
       let finalText = ""
@@ -193,7 +201,7 @@ export default {
     const reviewOf = async (child: string): Promise<Review | undefined> => {
       if (awaiting.has(child)) return awaiting.get(child)
       const session = await ctx.session.get({ sessionID: child }).catch(() => undefined)
-      const agent = session?.agent ?? session?.data?.agent
+      const agent = session?.agent
       if (!isReviewer(agent)) return undefined
       const first = (await ctx.session.context({ sessionID: child })).find((message: any) => message.type === "user")
       return { agent, prompt: first?.text ?? "" }
@@ -201,7 +209,7 @@ export default {
     // OpenCode 2.3.0 and later run reviewers in the background and deliver each one's last reply to
     // the orchestrator as a <background-result> message, so the review is checked when it arrives.
     const RESULT = /<background-result kind="subagent" sessionID="(ses_[A-Za-z0-9]+)" state="([a-z]+)"([^>]*)>\n?([\s\S]*?)\n?<\/background-result>/g
-    const checkResults = async (text: string) => {
+    const checkResults = async (text: string, sessionID: string) => {
       let checked = text
       for (const [block, child, state, rest] of text.matchAll(RESULT)) {
         const review = await reviewOf(child)
@@ -210,6 +218,11 @@ export default {
           verdicts.set(child, state === "completed" ? await incomplete(child, review) : [`ended as ${state}`])
         }
         const reasons = verdicts.get(child)!
+        // A reviewer dispatched again reports under a new child; an older result must not overwrite it.
+        if (awaiting.has(child) && !reported.has(child)) {
+          reported.add(child)
+          record(sessionID, review.agent, reasons.length ? "incomplete" : "complete")
+        }
         if (!reasons.length) continue
         const open = `<background-result kind="subagent" sessionID="${child}" state="${state}"${rest}>`
         checked = checked.replace(block, `${open}\n${noticeFor(review.agent, reasons)}\n</background-result>`)
@@ -225,8 +238,12 @@ export default {
         live.get(event.sessionID)?.clear()
         for (const message of event.messages ?? []) {
           if (message.role !== "user") continue
-          if (typeof message.content === "string") message.content = await checkResults(message.content)
-          else for (const part of message.content ?? []) if (part.type === "text" && part.text) part.text = await checkResults(part.text)
+          if (typeof message.content === "string") message.content = await checkResults(message.content, event.sessionID)
+          else {
+            for (const part of message.content ?? []) {
+              if (part.type === "text" && part.text) part.text = await checkResults(part.text, event.sessionID)
+            }
+          }
         }
       }
       await contextHook(event)
@@ -241,6 +258,16 @@ export default {
         const target = real(resolve(String(event.input.path), directory))
         if (!target || !(await rootsOf(event.sessionID)).some((root) => within(target, root))) {
           throw new Error("EGM: reviewers may only glob inside the project and the EGM bundle")
+        }
+      }
+      // The prompt tells the orchestrator to stop on an incomplete review; this holds it to that.
+      if (event.agent === primary && (event.tool === "write" || event.tool === "edit")) {
+        const open = [...(reviews.get(event.sessionID) ?? [])].filter(([, state]) => state !== "complete")
+        if (open.length) {
+          throw new Error(
+            `EGM: no report can be written yet. ${open.map(([agent, state]) => `${agent} is ${state}`).join(", ")}. ` +
+              "Wait for a running reviewer's result; dispatch an incomplete reviewer again or stop and tell the user.",
+          )
         }
       }
       if (event.tool !== "subagent" || event.agent !== primary || !isReviewer(event.input?.agent)) return
@@ -275,9 +302,11 @@ export default {
       const review = { agent, prompt: event.input.prompt }
       if (child && event.result?.metadata?.status === "running") {
         awaiting.set(child, review)
+        record(event.sessionID, agent, "running")
         return
       }
       const reasons = await incomplete(child, review)
+      record(event.sessionID, agent, reasons.length ? "incomplete" : "complete")
       if (!reasons.length) return
       const notice = noticeFor(agent, reasons)
       event.result = {
