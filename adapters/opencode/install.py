@@ -206,15 +206,18 @@ def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_pro
             ("read", "*.env.example", "allow"),
             ("glob", "*", "allow"), ("grep", "*", "allow"), ("question", "*", "allow"),
             ("skill", "*", "deny"), ("skill", "egm-*", "allow"),
-            # The guard plugin grants each reviewer dispatch as a session rule; without it, none starts.
-            # The per-reviewer denies keep OpenCode 2.2.6 from dropping the subagent tool altogether.
-            ("subagent", "*", "deny"), *(("subagent", key, "deny") for key in personas),
+            # A deny would hide the subagent tool from the orchestrator. The guard plugin allows the
+            # dispatches it has checked and denies the rest.
+            ("subagent", "*", "ask"),
             ("external_directory", "*", "ask"), ("external_directory", f"{bundle}/*", "allow"),
         ),
         "system": f"Read {bundle / 'docs/opencode_v2.md'} first. " + location
         + "Follow the canonical skill. Dispatch reviewers directly with the subagent tool: "
         "set agent to the registered persona name and supply description and prompt. "
-        "Never pass sessionID or background; every review starts a fresh foreground child session. "
+        "Never pass sessionID or background; every review starts a fresh child session. "
+        "OpenCode 2.3.0 and later return from the dispatch while the reviewer runs: wait for each reviewer's "
+        "<background-result> message before you synthesize, and never write a report from a dispatch "
+        "that has not reported back. "
         "Pass only the task, absolute resource paths, target, standards, and selected reading list, "
         "not conversation history. End every reviewer prompt with a line \"EGM required reads:\" "
         "followed by one \"- <absolute path>\" line for each file the canonical stage requires that "

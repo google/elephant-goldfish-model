@@ -50,7 +50,8 @@ Resolve `agents/`, `resources/`, and `docs/` against that root, and `references/
 Resolve user files and outputs against the project directory. Never substitute project files for bundled personas.
 
 Dispatch reviewers directly from `egm` with the `subagent` tool. Set `agent` to the persona's canonical frontmatter name and supply `description` and `prompt`.
-Never pass `sessionID` or `background`; every review is a fresh foreground child session.
+Never pass `sessionID` or `background`; every review is a fresh child session.
+OpenCode 2.3.0 and later return from the dispatch while the reviewer runs and deliver its last reply as a `<background-result>` message. Wait for every reviewer's result before synthesis.
 The primary agent performs synthesis and writes reports; no nested synthesizer adapter is installed.
 Bootstrap worker and scout delegation is outside this adapter's scope. Stop if bootstrap requires them; do not substitute a reviewer or simulate the missing worker.
 
@@ -75,7 +76,7 @@ Preserve each readiness, section, and stage approval gate. Ask one plain-text qu
 
 ## Guard plugin
 
-The generated configuration denies `subagent` to `egm` for every reviewer. The `egm-guard` plugin grants each validated dispatch as a session rule on the parent session and revokes it afterwards, so without the plugin no reviewer starts, even under `opencode run --auto`.
+The generated configuration asks before every `subagent` call from `egm`; a deny would hide the tool from the orchestrator on OpenCode 2.4.2 and later. The `egm-guard` plugin allows each dispatch it has validated and denies every other one. Without the plugin the rule stays `ask`, so a human approval or `opencode run --auto` starts an unguarded reviewer.
 
 For each dispatch from `egm`, the guard:
 

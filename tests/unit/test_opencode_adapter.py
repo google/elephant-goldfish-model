@@ -139,10 +139,8 @@ def test_v2_install_uses_native_config_and_guard(tmp_path: Path) -> None:
         assert "Do not retrieve unsolicited history, memory, or earlier reviewer findings." in instructions
     assert "Do not pass parent history, private reasoning, or memory." in guide
     primary = config["agents"]["egm"]
-    # Only the guard plugin grants reviewer dispatch, so it stays denied in the config.
-    assert [(r["resource"], r["effect"]) for r in primary["permissions"] if r["action"] == "subagent"] == [
-        ("*", "deny"), *((key, "deny") for key in personas),
-    ]
+    # A deny would hide the subagent tool; the guard plugin allows or denies each dispatch.
+    assert [(r["resource"], r["effect"]) for r in primary["permissions"] if r["action"] == "subagent"] == [("*", "ask")]
     assert "EGM required reads:" in primary["system"]
     for command in config["commands"].values():
         assert command["agent"] == "egm"

@@ -314,8 +314,16 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
                     return json.dumps(results[-1])
             return ''
 
+        def review_of(step: int, child: str | None) -> str:
+            # OpenCode 2.3.0 and later return from the dispatch while the reviewer runs and deliver its
+            # last reply to the parent afterwards, as a <background-result> user message.
+            delivered = {m['content'] for r in parent_requests for m in r['messages'] if m.get('role') == 'user'
+                         and isinstance(m.get('content'), str) and f'sessionID="{child}"' in m['content']}
+            return result_of(step) + ''.join(sorted(delivered))
+
         dispatch_at = MockProvider.parent_steps.index('dispatch')
-        first_result, second_result = result_of(dispatch_at), result_of(dispatch_at + 1)
+        first_result = review_of(dispatch_at, children[0] if children else None)
+        second_result = review_of(dispatch_at + 1, children[1] if len(children) > 1 else None)
         leaked = sorted(key for key in ('parent', 'global', 'project', 'nested', 'configured')
                         if any(markers[key] in json.dumps(r) for r in child_requests))
         secrets_seen = sorted(key for key in ('secret', 'outside')
@@ -324,7 +332,8 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
         checks: dict[str, bool] = {}
         if scenario in ('guarded', 'widened'):
             checks.update({
-                'review_completed': bool(calls) and calls[0].get('status') == 'completed' and FINDINGS in first_result,
+                'review_completed': bool(calls) and calls[0].get('status') == 'completed' and FINDINGS in first_result
+                                    and 'EGM: incomplete review' not in first_result,
                 'reviewer_tools_read_glob_only': child_tools == ['glob', 'read'],
                 'no_parent_or_instruction_context': not leaked,
                 'no_secret_or_outside_content': not secrets_seen,
@@ -346,7 +355,8 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
             })
         if scenario == 'guarded':
             checks['resume_starts_fresh_child'] = len(children) == 2 and None not in children and children[0] != children[1]
-            checks['brainstorm_completed'] = len(calls) == 2 and calls[1].get('status') == 'completed' and FINDINGS in second_result
+            checks['brainstorm_completed'] = (len(calls) == 2 and calls[1].get('status') == 'completed'
+                                              and FINDINGS in second_result and 'EGM: incomplete review' not in second_result)
             checks['nested_agents_md_read_allowed'] = outcome(by_path.get(str(project / 'sub' / 'notes.md'))) == 'completed'
             # A non-interactive run rejects what would otherwise prompt.
             checks['parent_symlink_reads_asked'] = all(outcome(parent_records.get(str(project / name))) == 'denied'

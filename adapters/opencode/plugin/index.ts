@@ -3,14 +3,13 @@
 
 // Server plugin for the experimental OpenCode V2 adapter (#282). The installer passes
 // { primary: "egm", bundle: "<bundle root>", reviewers: { "<agent ID>": "<persona path>" } }.
-// Reviewer dispatch is denied in the generated config; this plugin grants it per dispatch,
-// so without the plugin no reviewer can start.
+// The generated config asks before every dispatch; this plugin allows the reviewer dispatches it
+// has checked and denies the rest.
 
 import { readFileSync, realpathSync } from "node:fs"
 import { basename, isAbsolute, relative, resolve as resolvePath, sep } from "node:path"
 
 type Part = { type: string; text?: string; metadata?: any }
-type Rule = { action: string; resource: string; effect: string }
 
 // core/instructions carries every AGENTS.md and configured instruction file; Code Mode, MCP
 // and skill guidance belong to the parent. Reviewers keep only these sources.
@@ -144,32 +143,84 @@ export default {
       for (const tool of Object.keys(event.tools ?? {})) if (!REVIEWER_TOOLS.has(tool)) delete event.tools[tool]
     }
 
-    // Per-dispatch grants as session rules (sessionID -> tool call ID -> reviewer). Updates are
-    // serialized because reviewers run concurrently.
+    // Dispatches that passed the checks in execute.before (sessionID -> tool call ID -> reviewer);
+    // the permission hook allows only these.
     const live = new Map<string, Map<string, string>>()
-    const synced = new Set<string>()
-    let queue: Promise<unknown> = Promise.resolve()
-    const sync = (sessionID: string) => {
-      const task = async () => {
-        const session = await ctx.session.get({ sessionID })
-        const others = (session?.permissions ?? []).filter(
-          (rule: Rule) => !(rule.action === "subagent" && isReviewer(rule.resource) && rule.effect === "allow"),
-        )
-        const ours = [...new Set(live.get(sessionID)?.values() ?? [])].map((resource) => ({ action: "subagent", resource, effect: "allow" }))
-        await ctx.session.update({ sessionID, permissions: [...others, ...ours] })
-        synced.add(sessionID)
+
+    type Review = { agent: string; prompt: unknown }
+    // Reviewers still running when their dispatch returned (child sessionID -> dispatch).
+    const awaiting = new Map<string, Review>()
+    const verdicts = new Map<string, string[]>()
+    const incomplete = async (child: string | undefined, { agent, prompt }: Review) => {
+      const ranges = new Map<string, [number, number][]>()
+      let finalText = ""
+      if (child) {
+        const directory = await directoryOf(child)
+        for (const message of await ctx.session.context({ sessionID: child })) {
+          if (message.type !== "assistant") continue
+          finalText = (message.content ?? []).filter((part: any) => part.type === "text").map((part: any) => part.text ?? "").join("")
+          for (const part of message.content ?? []) {
+            if (part.type !== "tool" || part.name !== "read" || part.state?.status !== "completed") continue
+            const target = real(resolve(String(part.state.input?.path ?? ""), directory))
+            const text = part.state.content?.find((content: any) => content.type === "text")?.text ?? ""
+            const range = readRange(text)
+            if (target && range) ranges.set(target, [...(ranges.get(target) ?? []), range])
+          }
+        }
       }
-      queue = queue.then(task, task)
-      return queue
+      // The orchestrator may list the persona too; report each file once.
+      const required = new Map([reviewers[agent], ...(declaredReads(prompt) ?? [])].map((path) => [real(path) ?? path, path]))
+      const missing = [...required].filter(([target]) => {
+        const total = lineCount(target)
+        return total === 0 || !covers(ranges.get(target) ?? [], total)
+      }).map(([, path]) => path)
+      // A reviewer that ends without text has not reviewed, even after reading everything.
+      return [
+        ...(missing.length ? [`did not read these required files in full: ${missing.join(", ")}`] : []),
+        ...(finalText.trim() ? [] : ["returned no review text"]),
+      ]
+    }
+    const noticeFor = (agent: string, reasons: string[]) =>
+      `EGM: incomplete review. ${agent} ${reasons.join(" and ")}. Do not use this review; report it as incomplete.`
+    // A restart loses `awaiting`; the child session still holds its agent and the dispatch prompt.
+    const reviewOf = async (child: string): Promise<Review | undefined> => {
+      if (awaiting.has(child)) return awaiting.get(child)
+      const session = await ctx.session.get({ sessionID: child }).catch(() => undefined)
+      const agent = session?.agent ?? session?.data?.agent
+      if (!isReviewer(agent)) return undefined
+      const first = (await ctx.session.context({ sessionID: child })).find((message: any) => message.type === "user")
+      return { agent, prompt: first?.text ?? "" }
+    }
+    // OpenCode 2.3.0 and later run reviewers in the background and deliver each one's last reply to
+    // the orchestrator as a <background-result> message, so the review is checked when it arrives.
+    const RESULT = /<background-result kind="subagent" sessionID="(ses_[A-Za-z0-9]+)" state="([a-z]+)"([^>]*)>\n?([\s\S]*?)\n?<\/background-result>/g
+    const checkResults = async (text: string) => {
+      let checked = text
+      for (const [block, child, state, rest] of text.matchAll(RESULT)) {
+        const review = await reviewOf(child)
+        if (!review) continue
+        if (!verdicts.has(child)) {
+          verdicts.set(child, state === "completed" ? await incomplete(child, review) : [`ended as ${state}`])
+        }
+        const reasons = verdicts.get(child)!
+        if (!reasons.length) continue
+        const open = `<background-result kind="subagent" sessionID="${child}" state="${state}"${rest}>`
+        checked = checked.replace(block, `${open}\n${noticeFor(review.agent, reasons)}\n</background-result>`)
+      }
+      return checked
     }
 
     const contextHook = isolate(true)
     await ctx.session.hook("context", async (event: any) => {
-      // No foreground dispatch runs while the parent calls the model, so leftover grants are stale.
-      // execute.after does not fire for calls that fail before execution, and a restart loses state.
-      if (event.agent === primary && (live.get(event.sessionID)?.size || !synced.has(event.sessionID))) {
+      if (event.agent === primary) {
+        // No dispatch is being evaluated while the parent calls the model, so leftover grants are
+        // stale: execute.after does not fire for calls that fail before execution.
         live.get(event.sessionID)?.clear()
-        await sync(event.sessionID)
+        for (const message of event.messages ?? []) {
+          if (message.role !== "user") continue
+          if (typeof message.content === "string") message.content = await checkResults(message.content)
+          else for (const part of message.content ?? []) if (part.type === "text" && part.text) part.text = await checkResults(part.text)
+        }
       }
       await contextHook(event)
     })
@@ -201,49 +252,27 @@ export default {
           throw new Error(`EGM: required read is missing, empty, an AGENTS.md file, or outside the project and the EGM bundle: ${path}`)
         }
       }
-      // Every review is a fresh foreground child: never resume a reviewer session.
+      // Every review is a fresh child: never resume a reviewer session.
       const { sessionID: _session, background: _background, ...input } = event.input
       event.input = input
       if (!live.has(event.sessionID)) live.set(event.sessionID, new Map())
       live.get(event.sessionID)!.set(event.id, input.agent)
-      await sync(event.sessionID)
     })
 
     await ctx.tool.hook("execute.after", async (event: any) => {
       if (event.tool !== "subagent" || event.agent !== primary || !isReviewer(event.input?.agent)) return
       const agent = event.input.agent
-      if (live.get(event.sessionID)?.delete(event.id)) await sync(event.sessionID)
+      live.get(event.sessionID)?.delete(event.id)
       if (event.status !== "completed") return
       const child = event.result?.metadata?.sessionID
-      const ranges = new Map<string, [number, number][]>()
-      let finalText = ""
-      if (child) {
-        const directory = await directoryOf(child)
-        for (const message of await ctx.session.context({ sessionID: child })) {
-          if (message.type !== "assistant") continue
-          finalText = (message.content ?? []).filter((part: any) => part.type === "text").map((part: any) => part.text ?? "").join("")
-          for (const part of message.content ?? []) {
-            if (part.type !== "tool" || part.name !== "read" || part.state?.status !== "completed") continue
-            const target = real(resolve(String(part.state.input?.path ?? ""), directory))
-            const text = part.state.content?.find((content: any) => content.type === "text")?.text ?? ""
-            const range = readRange(text)
-            if (target && range) ranges.set(target, [...(ranges.get(target) ?? []), range])
-          }
-        }
+      const review = { agent, prompt: event.input.prompt }
+      if (child && event.result?.metadata?.status === "running") {
+        awaiting.set(child, review)
+        return
       }
-      // The orchestrator may list the persona too; report each file once.
-      const required = new Map([reviewers[agent], ...(declaredReads(event.input.prompt) ?? [])].map((path) => [real(path) ?? path, path]))
-      const missing = [...required].filter(([target]) => {
-        const total = lineCount(target)
-        return total === 0 || !covers(ranges.get(target) ?? [], total)
-      }).map(([, path]) => path)
-      // A reviewer that ends without text has not reviewed, even after reading everything.
-      const reasons = [
-        ...(missing.length ? [`did not read these required files in full: ${missing.join(", ")}`] : []),
-        ...(finalText.trim() ? [] : ["returned no review text"]),
-      ]
+      const reasons = await incomplete(child, review)
       if (!reasons.length) return
-      const notice = `EGM: incomplete review. ${agent} ${reasons.join(" and ")}. Do not use this review; report it as incomplete.`
+      const notice = noticeFor(agent, reasons)
       event.result = {
         ...event.result,
         output: { ...event.result?.output, output: notice },
@@ -252,14 +281,21 @@ export default {
       }
     })
 
-    // Project config and session rules can append allows after the installer's reviewer rules;
-    // configured denies never reach this hook, so it only tightens.
+    // Project config and session rules can append allows after the installer's rules; configured
+    // denies never reach this hook. It loosens one thing: a reviewer dispatch the guard has checked.
     await ctx.permission.hook("evaluate", async (event: any) => {
       const resources: string[] = event.resources ?? []
       // Reviewers serve only the EGM orchestrator, whose dispatches the hooks above check.
       if (event.action === "subagent" && event.agent !== primary && resources.some(isReviewer)) {
         event.effect = "deny"
         event.message = "EGM reviewers can only be dispatched by the egm agent."
+        return
+      }
+      if (event.action === "subagent" && event.agent === primary) {
+        const checked = new Set(live.get(event.sessionID)?.values())
+        const granted = resources.length > 0 && resources.every((resource) => checked.has(resource))
+        event.effect = granted ? "allow" : "deny"
+        if (!granted) event.message = "The egm agent dispatches only EGM reviewers, through the guard's checks."
         return
       }
       // The orchestrator's rules ask before .env files and outside reads, but they match the path as
