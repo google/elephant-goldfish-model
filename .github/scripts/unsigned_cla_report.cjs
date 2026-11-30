@@ -2,16 +2,13 @@
 
 const DAY = 86_400_000;
 
-function classify({ notice, authorActivity, firstHeadCheck, exempt, now }) {
-  const age = now - Date.parse(notice);
+function classify({ notice, authorActivity, firstHeadCheck, forcePushes, exempt, now }) {
+  const lastActivity = Math.max(...[notice, ...authorActivity, ...forcePushes].map(Date.parse),
+    firstHeadCheck ? Date.parse(firstHeadCheck) : 0);
+  const age = now - lastActivity;
   if (!(age >= 7 * DAY)) return null;
   if (exempt) return 'Exempt (keep-open)';
-  if (authorActivity.some(date => Date.parse(date) >= Date.parse(notice))) {
-    return 'Author replied';
-  }
-  if (!firstHeadCheck || Date.parse(firstHeadCheck) >= Date.parse(notice)) {
-    return 'Head updated or push timing uncertain';
-  }
+  if (!firstHeadCheck) return 'Push timing uncertain';
   return age >= 14 * DAY ? 'Would close' : 'Would remind';
 }
 
@@ -23,6 +20,7 @@ async function report(github, repo, core) {
     ...repo, state: 'open', per_page: 100,
   })) {
     for (const pr of page.data) {
+      if (now - Date.parse(pr.created_at) < 7 * DAY) continue;
       const issue = { ...repo, issue_number: pr.number, per_page: 100 };
       const pull = { ...repo, pull_number: pr.number, per_page: 100 };
       const runs = await github.paginate(checks.listForRef, {
@@ -43,19 +41,21 @@ async function report(github, repo, core) {
       ]);
       const authorActivity = [...comments, ...inline, ...reviews]
         .filter(entry => entry.user?.login === pr.user?.login && entry.body?.trim())
-        .map(entry => entry.submitted_at || entry.created_at);
+        .map(entry => entry.submitted_at || entry.created_at).filter(Boolean);
       const firstHeadCheck = runs.map(run => run.started_at).filter(Boolean).sort()[0];
-      const recentForcePush = events.some(event =>
-        event.event === 'head_ref_force_pushed' &&
-        Date.parse(event.created_at) >= Date.parse(notice.created_at));
+      const forcePushes = events.filter(event => event.event === 'head_ref_force_pushed')
+        .map(event => event.created_at).filter(Boolean);
       const outcome = classify({
         notice: notice.created_at,
         authorActivity,
-        firstHeadCheck: recentForcePush ? undefined : firstHeadCheck,
+        firstHeadCheck,
+        forcePushes,
         exempt: pr.labels.some(label => label.name === 'keep-open'),
         now,
       });
-      if (outcome) rows.push([`#${pr.number}`, notice.created_at.slice(0, 10), outcome]);
+      if (outcome) rows.push([
+        `<a href="${pr.html_url}">#${pr.number}</a>`, notice.created_at.slice(0, 10), outcome,
+      ]);
     }
   }
 
