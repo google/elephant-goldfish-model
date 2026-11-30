@@ -134,8 +134,14 @@ LEGACY_CHECKED_TRACK_RE = re.compile(
     r"^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]*\*\*([^*\r\n]+)\*\*",
     re.MULTILINE,
 )
+HUMAN_AFFIRMATION_SECTION_RE = re.compile(
+    r"^## Human Accountability Affirmation[ \t]*\r?\n"
+    r"([\s\S]*?)(?=^##[ \t]+|\Z)",
+    re.MULTILINE,
+)
 HUMAN_AFFIRMATION_RE = re.compile(
-    r"\[[xX]\]\s*I am a human contributor", re.IGNORECASE
+    r"^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]+I am a human contributor\b",
+    re.MULTILINE | re.IGNORECASE | re.ASCII,
 )
 
 DEFAULT_CLAUDE_BUNDLE_GLOBS: tuple[str, ...] = (
@@ -384,7 +390,8 @@ def validate_pr_template(body: str) -> list[str]:
     problems.append(
         "Select exactly one valid track under Contribution Type using Track:"
     )
-  if not HUMAN_AFFIRMATION_RE.search(text):
+  affirmation = HUMAN_AFFIRMATION_SECTION_RE.search(text)
+  if not affirmation or not HUMAN_AFFIRMATION_RE.search(affirmation.group(1)):
     problems.append("Human Accountability Affirmation is not checked")
   return problems
 
