@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Server plugin for the experimental OpenCode V2 adapter (#282). The installer passes
-// { primary: "egm", bundle: "<bundle root>", reviewers: { "<agent ID>": "<persona path>" } }.
+// { primary: "egm", bundle: "<bundle root>", reviewers: { "<agent ID>": "<persona path>" },
+//   agents: { "<agent ID>": <reviewer agent definition> } }.
 // The generated config asks before every dispatch; this plugin allows the reviewer dispatches it
 // has checked and denies the rest.
 
@@ -78,12 +79,18 @@ const declaredReads = (prompt: unknown) => {
 export default {
   id: "egm-guard",
   async setup(ctx: any) {
-    const { primary, bundle, reviewers } = ctx.options ?? {}
-    if (typeof primary !== "string" || typeof bundle !== "string" || !reviewers || !Object.keys(reviewers).length) {
-      throw new Error("egm-guard: missing installer options; reviewer dispatch stays denied")
+    const { primary, bundle, reviewers, agents: definitions } = ctx.options ?? {}
+    const ids = Object.keys(reviewers ?? {})
+    if (typeof primary !== "string" || typeof bundle !== "string" || !ids.length || !ids.every((id) => definitions?.[id])) {
+      throw new Error("egm-guard: missing installer options; no reviewer is registered")
     }
     const bundleRoot = realpathSync(bundle)
     const isReviewer = (agent: unknown): agent is string => typeof agent === "string" && Object.hasOwn(reviewers, agent)
+
+    // Reviewers exist only through this plugin, so without it no reviewer can start.
+    await ctx.agent.transform((agents: any) => {
+      for (const [id, agent] of Object.entries(definitions)) agents.update(id, (info: any) => void Object.assign(info, agent))
+    })
 
     const systems = new Map<string, string>()
     const systemOf = async (agent: string) => {

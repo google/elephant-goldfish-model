@@ -76,7 +76,7 @@ Preserve each readiness, section, and stage approval gate. Ask one plain-text qu
 
 ## Guard plugin
 
-The generated configuration asks before every `subagent` call from `egm`; a deny would hide the tool from the orchestrator on OpenCode 2.4.2 and later. The `egm-guard` plugin allows each dispatch it has validated and denies every other one. Without the plugin the rule stays `ask`, so a human approval or `opencode run --auto` starts an unguarded reviewer.
+The generated configuration asks before every `subagent` call from `egm`; a deny would hide the tool from the orchestrator on OpenCode 2.4.2 and later. The `egm-guard` plugin allows each dispatch it has validated and denies every other one. The plugin also registers the reviewer agents from its options. Without the plugin they do not exist, so no reviewer starts, even under `opencode run --auto`.
 
 For each dispatch from `egm`, the guard:
 

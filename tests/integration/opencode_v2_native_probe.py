@@ -373,7 +373,8 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
                 'empty_review_rejected': 'EGM: incomplete review' in first_result and 'returned no review text' in first_result,
             })
         if scenario in ('undeclared', 'unguarded'):
-            expected = 'EGM required reads' if scenario == 'undeclared' else 'Permission denied'
+            # Without the guard plugin the reviewers are not registered.
+            expected = 'EGM required reads' if scenario == 'undeclared' else 'Unknown agent'
             checks.update({
                 'dispatch_rejected': bool(calls) and calls[0].get('status') == 'error'
                                      and expected in json.dumps(calls[0].get('error')),

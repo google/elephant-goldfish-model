@@ -117,13 +117,16 @@ def test_v2_install_uses_native_config_and_guard(tmp_path: Path) -> None:
         for filename in ADAPTER["REVIEWERS"]
     }
     [plugin] = config["plugins"]
-    assert plugin == {
-        "package": str(destination / "plugin"),
-        "options": {"primary": "egm", "bundle": str(bundle), "reviewers": personas},
-    }
-    assert set(config["agents"]) == {"egm", *personas}
+    assert plugin["package"] == str(destination / "plugin")
+    assert set(plugin["options"]) == {"primary", "bundle", "reviewers", "agents"}
+    assert (plugin["options"]["primary"], plugin["options"]["bundle"]) == ("egm", str(bundle))
+    assert plugin["options"]["reviewers"] == personas
+    # Reviewers reach OpenCode only through the guard plugin, so the config itself defines none.
+    assert set(config["agents"]) == {"egm"}
+    reviewers = plugin["options"]["agents"]
+    assert set(reviewers) == set(personas)
     for key, persona in personas.items():
-        agent = config["agents"][key]
+        agent = reviewers[key]
         assert agent["mode"] == "subagent"
         assert persona in agent["system"]
         assert [(r["action"], r["resource"], r["effect"]) for r in agent["permissions"]] == [
@@ -134,7 +137,7 @@ def test_v2_install_uses_native_config_and_guard(tmp_path: Path) -> None:
             ("external_directory", "*", "deny"), ("external_directory", f"{bundle}/*", "allow"),
         ]
     guide = " ".join((bundle / "docs/opencode_v2.md").read_text().split())
-    for instructions in (config["agents"]["egm-zoom-out"]["system"], guide):
+    for instructions in (reviewers["egm-zoom-out"]["system"], guide):
         assert "Read prior reports only when explicitly supplied and required by the canonical stage." in instructions
         assert "Do not retrieve unsolicited history, memory, or earlier reviewer findings." in instructions
     assert "Do not pass parent history, private reasoning, or memory." in guide

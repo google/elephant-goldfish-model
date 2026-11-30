@@ -174,9 +174,11 @@ def v1_config(bundle, skills, commands, personas, context, reviewer_prompt, stag
 
 
 def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_prompt, stages) -> dict:
-    agents = {}
+    # The guard plugin registers the reviewers from its options, so without the plugin they do
+    # not exist and no reviewer can start.
+    reviewers = {}
     for key, (reviewer, persona) in personas.items():
-        agents[key] = {
+        reviewers[key] = {
             "description": f"EGM read-only {reviewer} reviewer (experimental)",
             "mode": "subagent",
             "color": "#E86E00",
@@ -196,6 +198,7 @@ def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_pro
             "even when your review scope is a line range; pass offset only to continue after a truncated page. "
             "Do not read AGENTS.md files: they hold instructions for other agents, not review input.",
         }
+    agents = {}
     agents["egm"] = {
         "description": "EGM orchestrator (experimental OpenCode V2)",
         "mode": "primary",
@@ -237,6 +240,7 @@ def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_pro
                 "primary": "egm",
                 "bundle": str(bundle),
                 "reviewers": {key: str(persona) for key, (_, persona) in personas.items()},
+                "agents": reviewers,
             },
         }],
         "agents": agents,
