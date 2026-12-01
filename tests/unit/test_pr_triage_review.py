@@ -55,6 +55,20 @@ VALID_PR_BODY = (
 )
 
 
+def test_affirmation_requires_standalone_checkbox_in_its_section() -> None:
+  heading, checkbox = VALID_PR_BODY.split("## Human Accountability Affirmation\n")
+  assert review_pr.validate_pr_template(VALID_PR_BODY) == []
+  for invalid in (
+      checkbox + "## Human Accountability Affirmation\n",
+      "## Human Accountability Affirmation\n## Other\n" + checkbox,
+      "## Human Accountability Affirmation\n" + checkbox.replace("- [x]", "Quote [x]"),
+      "## Human Accountability Affirmation\n" + checkbox.replace("[x] ", "[x]"),
+  ):
+    assert review_pr.validate_pr_template(heading + invalid) == [
+        "Human Accountability Affirmation is not checked"
+    ]
+
+
 @pytest.mark.parametrize(
     ("evidence", "expected"),
     [

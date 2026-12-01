@@ -53,7 +53,7 @@ Add applicable labels: `docs` for documentation, `site` for the website,
 `ci` for GitHub Actions, or `deps` for dependencies. If you cannot apply labels,
 suggest them in the PR description. Maintainers control `design-ready` and
 `pr-ready`. A PR needs its label to merge. You can open the PR earlier.
-Automation manages `design-needed` and `triage: passed`.
+Automation manages `design-needed`, `triage: passed`, and `unaffirmed`.
 
 All contributions must comply with our [AI & Automated Contribution Policy](AI_POLICY.md):
 every pull request requires a human author who has reviewed and tested the change. They
