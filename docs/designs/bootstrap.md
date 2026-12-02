@@ -522,8 +522,8 @@ not the execution root).
             *   `SystemPrompt`: As defined in Section 2.1.
         *   It then spawns the scout sequentially for the active directory.
     *   **Child Fault Tolerance**: A scout that fails, times out, or whose
-        `files_read` does not cover its assignment is re-run once. If it still
-        falls short, the Sub-Orchestrator keeps every result backed by
+        `files_read` does not cover its assignment is re-run once. If the re-run
+        also fails, times out, or under-reports, the Sub-Orchestrator keeps every result backed by
         `files_read`, appends `(Documentation incomplete: scout failed:
         <uncovered path:start-end>)` to the directory's Interface, Invariants,
         and Side Effects sections, records the directory with its uncovered
