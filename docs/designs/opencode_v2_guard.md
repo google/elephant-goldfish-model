@@ -153,11 +153,11 @@ path. It uses four groups of the OpenCode plugin API (`@opencode/plugin`).
    has text. Otherwise the guard
    replaces the result with `EGM: incomplete review`, the reviewer, and the
    reason.
-7. The guard records the latest dispatch of each reviewer in the session as
-   running, incomplete, or complete. While any is running or incomplete it
-   rejects `write` and `edit` calls from `egm`. Dispatching that reviewer again
-   and getting a complete review clears it. A session that dispatched no
-   reviewer, such as a draft, is never held.
+7. Each dispatch holds `write` and `edit` in its orchestrator session. If the
+   same reviewer starts twice, each result releases only its own hold. An
+   incomplete result keeps its hold until a retry of that reviewer takes it
+   over. Other dispatches still running must finish independently. A session
+   that dispatched no reviewer, such as a draft, is never held.
 
 ### Human approval gates
 
