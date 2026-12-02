@@ -152,19 +152,17 @@ export default {
 
     // Dispatches that passed the checks in execute.before (sessionID -> tool call ID -> reviewer);
     // the permission hook allows only these.
-    const live = new Map<string, Map<string, string>>()
+    type Dispatch = { agent: string; state: "running" | "incomplete" }
+    const live = new Map<string, Map<string, Dispatch>>()
+    const open = new Map<string, Set<Dispatch>>()
 
     type Review = { agent: string; prompt: unknown }
     // Reviewers still running when their dispatch returned (child sessionID -> dispatch).
-    const awaiting = new Map<string, Review>()
+    const awaiting = new Map<string, Review & { sessionID: string; dispatch: Dispatch }>()
     const verdicts = new Map<string, string[]>()
-    const reported = new Set<string>()
-    // Latest dispatch of each reviewer per orchestrator session (sessionID -> reviewer -> state).
-    // In memory only: after a restart nothing is held back.
-    const reviews = new Map<string, Map<string, "running" | "incomplete" | "complete">>()
-    const record = (sessionID: string, agent: string, state: "running" | "incomplete" | "complete") => {
-      if (!reviews.has(sessionID)) reviews.set(sessionID, new Map())
-      reviews.get(sessionID)!.set(agent, state)
+    const finish = (sessionID: string, dispatch: Dispatch, reasons: string[]) => {
+      if (reasons.length) dispatch.state = "incomplete"
+      else open.get(sessionID)?.delete(dispatch)
     }
     const incomplete = async (child: string | undefined, { agent, prompt }: Review) => {
       const ranges = new Map<string, [number, number][]>()
@@ -218,10 +216,9 @@ export default {
           verdicts.set(child, state === "completed" ? await incomplete(child, review) : [`ended as ${state}`])
         }
         const reasons = verdicts.get(child)!
-        // A reviewer dispatched again reports under a new child; an older result must not overwrite it.
-        if (awaiting.has(child) && !reported.has(child)) {
-          reported.add(child)
-          record(sessionID, review.agent, reasons.length ? "incomplete" : "complete")
+        const pending = awaiting.get(child)
+        if (pending?.sessionID === sessionID) {
+          finish(sessionID, pending.dispatch, reasons)
         }
         if (!reasons.length) continue
         const open = `<background-result kind="subagent" sessionID="${child}" state="${state}"${rest}>`
@@ -235,7 +232,9 @@ export default {
       if (event.agent === primary) {
         // No dispatch is being evaluated while the parent calls the model, so leftover grants are
         // stale: execute.after does not fire for calls that fail before execution.
-        live.get(event.sessionID)?.clear()
+        const grants = live.get(event.sessionID)
+        for (const dispatch of grants?.values() ?? []) dispatch.state = "incomplete"
+        grants?.clear()
         for (const message of event.messages ?? []) {
           if (message.role !== "user") continue
           if (typeof message.content === "string") message.content = await checkResults(message.content, event.sessionID)
@@ -262,10 +261,10 @@ export default {
       }
       // The prompt tells the orchestrator to stop on an incomplete review; this holds it to that.
       if (event.agent === primary && (event.tool === "write" || event.tool === "edit")) {
-        const open = [...(reviews.get(event.sessionID) ?? [])].filter(([, state]) => state !== "complete")
-        if (open.length) {
+        const pending = open.get(event.sessionID)
+        if (pending?.size) {
           throw new Error(
-            `EGM: no report can be written yet. ${open.map(([agent, state]) => `${agent} is ${state}`).join(", ")}. ` +
+            `EGM: no report can be written yet. ${[...pending].map(({ agent, state }) => `${agent} is ${state}`).join(", ")}. ` +
               "Wait for a running reviewer's result; dispatch an incomplete reviewer again or stop and tell the user.",
           )
         }
@@ -290,23 +289,35 @@ export default {
       const { sessionID: _session, background: _background, ...input } = event.input
       event.input = input
       if (!live.has(event.sessionID)) live.set(event.sessionID, new Map())
-      live.get(event.sessionID)!.set(event.id, input.agent)
+      if (!open.has(event.sessionID)) open.set(event.sessionID, new Set())
+      const pending = open.get(event.sessionID)!
+      // A retry replaces failures already known when it starts, never a sibling still in flight.
+      for (const prior of pending) {
+        if (prior.agent === input.agent && prior.state === "incomplete") pending.delete(prior)
+      }
+      const dispatch: Dispatch = { agent: input.agent, state: "running" }
+      pending.add(dispatch)
+      live.get(event.sessionID)!.set(event.id, dispatch)
     })
 
     await ctx.tool.hook("execute.after", async (event: any) => {
       if (event.tool !== "subagent" || event.agent !== primary || !isReviewer(event.input?.agent)) return
       const agent = event.input.agent
+      const dispatch = live.get(event.sessionID)?.get(event.id)
       live.get(event.sessionID)?.delete(event.id)
-      if (event.status !== "completed") return
+      if (!dispatch) return
+      if (event.status !== "completed") {
+        dispatch.state = "incomplete"
+        return
+      }
       const child = event.result?.metadata?.sessionID
       const review = { agent, prompt: event.input.prompt }
       if (child && event.result?.metadata?.status === "running") {
-        awaiting.set(child, review)
-        record(event.sessionID, agent, "running")
+        awaiting.set(child, { ...review, sessionID: event.sessionID, dispatch })
         return
       }
       const reasons = await incomplete(child, review)
-      record(event.sessionID, agent, reasons.length ? "incomplete" : "complete")
+      finish(event.sessionID, dispatch, reasons)
       if (!reasons.length) return
       const notice = noticeFor(agent, reasons)
       event.result = {
@@ -328,7 +339,7 @@ export default {
         return
       }
       if (event.action === "subagent" && event.agent === primary) {
-        const checked = new Set(live.get(event.sessionID)?.values())
+        const checked = new Set(Array.from(live.get(event.sessionID)?.values() ?? [], (dispatch) => dispatch.agent))
         const granted = resources.length > 0 && resources.every((resource) => checked.has(resource))
         event.effect = granted ? "allow" : "deny"
         if (!granted) event.message = "The egm agent dispatches only EGM reviewers, through the guard's checks."
