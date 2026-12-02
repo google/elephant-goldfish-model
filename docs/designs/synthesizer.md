@@ -39,12 +39,12 @@ sequenceDiagram
     autonumber
     participant Elephant as Root Elephant Context
     participant Synth as Synthesizer Persona (Intermediate Orchestrator)
-    participant Swarm as Goldfish Swarm (A/B Parallel Subagents)
+    participant Swarm as Goldfish Swarm (Parallel Subagents, optionally A/B)
     participant Artifact as Artifact File (goldfish_review_report.md)
 
     Elephant->>Synth: invoke_subagent (TargetFile, Reviewers, Standards)
     Note over Synth: Inspect Mode: REVIEW vs BRAINSTORM
-    Synth->>Swarm: invoke_subagent (Concurrent A/B Subagents)
+    Synth->>Swarm: invoke_subagent (Concurrent Subagents, optionally A/B)
     Note over Swarm: Independent Audits in Zero-Context Windows
     Swarm-->>Synth: Return raw findings & critiques
     Note over Synth: Deduplicate, Triage (Blocker/Major/Nit), Normalize Links
@@ -59,13 +59,13 @@ context:
 
 ### 1. `Mode: REVIEW` (Document Audit)
 
-*   **Redundant Subagent Spawning (A/B Sampling)**: Launches two independent
-    instances of each requested reviewer (e.g., `Hostile Design Critic A` and
-    `Hostile Design Critic B`) to maximize finding recall and eliminate
-    non-deterministic evaluation gaps.
-*   **Role Title Enforcement**: Subagent roles are strictly suffixed with
-    `Auditor`, `Reviewer`, or `Critic` for clear observability in execution
-    dashboards.
+*   **Redundant Subagent Spawning (Optional A/B Sampling)**: Optionally
+    launches two independent instances of each requested reviewer (e.g.,
+    `Hostile Design Critic A` and `Hostile Design Critic B`) to maximize finding
+    recall and eliminate non-deterministic evaluation gaps.
+*   **Reviewer Dispatch & Status Tracking**: Dispatches the requested
+    `Reviewers` list (optionally as A/B instances) and records each reviewer's
+    status (`completed` or `not run`).
 *   **Severity Triage**: Categorizes all aggregated findings into three tiers:
     *   🔴 **Blocker**: Architectural flaws, unaddressed SPOFs, missing file
         targets, or unresolvable dependencies.
@@ -75,18 +75,24 @@ context:
         formatting discrepancies.
 *   **Link Normalization**: Constructs clean markdown links for all referenced
     lines: `[path:Lstart-end](path#Lstart-Lend)`.
-*   **Artifact Emission**: Writes the consolidated report to
-    `goldfish_review_report.md` (or `zoom_out_report.md` /
-    `comprehension_report.md`).
+*   **Artifact Emission**: Writes the consolidated report to the report file
+    named by the caller (defaulting to `goldfish_review_report.md` if none is
+    specified).
 
 --------------------------------------------------------------------------------
 
 ### 2. `Mode: BRAINSTORM` (Concept Ideation)
 
 *   **7-Lens Swarm**: Spawns parallel brainstormers across seven perspectives:
-    `Skeptical Architect`, `Codebase Grounding Auditor`, `UX & Ergonomics`,
-    `Naive Comprehension`, `Implementation Feasibility`, `Structural Design`, and
-    `Inventive Catalyst (Contradiction Resolution)`.
+    `Contrarian / YAGNI` (`zoom_out`), `Cost, Quota & Token Economics`
+    (`design_critic`), `UX & Developer Ergonomics` (`comprehension`),
+    `Migration & Backward Compatibility` (`implementation_readiness`),
+    `Observability & SRE Debuggability` (`codebase_details`),
+    `Long-Term Tech Debt & Maintenance` (`structural`), and
+    `Inventive Catalyst` (`inventive_catalyst`).
+*   **Role Title Enforcement**: Subagent role titles end in `-Brainstormer`
+    (e.g., `Skeptical Architect Brainstormer`, `UX & Ergonomics Brainstormer`,
+    `Inventive Catalyst Brainstormer`).
 *   **Concept Synthesis**: Aggregates divergent ideas, highlights hidden risks,
     identifies existing infrastructure reuse opportunities, and compiles a
     unified `concepts_brief.md` artifact.
