@@ -9,6 +9,8 @@ description: >-
   (checklist, exec, review, goldfish), or resolves a subagent review response.
   Don't use for large multi-component features requiring a formal design doc
   (use egm-brainstorm).
+metadata:
+  logo: assets/icon.svg
 ---
 
 # EGM-Lite: Rapid Ad-Hoc Engineering Protocol
