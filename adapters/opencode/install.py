@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST_VERSION = "1.18.29"
@@ -51,6 +52,8 @@ def install(destination: Path) -> Path:
     except BaseException:
         # A partial tree would block every retry as an existing destination.
         shutil.rmtree(destination, ignore_errors=True)
+        if destination.exists():
+            print(f"Could not remove {destination}", file=sys.stderr)
         raise
 
 

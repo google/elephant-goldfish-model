@@ -15,6 +15,7 @@ Select a fixed candidate commit before installation. Keep the installation at it
 The installer copies the complete canonical resource trees. It does not change global or project configuration.
 It refuses an existing destination. Use a new destination for each candidate.
 If installation fails, it removes the incomplete destination, so you can rerun the same command.
+If it cannot remove the destination, it prints the path. Delete that directory before you rerun.
 
 ```sh
 git rev-parse HEAD

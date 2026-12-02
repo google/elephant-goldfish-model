@@ -179,6 +179,22 @@ def test_failed_copy_removes_only_new_destination(
     assert sentinel.read_text() == "other worker"
 
 
+def test_failed_cleanup_reports_leftover_destination(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail_copy(*args, **kwargs):
+        raise OSError("disk full")
+
+    # A locked file can keep rmtree from removing the destination.
+    monkeypatch.setattr(shutil, "copy2", fail_copy)
+    monkeypatch.setattr(shutil, "rmtree", lambda *args, **kwargs: None)
+    destination = tmp_path / "candidate"
+    with pytest.raises(OSError, match="disk full"):
+        ADAPTER["install"](destination)
+    assert destination.exists()
+    assert f"Could not remove {destination.resolve()}" in capsys.readouterr().err
+
+
 def v1_match(pattern: str, value: str) -> bool:
     """Port of V1 Wildcard.match (anomalyco/opencode@1674747): "*" spans "/"."""
     escaped = re.escape(pattern.replace("\\", "/")).replace(r"\*", ".*").replace(r"\?", ".")
