@@ -91,11 +91,13 @@ its execution model based on the size of the target codebase:
     without completely overwriting them.
 *   **Incremental Correction & Preservation**: When `target_filename`
     (default `README.md`) already exists, read it first, extract legacy public
-    symbols, invariants, and side effects via `goldfish-explorer` and LLM
-    extraction, merge with code-verified scout output, and edit the file while
-    preserving valid developer notes and top title/metadata/overview.
+    symbols, invariants, and side effects from the existing file, scan source
+    code via `goldfish-explorer`, merge the legacy entries with code-verified
+    scout output, and edit the file while preserving valid developer notes and
+    top title/metadata/overview.
 *   **Markdown Formatting**: Ensure every modified or created README is
-    properly formatted using markdown formatters.
+    formatted with clean Markdown (optionally invoking a configured repo
+    formatter such as `npx prettier --write`).
 *   **Final Correctness Check**: Perform a final verification pass on all
     modified READMEs as a correctness check before concluding work.
 *   **Safe Scaling**: Handle deep/broad directory trees via dynamic user
@@ -127,8 +129,9 @@ its execution model based on the size of the target codebase:
     3.  If pruned directory count <= 5, it processes them sequentially.
     4.  If pruned directory count > 5, it partitions the tree adaptively and
         spawns up to 5 parallel `egm-bootstrap-orchestrator` Sub-Orchestrators.
-    5.  Sub-Orchestrators process their sub-trees bottom-up, spawning a
-        `goldfish-explorer` agent for each directory node.
+    5.  Sub-Orchestrators process their sub-trees bottom-up, spawning
+        `goldfish-explorer` scouts (in ~1,500-line chunks cut at top-level
+        definitions, up to 5 chunks in parallel per directory).
     6.  DNC-compliant `README.md` files are created or corrected, and formatted
         with clean Markdown (and optionally a configured repo formatter such as
         `npx prettier --write`).
@@ -170,26 +173,31 @@ graph TD
 *   **`goldfish-explorer`**:
 
     *   A read-only, dynamic scout agent.
-    *   **System Prompt**: > "You are a read-only codebase explorer. Your task
-        is to analyze the source files in the target directory and return a
-        concise, factual summary. Do not write or modify any files. Return a
-        JSON object containing the directory's public symbols (interface),
-        invariants, and side effects."
-    *   **Scout File Constraints**: The scout caps total data read per directory
-        at **50,000 bytes** to prevent context window bloat. Implementation
-        and schema files (e.g. `.cc`, `.py`, `.java`, `.go`, `.rs`, `.ts`) are
-        read up to a maximum of **300 lines** per file. If a directory's size
-        exceeds the 50KB limit, files are selected for reading based on the
-        following priority list:
-        1.  Interface, schema, IDL, and header files (e.g. `.h`, `.hh`, `.hpp`,
-            `.proto`, `.graphql`, `.gql`, `.thrift`, `.prisma`, `.sql`
-            schema/DDL definitions, interface classes) are read completely.
-        2.  Module entry points (e.g., `main.*`, `index.*`, `lib.*`, `mod.*`,
-            `__init__.py`, or files matching the directory name) are read up
-            to 300 lines.
-        3.  Production source and configuration files sorted alphabetically are
-            read up to 300 lines until the byte cap is reached.
-        4.  Test files are completely ignored during context loading.
+    *   **System Prompt**: > "You are a read-only codebase explorer. Analyze
+        source files in the target directory and return a JSON object matching
+        `{"interface": string[], "invariants": string[], "side_effects": string[]}`.
+        Do not write files. Never infer RPC methods, routes, status enums, or
+        invariants from file or directory names alone; cite exact
+        `[file:symbol_or_flag]` for every entry, and output `["None"]` if no
+        explicit invariants or side effects exist in code."
+    *   **Scout Reading & Chunking**: There is no per-directory or per-file byte
+        cap. Top-level definitions are listed first, and every non-test file is
+        read in full in chunks of ~**1,500 lines** cut at top-level definitions
+        (never mid-body; small files share a chunk). One `goldfish-explorer`
+        scout is spawned per chunk in parallel, at most 5 at a time (queueing
+        the rest), with each chunk receiving the file's imports and top-level
+        definitions to judge visibility, and their JSON outputs merged. Read
+        order:
+        1.  Contracts, schemas, and build manifests (`.h`, `.hh`, `.hpp`,
+            `.proto`, `.graphql`, `.gql`, `.thrift`, `.prisma`, `.sql` DDL,
+            interfaces; extracting exact DDL tables and exported targets).
+        2.  Entry points (`main.*`, `index.*`, `lib.*`, `mod.*`, `__init__.py`,
+            or files matching the directory name) followed by source/query files
+            alphabetically.
+        3.  Templates and configs <= 200 lines each (800 in config-only dirs),
+            excluding `.css`/`.scss`.
+        4.  Test files (`*_test.*`, `*Test.*`, `test_*.*`, `*.spec.*`) are
+            ignored everywhere.
     *   **Output Schema**:
 
         ```json
@@ -432,9 +440,10 @@ not the execution root).
                 3, return the immediate children of the root (or fall back to
                 sequential execution).
         *   It spawns a parallel worker (Sub-Orchestrator) for each partition
-            subtree, passing parameters `is_worker: true` and `sub_tree_root:
-            <path>` to the `egm-bootstrap-orchestrator` subagent invocation
-            (or a general-purpose subagent).
+            subtree, passing parameters `path`, `is_worker: true`,
+            `sub_tree_root: <path>`, and `target_filename` to the
+            `egm-bootstrap-orchestrator` subagent invocation (or a
+            general-purpose subagent).
     *   **Capped Spawning & Safety Gate**: The Root Orchestrator spawns at most
         5 Sub-Orchestrators, and each runs at most 5 scouts at a time. If
         discovered subdirectories exceed 15, it requires user approval at the
@@ -515,9 +524,9 @@ not the execution root).
         Blueprint Hay nodes use the "Intermediate Blueprint template" if they
         are not the execution root).
     *   **Markdown Formatting**: Immediately after writing or correcting
-        `README.md`, the Sub-Orchestrator executes
-        `markdown formatter (e.g. prettier or markdownlint)`
-        via `run_command` to ensure proper markdown formatting.
+        `README.md`, the Sub-Orchestrator formats it with clean Markdown
+        (optionally invoking a configured repo formatter such as
+        `npx prettier --write` via `run_command`).
 3.  Once all parallel worker instances finish:
     *   **Root Fault Tolerance**: If a parallel worker fails or times out, the
         Root Orchestrator logs a warning, inserts a placeholder warning link
@@ -554,9 +563,9 @@ not the execution root).
     (filtering out `.git`, `.jj`, `.gemini`, `third_party`, `node_modules`).
     BUILD files are preserved during discovery to extract build/test
     targets for the Verification template section.
-*   **Markdown Formatting**: Use `run_command` to execute
-    `markdown formatter (e.g. prettier or markdownlint)` on
-    every modified or created README.
+*   **Markdown Formatting**: Format every modified or created README with
+    clean Markdown (optionally invoking a configured repo formatter such as
+    `npx prettier --write` via `run_command`).
 
 ### 2.7 Incremental Correction & Preservation Policy
 
@@ -630,8 +639,9 @@ All changes will be housed within the open-source repository structure:
 
         Runtime inputs (`path`, `is_worker`, `sub_tree_root`, and
         `target_filename`) are documented in the `## Inputs` markdown section
-        rather than in YAML frontmatter (which is schema-validated by
-        `tests/unit/test_frontmatter.py`).
+        rather than in YAML frontmatter (where `tests/unit/test_frontmatter.py`
+        checks that `name` and `description` are non-empty strings and optional
+        `disable-model-invocation` is a boolean).
 
     *   **`SKILL.md` Algorithmic Flow**:
 
@@ -645,8 +655,8 @@ All changes will be housed within the open-source repository structure:
             run Adaptive Depth Partitioning to divide the tree into balanced
             subtrees.
         5.  **Spawning**: Invoke `egm-bootstrap-orchestrator` subagents in
-            parallel (capped at 5), passing `is_worker=true` and
-            `sub_tree_root`. Jump to step 9.
+            parallel (capped at 5), passing `path`, `is_worker=true`,
+            `sub_tree_root`, and `target_filename`. Jump to step 9.
         6.  **Worker Flow**: Register (where supported) or prompt the read-only
             `goldfish-explorer` scout. Traverse the assigned subtree bottom-up
             (post-order).
@@ -654,13 +664,14 @@ All changes will be housed within the open-source repository structure:
             Modification Policy. Read existing README, spawn scout,
             correct/update the file to be DNC compliant using
             `replace_file_content` or `write_to_file`, and format it with
-            a markdown formatter.
+            clean Markdown (optionally invoking a configured repo formatter).
         8.  **Reporting**: Compile subtree index and return JSON (Worker
             Interface Schema) to the Root Orchestrator.
         9.  **Compilation & Final Verification**: The Root Orchestrator compiles
             child metadata (recovering from worker timeouts), runs a scout on
             the root folder files if present, writes the Blueprint README,
-            formats it with a markdown formatter, performs a final correctness check pass
+            formats it with clean Markdown (optionally invoking a configured
+            repo formatter), performs a final correctness check pass
             across all modified READMEs, optionally prompts to run Drift Report,
             and exits.
 
@@ -670,8 +681,10 @@ All changes will be housed within the open-source repository structure:
 
 3.  **`skills/egm-bootstrap/test_scenarios.yaml`**
 
-    *   **Rationale**: Automated integration tests evaluating bootstrap scenarios
-        (small tree sequential execution, parallel subtree partitioning, and safety gates).
+    *   **Rationale**: Behavioral scenario definitions for bootstrap (e.g.,
+        small tree sequential execution, safety gates, code grounding, and Bazel
+        target syntax; schema-validated by `tests/unit/test_scenario_coverage.py`
+        without executing the scenario assertions).
 
 4.  **`agents/bootstrap_orchestrator.md`**
 
@@ -758,9 +771,11 @@ All changes will be housed within the open-source repository structure:
 
 ### 6.1 Static Analysis & Skill Validation
 
-Verification ensures the skill definition, frontmatter, and heading hierarchy
-conform to EGM standards (`tests/unit/test_frontmatter.py` and
-`tests/unit/test_scenario_coverage.py`).
+Static checks validate required YAML frontmatter keys (`name`, `description`, and
+optional boolean `disable-model-invocation`) via
+`tests/unit/test_frontmatter.py`, and validate `test_scenarios.yaml` fields and
+`system_prompt` file paths (without executing scenario assertions) via
+`tests/unit/test_scenario_coverage.py`.
 
 ### 6.2 Behavioral Scenario Definitions
 
