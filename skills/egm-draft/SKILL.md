@@ -7,6 +7,8 @@ description: >-
   egm-brainstorm (or user notes). This is the second step in the Elephant-Goldfish (EGM)
   feature flow. Use when you are ready to write a design doc after aligning on
   requirements + solution.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Design Drafting (Document Construction)

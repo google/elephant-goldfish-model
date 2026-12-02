@@ -7,6 +7,8 @@ description: >-
   process to perform design document reviews. Executes five review phases:
   Initial Zoom Out Review, Comprehension Review, Design Critique, Intermediate
   Zoom Out Review, and Implementation Readiness.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Review, Validation & Automated Remediation
