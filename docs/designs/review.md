@@ -190,7 +190,7 @@ drafting.
 | `skills/egm-resolve/SKILL.md` | Skill Definition | Elephant resolution engine managing `CONTEST` vs `PROPOSE FIX` triage and automated fixes. |
 | `skills/egm-resolve/TEST.md` | Unit Tests | Verification test scenarios validating the finding categorization and resolution loop. |
 | `skills/egm-resolve/test_scenarios.yaml` | Scenario Definitions | Behavioral scenario definitions for resolution and fix proposals (schema-validated by `tests/unit/test_scenario_coverage.py`). |
-| `agents/*.md` | Persona Prompts | System prompt instructions for all 8 Goldfish reviewers and the Synthesizer. |
+| `agents/*.md` | Persona Prompts | System prompt instructions for the 8 Goldfish reviewers and the Synthesizer (`agents/bootstrap_orchestrator.md` also resides under `agents/` for `egm-bootstrap`, outside the review pipeline). |
 | `resources/document_standards/*.md` | Document Standards | Evaluation rubrics and standards for feature specs, implementation readiness, and simplicity. |
 
 ## References

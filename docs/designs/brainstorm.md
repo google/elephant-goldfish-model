@@ -101,7 +101,7 @@ to:
 ## Implementation Files & Referenced Components
 
 The brainstorm capability is implemented via its core skill definition and
-delegates directly to the shared EGM subagent swarm and document standards:
+delegates directly to the shared EGM subagent swarm:
 
 ### Core Skill Files
 
@@ -114,9 +114,11 @@ delegates directly to the shared EGM subagent swarm and document standards:
 ### Referenced Personas & Infrastructure Components
 
 The ideation shootdown swarm relies on intermediate orchestration and
-specialized Goldfish personas defined in `agents/` (invoked via their `egm-*`
-agent names in `SKILL.md` and mapped to snake_case file stems in
-`agents/synthesizer.md`):
+specialized Goldfish personas defined in `agents/`. Note that
+`skills/egm-brainstorm/SKILL.md` references these personas by their `egm-*`
+agent names, while `agents/synthesizer.md` lists the seven snake_case stems
+directly (`design_critic`, `codebase_details`, `zoom_out`, `comprehension`,
+`implementation_readiness`, `structural`, `inventive_catalyst`):
 
 *   **Intermediate Orchestration**:
     [`agents/synthesizer.md`](../../agents/synthesizer.md) (`Mode: BRAINSTORM`)
