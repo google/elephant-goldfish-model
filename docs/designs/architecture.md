@@ -184,3 +184,18 @@ from chat. The selected workflow determines when to pause for feedback.
         requests.
     *   *Rejection*: Results in higher comment density per kLOC, duplicated
         utility implementations, and zero checked-in architectural memory.
+*   **MCP Server vs. Markdown Skills**:
+    *   *Alternative*: Ship or require a Model Context Protocol (MCP) server
+        (stdio or HTTP) to expose EGM skills, personas, or review tools.
+    *   *Rejection*: Local stdio servers add per-session processes and platform
+        failure modes. Remote HTTP servers add hosting and auth boundaries for
+        local file workflows. Emulating subagents inside an MCP server moves
+        model credentials and orchestration outside the host permission model,
+        so harnesses still need native adapters.
+*   **Mandatory Third-Party CLIs & Default Format Replacement vs. Markdown-First**:
+    *   *Alternative*: Replace EGM's Markdown design format as the default or
+        require users to install third-party CLIs to run EGM skills.
+    *   *Rejection*: Mandatory third-party CLIs block adoption and add external
+        maintenance to Markdown-first workflows. Any optional format integration
+        (such as OpenSpec in #450) requires design review, preserves existing
+        Markdown workflows, and avoids forced third-party CLI installs.

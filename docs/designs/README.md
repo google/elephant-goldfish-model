@@ -27,3 +27,17 @@ operational guardrails.
 | [multi_harness_support.md](multi_harness_support.md)<br>Proposed integration requirements and verification gates for Hermes Agent, OpenClaw, and Delta; native support remains unverified. | [@Seburan](https://github.com/Seburan), [@yathamsriram243-blip](https://github.com/yathamsriram243-blip) | [Harness Architecture](../harnesses.md) |
 | [plugin_listing_presentation.md](plugin_listing_presentation.md)<br>Proposed listing text, starter prompts, and packaged skill assets without workflow-body changes. | [@n3wth](https://github.com/n3wth) | Plugin presentation (#122) |
 | [egm_chat.md](egm_chat.md)<br>Proposed document-first skill (`egm-in-chat`) in one OpenAI plugin for ChatGPT web and desktop, with capability checks, same-context critique, and evaluation evidence. | [@n3wth](https://github.com/n3wth) | `egm-in-chat` (#414, #460) |
+
+## Declined Directions
+
+Proposals declined without an active implementation track:
+
+*   **MCP server**: Not planned (2026-12-01, [#553](https://github.com/google/elephant-goldfish-model/issues/553), [#568](https://github.com/google/elephant-goldfish-model/pull/568)). EGM does not ship or
+    require an MCP server. See
+    [Alternatives Considered](architecture.md#alternatives-considered).
+*   **Mandatory third-party CLIs and default format replacement**: Not planned
+    (2026-12-01, [#450](https://github.com/google/elephant-goldfish-model/pull/450)). Optional format integrations require design review and must
+    keep Markdown workflows working without forced CLI installs. See
+    [Alternatives Considered](architecture.md#alternatives-considered).
+*   **Separate `/egm-ask` skill**: Not planned ([#175](https://github.com/google/elephant-goldfish-model/issues/175), [#298](https://github.com/google/elephant-goldfish-model/pull/298)). See
+    [ask.md](ask.md).
