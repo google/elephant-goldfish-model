@@ -191,7 +191,7 @@ isolation safety.
 | Copy `SKILL.md` bodies into `.windsurf/workflows/*.md` | Rejected | Windsurf caps each workflow at 12,000 characters, and copied prompts drift on every edit |
 | Symlink `.windsurf/workflows/` to `skills/` | Rejected | Windsurf expects flat `.md` files, and symlinks fail Windows checkouts and packagers |
 | Simulate Goldfish personas sequentially in one chat | Rejected | Shared conversation history violates EGM fresh-context reviewer independence |
-| Build an MCP server to spawn external reviewers | Deferred | An MCP server adds runtime setup and API key handling, which belongs in a separate proposal if Windsurf adds no native subagent API |
+| Build an MCP server to spawn external reviewers | Rejected | Maintainers decided on 2026-12-01 not to ship or require an MCP server. See [Alternatives Considered](architecture.md#alternatives-considered). |
 | Defer all Windsurf files until live isolation passes | Rejected | Minimal routing files let users run `egm-draft` and `egm-resolve` safely while blocking simulated reviews |
 
 ## Risks and mitigations
