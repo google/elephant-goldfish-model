@@ -55,6 +55,13 @@ REQUIRED_SHARED = (
 )
 
 
+def require_object(value: object, name: str) -> dict:
+  """Return a manifest value that must be a JSON object, or name the bad field."""
+  if not isinstance(value, dict):
+    raise ValueError(f"Invalid manifest {name}: {value!r}")
+  return value
+
+
 def build(root: Path, target: str, output: Path) -> tuple[Path, Path]:
   """Write a new runtime folder and ZIP; refuse unsafe inputs or overwrites."""
   root = root.resolve()
@@ -78,9 +85,12 @@ def build(root: Path, target: str, output: Path) -> tuple[Path, Path]:
   for name in REQUIRED_SHARED + (HOST[target][0],):
     if Path(name) not in files:
       raise ValueError(f"Missing required file: {name}")
-  manifest = json.loads((root / HOST[target][0]).read_text(encoding="utf-8"))
-  portable = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
-  openai = portable.get("extensions", {}).get("com.openai", {})
+  manifest = require_object(
+      json.loads((root / HOST[target][0]).read_text(encoding="utf-8")), HOST[target][0])
+  portable = require_object(
+      json.loads((root / "plugin.json").read_text(encoding="utf-8")), "plugin.json")
+  extensions = require_object(portable.get("extensions", {}), "extensions")
+  openai = require_object(extensions.get("com.openai", {}), "com.openai")
   if manifest.get("hooks") or portable.get("hooks") or openai.get("hooks"):
     raise ValueError("Directory packages cannot contain hooks")
   for metadata in (manifest, portable, openai):
@@ -100,6 +110,7 @@ def build(root: Path, target: str, output: Path) -> tuple[Path, Path]:
     if "interface" in openai:
       interfaces.append(openai["interface"])
     for interface in interfaces:
+      require_object(interface, "interface")
       for key in ("composerIcon", "logo"):
         if not interface.get(key):
           raise ValueError(f"Missing OpenAI interface reference: {key}")
