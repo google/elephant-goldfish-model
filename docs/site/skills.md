@@ -16,11 +16,11 @@ first, so `/egm review` can resume Lite. Name a specialist in full, such as
 
 Explore the problem, then put the plan in writing.
 
-- [Brainstorm](/skills/egm-brainstorm) `/egm brainstorm`
+- [Brainstorm](/skills/egm-brainstorm) `/egm brainstorm` or `/egm-brainstorm`
 
   Explore a problem and write a brief.
 
-- [Draft](/skills/egm-draft) `/egm draft`
+- [Draft](/skills/egm-draft) `/egm draft` or `/egm-draft`
 
   Turn a brief or notes into a design document.
 
@@ -28,15 +28,15 @@ Explore the problem, then put the plan in writing.
 
 Get independent feedback and work through the findings.
 
-- [Review](/skills/egm-review) `/egm review`
+- [Review](/skills/egm-review) `/egm review` or `/egm-review`
 
   Review a software design with independent reviewers.
 
-- [Resolve findings](/skills/egm-resolve) `/egm resolve`
+- [Resolve findings](/skills/egm-resolve) `/egm resolve` or `/egm-resolve`
 
   Check the findings and agree on changes.
 
-- [Custom review](/skills/egm-review-loop) `/egm review-loop`
+- [Custom review](/skills/egm-review-loop) `/egm review-loop` or `/egm-review-loop`
 
   Choose reviewers and standards for your document.
 
@@ -46,14 +46,14 @@ The default review follows the software design workflow. Custom review lets you 
 
 Document a codebase, make targeted changes, and check whether code matches the plan.
 
-- [Lite](/skills/egm-lite) `/egm lite`
+- [Lite](/skills/egm-lite) `/egm lite` or `/egm-lite`
 
   Fast-track small iterations, spec revisions, refactors, and bug fixes.
 
-- [Document a codebase](/skills/egm-bootstrap) `/egm bootstrap`
+- [Document a codebase](/skills/egm-bootstrap) `/egm bootstrap` or `/egm-bootstrap`
 
   Create or update documentation for existing code.
 
-- [Check for drift](/skills/egm-drift-report) `/egm drift-report`
+- [Check for drift](/skills/egm-drift-report) `/egm drift-report` or `/egm-drift-report`
 
   Compare documents with the current source code.
