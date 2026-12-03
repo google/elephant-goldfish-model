@@ -48,6 +48,11 @@ on:
         required: false
         default: ""
         type: string
+      shard:
+        description: "Run all shards or recover one shard from a full run"
+        default: "all"
+        type: choice
+        options: ["all", "0", "1", "2", "3"]
       model:
         description: "Antigravity CLI model name for agent execution"
         required: false
@@ -74,7 +79,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || inputs.scenario) && '[0]' || '[0,1,2,3]') }}
+        shard: ${{ fromJSON((github.event_name == 'pull_request' || inputs.scenario) && '[0]' || (inputs.shard && inputs.shard != 'all' && format('[{0}]', inputs.shard)) || '[0,1,2,3]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,7 +147,7 @@ jobs:
           SKILL_FILTER: ${{ steps.scope.outputs.skill_filter }}
           SCENARIO_FILTER: ${{ inputs.scenario || '' }}
           SHARD_INDEX: ${{ matrix.shard }}
-          SHARD_COUNT: ${{ strategy.job-total }}
+          SHARD_COUNT: ${{ (github.event_name == 'pull_request' || inputs.scenario) && 1 || 4 }}
           INPUT_MODEL: ${{ inputs.model || 'gemini-4-hydrogen-medium' }}
           AGY_CLI_DISABLE_AUTO_UPDATE: "true"
           INPUT_JUDGE_MODEL: ${{ inputs.judge_model || 'gemini-3.1-pro-preview' }}

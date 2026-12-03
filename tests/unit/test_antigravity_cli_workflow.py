@@ -62,6 +62,7 @@ def test_workflow_triggers_and_paths() -> None:
   assert inputs["model"]["default"] == "gemini-4-hydrogen-medium"
   assert inputs["judge_model"]["default"] == "gemini-3.1-pro-preview"
   assert "skill" in inputs
+  assert inputs["shard"]["options"] == ["all", "0", "1", "2", "3"]
 
 
 def test_workflow_permissions_and_timeouts() -> None:
