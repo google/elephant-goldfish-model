@@ -1,5 +1,3 @@
-bash
-
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -45,7 +43,3 @@ else
 fi
 
 echo "Reload IBM Bob in VS Code and run /egm-brainstorm, /egm-draft, /egm-review, or /egm-lite in Agent mode."
-
-Use code with caution.
-
-Copy code text to clipboard.
