@@ -49,6 +49,17 @@ Muse resolves relative paths against the plugin root. Unit tests verify that eve
 ### Packaging & Runtime Boundaries
 `docs/muse.md` is registered in `scripts/pack_plugin.py` under the packaging file list so standalone and packaged archives distribute the guide alongside the skills.
 
+### Artifact Directory Override
+
+Stage 2 adds the `EGM artifact directory: <path>` rule to `docs/muse.md` and
+removes the statement that no skill routes to that guide. The Muse rule follows
+the Claude and Codex guides: before creating or writing to an override that
+resolves outside the working directory, including through symbolic links, the
+session asks for confirmation. If the user declines or no one can confirm, it
+uses the working directory and explains why. Stage 2 also adds `docs/muse.md`
+to `test_artifact_directory_override_is_documented_for_each_harness` so the
+required marker, confirmation language, and fallback stay synchronized.
+
 ### Stage 2 Target Files
 
 Stage 2 changes the following files and no others unless implementation
