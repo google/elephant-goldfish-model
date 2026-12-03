@@ -22,6 +22,7 @@ import http.server
 import json
 import os
 import pathlib
+import sys
 import tempfile
 import threading
 from typing import Any
@@ -629,20 +630,33 @@ class ClientTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp_dir:
       tmp_path = pathlib.Path(tmp_dir)
       missing_file = tmp_path / "does_not_exist"
-      fake_gcloud = tmp_path / "fake_gcloud.sh"
-      fake_gcloud.write_text(
-          "#!/usr/bin/env bash\n"
-          'if [[ "$2" == "application-default" ]]; then exit 1; fi\n'
-          'echo "tok_from_gcloud_fallback"\n',
-          encoding="utf-8",
-      )
-      fake_gcloud.chmod(0o755)
+      if sys.platform == "win32":
+        fake_gcloud = tmp_path / "fake_gcloud.cmd"
+        fake_gcloud.write_text(
+            "@echo off\r\n"
+            'if "%2"=="application-default" exit /b 1\r\n'
+            "echo tok_from_gcloud_fallback\r\n",
+            encoding="utf-8",
+        )
+        failing_gcloud = tmp_path / "fail_gcloud.cmd"
+        failing_gcloud.write_text(
+            "@echo off\r\nexit /b 1\r\n", encoding="utf-8"
+        )
+      else:
+        fake_gcloud = tmp_path / "fake_gcloud.sh"
+        fake_gcloud.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [[ "$2" == "application-default" ]]; then exit 1; fi\n'
+            'echo "tok_from_gcloud_fallback"\n',
+            encoding="utf-8",
+        )
+        fake_gcloud.chmod(0o755)
 
-      failing_gcloud = tmp_path / "fail_gcloud.sh"
-      failing_gcloud.write_text(
-          "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
-      )
-      failing_gcloud.chmod(0o755)
+        failing_gcloud = tmp_path / "fail_gcloud.sh"
+        failing_gcloud.write_text(
+            "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
+        )
+        failing_gcloud.chmod(0o755)
 
       with mock.patch.dict(
           os.environ,

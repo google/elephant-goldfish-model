@@ -559,7 +559,11 @@ class ClaudeManagedAgentsClient:
       )
 
     file_parts: list[tuple[str, str, bytes, str]] = []
-    for file_path in sorted(resolved_dir.rglob("*")):
+    # Sort by POSIX relative path so upload order matches across platforms.
+    for file_path in sorted(
+        resolved_dir.rglob("*"),
+        key=lambda path: path.relative_to(resolved_dir).as_posix(),
+    ):
       if file_path.is_symlink() or not file_path.is_file():
         continue
       resolved_file = file_path.resolve()
