@@ -13,15 +13,27 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-REQUIRED = runpy.run_path(str(HERE / "pack_plugin.py"))["REQUIRED_SHARED"]
+PACKER = runpy.run_path(str(HERE / "pack_plugin.py"))
+REQUIRED = PACKER["REQUIRED_SHARED"]
+HOST_FILES = PACKER["HOST"]
 HOSTS = {"claude": "Claude Code", "codex": "Codex CLI", "agy": "Antigravity CLI"}
+HOST_TIMEOUT = 5
 WHOLE_PLUGIN = ("Install the whole plugin: skills read agents/ and "
                 "resources/ at run time, so copying skills/ alone breaks EGM.")
+NOT_PROOF = "this does not show that EGM is installed in it"
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
 
 def finding(check: str, status: str, detail: str, fix: str = "") -> dict:
   return {"check": check, "status": status, "detail": detail, "fix": fix}
+
+
+def read_version(path: Path) -> str:
+  """Return the version in a plugin.json, or "unknown" if it cannot be read."""
+  try:
+    return str(json.loads(path.read_text(encoding="utf-8")).get("version", "unknown"))
+  except (OSError, ValueError, AttributeError):
+    return "unknown"
 
 
 def check_manifest(root: Path) -> tuple[str, list[dict]]:
@@ -30,12 +42,10 @@ def check_manifest(root: Path) -> tuple[str, list[dict]]:
   if not path.is_file():
     return "unknown", [finding("manifest", "FAIL", "Missing plugin.json",
                                WHOLE_PLUGIN)]
-  try:
-    manifest = json.loads(path.read_text(encoding="utf-8"))
-  except (OSError, ValueError) as error:
-    return "unknown", [finding("manifest", "FAIL", f"Unreadable plugin.json: {error}",
+  version = read_version(path)
+  if version == "unknown":
+    return "unknown", [finding("manifest", "FAIL", "Unreadable plugin.json or no version",
                                "Reinstall from the repository or a release ZIP.")]
-  version = str(manifest.get("version", "unknown"))
   return version, [finding("manifest", "PASS", f"plugin.json is valid, version {version}")]
 
 
@@ -53,6 +63,30 @@ def check_resources(root: Path) -> list[dict]:
   if not results:
     results.append(finding("resource", "PASS",
                            f"All {len(REQUIRED)} required files are present"))
+  return results
+
+
+def check_host_files(root: Path, host: str | None) -> list[dict]:
+  """Check the files a host runtime needs. --host makes them required."""
+  names = [host] if host else [name for name, patterns in HOST_FILES.items()
+                               if (root / patterns[0]).is_file()]
+  if not names:
+    return [finding("host-files", "UNKNOWN",
+                    "No host manifest found, so host files were not checked",
+                    "Pass --host claude or --host openai to require them.")]
+  results = []
+  for name in names:
+    for pattern in HOST_FILES[name]:
+      if not any(path.is_file() for path in root.glob(pattern)):
+        results.append(finding("host-files", "FAIL", f"Missing {pattern} for {name}",
+                               f"Install the {name} runtime bundle, or the whole checkout."))
+    manifest = root / HOST_FILES[name][0]
+    if manifest.is_file() and read_version(manifest) == "unknown":
+      results.append(finding("host-files", "FAIL", f"Unreadable {HOST_FILES[name][0]}",
+                             "Reinstall from the repository or a release ZIP."))
+  if not results:
+    results.append(finding("host-files", "PASS",
+                           f"Host files are present for {', '.join(names)}"))
   return results
 
 
@@ -75,25 +109,29 @@ def check_skills(root: Path) -> list[dict]:
 
 
 def check_hosts(execute: bool) -> list[dict]:
-  """Detect host CLIs on PATH. Anything undetectable stays UNKNOWN."""
+  """Detect host CLIs on PATH. A CLI on PATH never proves EGM is installed."""
   results = []
   for command, label in HOSTS.items():
     path = shutil.which(command)
     if not path:
       results.append(finding("host", "UNKNOWN", f"{label}: `{command}` not on PATH"))
     elif not execute:
-      results.append(finding("host", "UNKNOWN", f"{label}: found, version not queried"))
+      results.append(finding("host", "UNKNOWN",
+                             f"{label}: on PATH, version not queried; {NOT_PROOF}"))
     else:
       try:
         run = subprocess.run([path, "--version"], capture_output=True, text=True,
-                             timeout=5, check=False)
+                             timeout=HOST_TIMEOUT, check=False)
         if run.returncode == 0:
           version = (run.stdout or run.stderr).strip().splitlines()[0]
-          results.append(finding("host", "PASS", f"{label}: {version}"))
+          results.append(finding("host", "UNKNOWN",
+                                 f"{label} {version} is on PATH; {NOT_PROOF}"))
         else:
           results.append(finding("host", "UNKNOWN",
                                  f"{label}: `--version` exited with code {run.returncode}"))
-      except (OSError, IndexError, subprocess.TimeoutExpired):
+      except subprocess.TimeoutExpired:
+        results.append(finding("host", "UNKNOWN", f"{label}: `--version` timed out"))
+      except (OSError, IndexError):
         results.append(finding("host", "UNKNOWN", f"{label}: version not readable"))
   results.append(finding(
       "isolation", "UNKNOWN",
@@ -106,13 +144,25 @@ def main(argv: list[str] | None = None) -> int:
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument("--root", type=Path, default=HERE.parent,
                       help="installed plugin directory (default: this checkout)")
+  parser.add_argument("--host", choices=sorted(HOST_FILES),
+                      help="require the files this host runtime needs")
   parser.add_argument("--json", action="store_true", help="print JSON")
   parser.add_argument("--no-exec", action="store_true",
                       help="do not run host CLIs to read their versions")
   args = parser.parse_args(argv)
   root = args.root.resolve()
   version, results = check_manifest(root)
-  results += check_resources(root) + check_skills(root) + check_hosts(not args.no_exec)
+  known = read_version(HERE.parent / "plugin.json")
+  if version not in ("unknown", known):
+    # The required-file lists belong to this checkout's version, not the install's.
+    results.append(finding(
+        "resource", "UNKNOWN",
+        f"Install is {version}, but this checkout lists the files of {known}; "
+        "the two lists can differ, so files were not compared",
+        f"Run scripts/check_install.py from a checkout of {version}."))
+  else:
+    results += check_resources(root) + check_host_files(root, args.host)
+  results += check_skills(root) + check_hosts(not args.no_exec)
   failed = any(item["status"] == "FAIL" for item in results)
   if args.json:
     print(json.dumps({"root": str(root), "version": version, "ok": not failed,

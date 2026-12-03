@@ -4,16 +4,21 @@
 """Check the read-only install diagnostic against whole and partial installs."""
 
 import json
+import os
 from pathlib import Path
 import runpy
 import shutil
+import sys
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-main = runpy.run_path(str(ROOT / "scripts/check_install.py"))["main"]
+SCRIPT = runpy.run_path(str(ROOT / "scripts/check_install.py"))
+main = SCRIPT["main"]
 PLUGIN = ("plugin.json", "LICENSE", "README.md", "skills", "agents", "resources",
           "docs", "assets")
+CLAUDE_HOST = (".claude-plugin",)
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="needs shell scripts")
 
 
 def install(tmp_path: Path, names: tuple[str, ...] = PLUGIN) -> Path:
@@ -31,6 +36,16 @@ def install(tmp_path: Path, names: tuple[str, ...] = PLUGIN) -> Path:
 def run(root: Path, capsys: pytest.CaptureFixture[str], *flags: str) -> tuple[int, str]:
   code = main(["--root", str(root), "--no-exec", *flags])
   return code, capsys.readouterr().out
+
+
+def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> None:
+  """Put a small `claude` executable first on PATH."""
+  bin_dir = tmp_path / "bin"
+  bin_dir.mkdir()
+  script = bin_dir / "claude"
+  script.write_text(f"#!/bin/sh\n{body}\n")
+  script.chmod(0o755)
+  monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
 
 
 def test_complete_install_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -65,6 +80,14 @@ def test_truncated_skill_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str
   code, out = run(root, capsys)
   assert code == 1
   assert f"{skill.relative_to(root)} lacks name or description" in out
+
+
+def test_missing_skills_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+  root = install(tmp_path)
+  shutil.rmtree(root / "skills")
+  code, out = run(root, capsys)
+  assert code == 1
+  assert "No skills found" in out
 
 
 def test_symlinked_resource_warns_without_failing(
@@ -111,24 +134,86 @@ def test_json_output_is_machine_readable(
   assert {item["status"] for item in report["findings"]} >= {"PASS", "FAIL", "UNKNOWN"}
 
 
-def test_missing_skills_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_older_install_is_unknown_not_failed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
   root = install(tmp_path)
-  shutil.rmtree(root / "skills")
+  manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+  manifest["version"] = "0.0.1"
+  (root / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
+  (root / "agents/zoom_out.md").unlink()
+  code, out = run(root, capsys)
+  assert code == 0
+  assert "[FAIL]" not in out
+  assert "[UNKNOWN] resource: Install is 0.0.1" in out
+  assert "from a checkout of 0.0.1" in out
+
+
+def test_host_flag_fails_when_host_files_are_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  code, out = run(install(tmp_path), capsys, "--host", "claude")
+  assert code == 1
+  assert "Missing .claude-plugin/plugin.json for claude" in out
+  assert "[PASS] host-files" not in out
+
+
+def test_host_flag_passes_with_host_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  code, out = run(install(tmp_path, PLUGIN + CLAUDE_HOST), capsys, "--host", "claude")
+  assert code == 0
+  assert "[PASS] host-files: Host files are present for claude" in out
+
+
+def test_missing_host_manifest_is_unknown_without_host_flag(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  code, out = run(install(tmp_path), capsys)
+  assert code == 0
+  assert "[UNKNOWN] host-files: No host manifest found" in out
+  assert "[PASS] host-files" not in out
+
+
+def test_present_host_manifest_is_checked_without_host_flag(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  root = install(tmp_path, PLUGIN + CLAUDE_HOST)
+  (root / ".claude-plugin/icon.png").unlink()
   code, out = run(root, capsys)
   assert code == 1
-  assert "No skills found" in out
+  assert "Missing .claude-plugin/icon.png for claude" in out
 
 
-def test_host_version_failure_falls_back_to_unknown(
+@posix_only
+def test_cli_on_path_is_not_proof_of_install(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-  import subprocess
-  monkeypatch.setattr(shutil, "which", lambda cmd: "/bin/fake" if cmd == "claude" else None)
-  class FakeCompletedProcess:
-    returncode = 1
-    stdout = ""
-    stderr = "error: command failed"
-  monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: FakeCompletedProcess())
+  fake_claude(tmp_path, monkeypatch, 'echo "9.9.9 (Claude Code)"')
   main(["--root", str(install(tmp_path))])
   out = capsys.readouterr().out
+  assert "[UNKNOWN] host: Claude Code 9.9.9 (Claude Code) is on PATH" in out
+  assert "does not show that EGM is installed" in out
+  assert "[PASS] host" not in out
+
+
+@posix_only
+def test_cli_version_failure_is_unknown(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  fake_claude(tmp_path, monkeypatch, "echo broken >&2; exit 1")
+  code = main(["--root", str(install(tmp_path))])
+  out = capsys.readouterr().out
+  assert code == 0
   assert "[UNKNOWN] host: Claude Code: `--version` exited with code 1" in out
+
+
+@posix_only
+def test_cli_version_timeout_is_unknown(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  fake_claude(tmp_path, monkeypatch, "exec sleep 5")
+  monkeypatch.setitem(SCRIPT, "HOST_TIMEOUT", 0.2)
+  main(["--root", str(install(tmp_path))])
+  out = capsys.readouterr().out
+  assert "[UNKNOWN] host: Claude Code: `--version` timed out" in out
