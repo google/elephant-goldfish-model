@@ -7,6 +7,10 @@ on:
   workflow_dispatch:
 permissions: {contents: read, checks: read, pull-requests: read}
 
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   report:
     if: github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch
