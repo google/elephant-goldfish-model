@@ -21,6 +21,15 @@ The built-in draft and design-review workflow targets software specifications. F
 
 https://github.com/user-attachments/assets/93c799a2-10a3-4266-af02-eb79dd33a9a2
 
+## What a review caught
+
+An EGM maintainer wrote a design for a dashboard feature that compares two weeks of repository star growth. The author and the agent that drafted the design had both read it and thought it was ready. Reviewers that had not seen the conversation then found two problems:
+
+* The plan relied on `npm run build` to check the change, but that build does not bundle the Cloudflare Worker that the change modifies. The reviewer that read the codebase found this, and the plan now includes a separate Worker bundle check before merge.
+* The design did not say which star-count sample to use when a day has duplicate or invalid samples. A reviewer that read only the document found the gap, and the design now uses the latest valid sample for each day.
+
+The pull request review later found two more problems in the code: a chart that had lost its standard actions, and a change to a protected stylesheet. An EGM review does not replace code review or tests.
+
 ## Install
 
 Choose your coding agent. Install the complete plugin so its skills can read the reviewer prompts and document standards.
