@@ -637,7 +637,7 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
 @pytest.mark.parametrize(
     ("error", "attempts"), [("model unavailable", 1), ("print timeout", 2)]
 )
-def test_preflight_stops_before_running_scenarios(
+def test_startup_failure_stops_after_first_batch(
     tmp_path: pathlib.Path, error: str, attempts: int
 ) -> None:
   repo = _make_mini_repo(tmp_path)
@@ -650,18 +650,24 @@ def test_preflight_stops_before_running_scenarios(
     prompts.append(next(arg for arg in cmd if arg.startswith("--prompt=")))
     return subprocess.CompletedProcess(cmd, 1, "", error)
 
-  with pytest.raises(RuntimeError, match=f"preflight failed.*{error}"):
+  progress: list[tuple[int, int]] = []
+  with pytest.raises(RuntimeError, match="no response in the first 1 scenarios"):
     runner.run_eval_suite(
         repo_root=repo,
-        preflight=True,
+        stop_on_startup_failure=True,
+        max_parallel=1,
         agy_bin="fake-agy",
         command_runner=_unavailable,
         grader_instance=grader.GeminiRubricGrader(
             backend="gemini-api", api_key="unused"
         ),
+        on_progress=lambda current, total: progress.append(
+            (len(current.results), total)
+        ),
     )
 
-  assert prompts == ["--prompt=Reply with exactly OK. Do not use tools."] * attempts
+  assert prompts == ["--prompt=Turn 1 prompt"] * attempts
+  assert progress == [(0, 2)] + [(1, 2)] * attempts
 
 
 def test_dry_run_end_to_end_on_real_repo(tmp_path: pathlib.Path) -> None:

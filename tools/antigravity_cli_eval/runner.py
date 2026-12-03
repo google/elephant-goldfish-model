@@ -746,7 +746,7 @@ def run_eval_suite(
     shard_count: int = 1,
     egm_version: str | None = None,
     dry_run: bool = False,
-    preflight: bool = False,
+    stop_on_startup_failure: bool = False,
     grader_instance: agy_grader.GeminiRubricGrader | None = None,
     command_runner: Callable[..., subprocess.CompletedProcess[str]]
     | None = None,
@@ -860,33 +860,6 @@ def run_eval_suite(
   if on_progress is not None:
     on_progress(report, len(work_items))
 
-  if preflight and work_items:
-    for attempt in range(2):
-      probe = run_scenario(
-          repo_root=resolved_root,
-          skill_name="preflight",
-          scenario_data={
-              "scenario_id": "preflight",
-              "turns": [{"user_input": "Reply with exactly OK. Do not use tools."}],
-          },
-          backend=backend,
-          model=model,
-          cli_command=cli_command,
-          timeout_seconds=min(60, timeout_seconds),
-          command_runner=command_runner,
-          base_env=base_env,
-          grader_instance=None,
-      )
-      if probe.outcome_verdict != "error" and probe.final_response.strip():
-        break
-      detail = probe.judge_explanation or "no response received"
-      if attempt == 0 and ("timed out" in detail or "print timeout" in detail):
-        print("Antigravity preflight timed out. Retrying once.", file=sys.stderr)
-        continue
-      raise RuntimeError(
-          f"Antigravity preflight failed for {backend}/{model}: {detail}"
-      )
-
   def _execute(
       idx: int, skill_name: str, sc: dict[str, Any]
   ) -> tuple[int, AntigravityScenarioEvalResult]:
@@ -904,19 +877,45 @@ def run_eval_suite(
     )
     return idx, result
 
-  if worker_count == 1:
-    for idx, (skill_name, sc) in enumerate(work_items):
-      _, result = _execute(idx, skill_name, sc)
-      _record(idx, result)
-  else:
-    with futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+  def _no_cli_response(result: AntigravityScenarioEvalResult) -> bool:
+    return result.outcome_verdict == "error" and not result.final_response
+
+  def _did_time_out(result: AntigravityScenarioEvalResult) -> bool:
+    return _no_cli_response(result) and any(
+        marker in result.judge_explanation
+        for marker in ("Turn 1 timed out", "print timeout")
+    )
+
+  with futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+
+    def _run_batch(indices: Sequence[int]) -> None:
       pending = [
-          pool.submit(_execute, idx, skill_name, sc)
-          for idx, (skill_name, sc) in enumerate(work_items)
+          pool.submit(_execute, idx, *work_items[idx]) for idx in indices
       ]
       for fut in futures.as_completed(pending):
         idx, result = fut.result()
         _record(idx, result)
+
+    if stop_on_startup_failure:
+      startup = range(min(worker_count, len(work_items)))
+      _run_batch(startup)
+      retried = [
+          idx for idx in startup if _did_time_out(report.results[idx])
+      ] if all(map(_no_cli_response, report.results)) else []
+      _run_batch(retried)
+      if report.results and all(map(_no_cli_response, report.results)):
+        raise RuntimeError(
+            f"Antigravity produced no response in the first "
+            f"{len(report.results)} scenarios for {backend}/{model}. "
+            "See the scenario report for individual errors."
+        )
+      _run_batch(range(worker_count, len(work_items)))
+      _run_batch([
+          idx for idx, result in enumerate(report.results)
+          if idx not in retried and _did_time_out(result)
+      ])
+    else:
+      _run_batch(range(len(work_items)))
 
   return report
 
@@ -967,9 +966,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
   parser.add_argument("--shard-index", type=int, default=0)
   parser.add_argument("--shard-count", type=int, default=1)
   parser.add_argument(
-      "--preflight",
+      "--stop-on-startup-failure",
       action="store_true",
-      help="Require a live CLI response before running the scenario suite.",
+      help="Stop if the first batch has only CLI errors and retry isolated timeouts.",
   )
   parser.add_argument(
       "--backend",
@@ -1105,7 +1104,7 @@ def main(argv: list[str] | None = None) -> int:
         shard_count=args.shard_count,
         egm_version=args.egm_version,
         dry_run=args.dry_run,
-        preflight=args.preflight,
+        stop_on_startup_failure=args.stop_on_startup_failure,
         on_progress=_write_report,
     )
   except (ValueError, FileNotFoundError, RuntimeError) as exc:
