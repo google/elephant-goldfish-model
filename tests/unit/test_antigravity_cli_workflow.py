@@ -59,7 +59,7 @@ def test_workflow_triggers_and_paths() -> None:
   inputs = triggers["workflow_dispatch"]["inputs"]
   assert set(inputs["backend"]["options"]) == {"gemini-api", "adc"}
   assert inputs["backend"]["default"] == "gemini-api"
-  assert inputs["model"]["default"] == "Gemini 4 Carbon"
+  assert inputs["model"]["default"] == "Gemini 4 Carbon (High)"
   assert inputs["judge_model"]["default"] == "gemini-3.1-pro-preview"
   assert "skill" in inputs
 
@@ -126,7 +126,7 @@ def test_eval_job_unsets_cross_backend_secrets_and_falls_back_to_dry_run() -> No
   assert "unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GEMINI_BASE_URL" in script
   assert "unset GEMINI_API_KEY_SECRET GCP_ADC_CREDENTIALS_JSON" in script
   assert "IS_SAME_REPO_PR" in run_step["env"]
-  assert run_step["env"]["INPUT_MODEL"] == "${{ inputs.model || 'Gemini 4 Carbon' }}"
+  assert run_step["env"]["INPUT_MODEL"] == "${{ inputs.model || 'Gemini 4 Carbon (High)' }}"
   assert run_step["env"]["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"
   assert run_step["env"]["INPUT_JUDGE_MODEL"] == "${{ inputs.judge_model || 'gemini-3.1-pro-preview' }}"
 

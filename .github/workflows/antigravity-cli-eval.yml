@@ -46,7 +46,7 @@ on:
       model:
         description: "Antigravity CLI model name for agent execution"
         required: false
-        default: "Gemini 4 Carbon"
+        default: "Gemini 4 Carbon (High)"
         type: string
       judge_model:
         description: "Gemini model ID for rubric grading"
@@ -129,7 +129,7 @@ jobs:
           GCP_ADC_CREDENTIALS_JSON: ${{ secrets.GCP_ADC_CREDENTIALS_JSON }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           SKILL_FILTER: ${{ steps.scope.outputs.skill_filter }}
-          INPUT_MODEL: ${{ inputs.model || 'Gemini 4 Carbon' }}
+          INPUT_MODEL: ${{ inputs.model || 'Gemini 4 Carbon (High)' }}
           AGY_CLI_DISABLE_AUTO_UPDATE: "true"
           INPUT_JUDGE_MODEL: ${{ inputs.judge_model || 'gemini-3.1-pro-preview' }}
         run: |
