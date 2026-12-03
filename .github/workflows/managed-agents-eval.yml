@@ -75,9 +75,6 @@ jobs:
   managed-agents-eval:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      OUTPUT_DIR: ${{ runner.temp }}/eval_results
-      SUMMARY_PATH: ${{ runner.temp }}/eval_results/summary.md
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,6 +117,8 @@ jobs:
 
       - name: Run Managed Agents evaluation suite
         env:
+          OUTPUT_DIR: ${{ runner.temp }}/eval_results
+          SUMMARY_PATH: ${{ runner.temp }}/eval_results/summary.md
           EVENT_NAME: ${{ github.event_name }}
           IS_SAME_REPO_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
           REQUESTED_BACKEND: ${{ inputs.backend || '' }}
@@ -196,6 +195,8 @@ jobs:
 
       - name: Write GitHub Step Summary
         if: always()
+        env:
+          SUMMARY_PATH: ${{ runner.temp }}/eval_results/summary.md
         run: |
           if [[ -f "${SUMMARY_PATH}" ]]; then
             cat "${SUMMARY_PATH}" >> "${GITHUB_STEP_SUMMARY}"
@@ -206,7 +207,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: managed-agents-eval-results
-          path: ${{ env.OUTPUT_DIR }}/
+          path: ${{ runner.temp }}/eval_results/
           retention-days: 7
 
   comment:
