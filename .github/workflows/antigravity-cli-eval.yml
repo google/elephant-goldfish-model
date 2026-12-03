@@ -210,6 +210,7 @@ jobs:
             --markdown-summary="${SUMMARY_PATH}"
             --shard-index="${SHARD_INDEX}"
             --shard-count="${SHARD_COUNT}"
+            --preflight
           )
           if [[ "${BACKEND}" == "adc" && -n "${GCP_PROJECT_ID}" ]]; then
             ARGS+=(--project-id="${GCP_PROJECT_ID}")

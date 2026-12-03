@@ -634,6 +634,31 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
   assert "- **Subagent Calls:** `3`" in summary
 
 
+def test_preflight_stops_before_running_scenarios(tmp_path: pathlib.Path) -> None:
+  repo = _make_mini_repo(tmp_path)
+  prompts: list[str] = []
+
+  def _unavailable(
+      cmd: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[str]:
+    del kwargs
+    prompts.append(next(arg for arg in cmd if arg.startswith("--prompt=")))
+    return subprocess.CompletedProcess(cmd, 1, "", "model unavailable")
+
+  with pytest.raises(RuntimeError, match="preflight failed.*model unavailable"):
+    runner.run_eval_suite(
+        repo_root=repo,
+        preflight=True,
+        agy_bin="fake-agy",
+        command_runner=_unavailable,
+        grader_instance=grader.GeminiRubricGrader(
+            backend="gemini-api", api_key="unused"
+        ),
+    )
+
+  assert prompts == ["--prompt=Reply with exactly OK. Do not use tools."]
+
+
 def test_dry_run_end_to_end_on_real_repo(tmp_path: pathlib.Path) -> None:
   out_dir = tmp_path / "out"
   md_path = tmp_path / "summary.md"

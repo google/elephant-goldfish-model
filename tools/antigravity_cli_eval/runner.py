@@ -600,7 +600,7 @@ def run_scenario(
           *cli_command,
           "--dangerously-skip-permissions",
           "--print-timeout",
-          f"{timeout_seconds}s",
+          f"{max(1, timeout_seconds - 2)}s",
           "--output-format",
           "stream-json",
           "--add-dir",
@@ -746,6 +746,7 @@ def run_eval_suite(
     shard_count: int = 1,
     egm_version: str | None = None,
     dry_run: bool = False,
+    preflight: bool = False,
     grader_instance: agy_grader.GeminiRubricGrader | None = None,
     command_runner: Callable[..., subprocess.CompletedProcess[str]]
     | None = None,
@@ -859,6 +860,28 @@ def run_eval_suite(
   if on_progress is not None:
     on_progress(report, len(work_items))
 
+  if preflight and work_items:
+    probe = run_scenario(
+        repo_root=resolved_root,
+        skill_name="preflight",
+        scenario_data={
+            "scenario_id": "preflight",
+            "turns": [{"user_input": "Reply with exactly OK. Do not use tools."}],
+        },
+        backend=backend,
+        model=model,
+        cli_command=cli_command,
+        timeout_seconds=min(35, timeout_seconds),
+        command_runner=command_runner,
+        base_env=base_env,
+        grader_instance=None,
+    )
+    if probe.outcome_verdict == "error" or not probe.final_response.strip():
+      raise RuntimeError(
+          f"Antigravity preflight failed for {backend}/{model}: "
+          f"{probe.judge_explanation or 'no response received'}"
+      )
+
   def _execute(
       idx: int, skill_name: str, sc: dict[str, Any]
   ) -> tuple[int, AntigravityScenarioEvalResult]:
@@ -938,6 +961,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
   )
   parser.add_argument("--shard-index", type=int, default=0)
   parser.add_argument("--shard-count", type=int, default=1)
+  parser.add_argument(
+      "--preflight",
+      action="store_true",
+      help="Require a live CLI response before running the scenario suite.",
+  )
   parser.add_argument(
       "--backend",
       choices=sorted(SUPPORTED_BACKENDS),
@@ -1072,6 +1100,7 @@ def main(argv: list[str] | None = None) -> int:
         shard_count=args.shard_count,
         egm_version=args.egm_version,
         dry_run=args.dry_run,
+        preflight=args.preflight,
         on_progress=_write_report,
     )
   except (ValueError, FileNotFoundError, RuntimeError) as exc:
