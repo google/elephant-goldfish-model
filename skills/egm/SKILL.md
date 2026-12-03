@@ -1,6 +1,7 @@
 ---
 name: egm
 license: Apache-2.0
+disable-model-invocation: true
 description: Start or resume EGM from the user's task, project context, and available tools. Use when the user asks to use EGM or invokes /egm, including action arguments such as review or draft. Adapt guidance to stated preferences and observed familiarity.
 ---
 
