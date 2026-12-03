@@ -43,7 +43,7 @@ def extract_headers(content: str) -> Set[str]:
     title = match.group(2).strip().lower()
     # Turn each space into its own hyphen, as GitHub does, so removed
     # punctuation leaves "--": "Tracks & Workflow" -> "tracks--workflow".
-    slug = re.sub(r"[^a-z0-9 -]", "", title)
+    slug = re.sub(r"[^a-z0-9 _-]", "", title)
     slug = slug.replace(" ", "-")
     slugs.add(slug)
   return slugs
@@ -54,6 +54,11 @@ def test_heading_slug_keeps_one_hyphen_per_space() -> None:
   assert extract_headers(
       "## Contribution Tracks & Workflow\n## Design Principles\n"
   ) == {"contribution-tracks--workflow", "design-principles"}
+
+
+def test_heading_slug_keeps_underscores() -> None:
+  """Verifies underscores stay in the slug, as on GitHub."""
+  assert extract_headers("## Use `foo_bar` mode") == {"use-foo_bar-mode"}
 
 
 def test_relative_markdown_links_resolve_on_disk(
