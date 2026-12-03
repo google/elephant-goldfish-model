@@ -206,10 +206,13 @@ maps to that rule as follows:
 | `ESCALATE` | `fact added` | Fixed; not on the settled list |
 | `ESCALATE` | `bypassed` or `no decision` | Open: the owner question has no answer |
 | `DECLINE` | `declined` or `bypassed` | Settled: recorded without a fix |
+| `DECLINE` | `no decision` | Settled: recorded without a fix |
 
 The table states how this design reads §2.4 as written; it does not add a
 rule. A `CONTEST` with no ruling from the user counts as settled because §2.4
-settles a finding when it is contested, not when the user agrees. Whether that
+settles a finding when it is contested, not when the user agrees. For the
+same reason, `continue` leaves a `DECLINE` item settled: the suggestion
+already records it without a fix, and the user's reply does not change that. Whether that
 should change is #344's and #433's question; if they change §2.4, this table
 changes with it.
 
