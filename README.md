@@ -58,7 +58,7 @@ Start a new session after installation. For **Claude Cowork** and **ChatGPT Work
 ```sh
 git clone https://github.com/obenedek20/elephant-goldfish-model-bob.git
 cd elephant-goldfish-model-bob
-./scripts/install-bob.sh --local
+./scripts/install_bob.sh
 ```
 
 ## Try a 60-second review on existing code
