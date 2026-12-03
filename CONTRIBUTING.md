@@ -53,7 +53,7 @@ Add applicable labels: `docs` for documentation, `site` for the website,
 `ci` for GitHub Actions, or `deps` for dependencies. If you cannot apply labels,
 suggest them in the PR description. Maintainers control `design-ready` and
 `pr-ready`. A PR needs its label to merge. You can open the PR earlier.
-Automation manages `design-needed` and `triage: passed`.
+Automation manages `design-needed`, `triage: passed`, and `unaffirmed`.
 
 All contributions must comply with our [AI & Automated Contribution Policy](AI_POLICY.md):
 every pull request requires a human author who has reviewed and tested the change. They
@@ -171,6 +171,12 @@ was for a different project), you probably don't need to do it again.
 
 Visit <https://cla.developers.google.com/> to see your current agreements or to
 sign a new one.
+
+### Unsigned CLA report
+
+The daily [CLA report](.github/workflows/unsigned-cla-report.yml) summarizes reminder candidates after 7 days and closure candidates after 14 days without a reply or push.
+It marks uncertain push timing in the summary. Triage access can apply `keep-open` to exempt a PR.
+Write access can create the label or run the report from the default branch.
 
 ## Community Guidelines
 
