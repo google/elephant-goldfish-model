@@ -25,8 +25,7 @@ import urllib.request
 
 import pytest
 
-from tools.antigravity_cli_eval import grader
-from tools.antigravity_cli_eval import runner
+from tools.antigravity_cli_eval import grader, runner
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -480,6 +479,55 @@ def test_run_scenario_rejects_empty_turns(tmp_path: pathlib.Path) -> None:
   assert not res.passed
   assert res.outcome_verdict == "error"
   assert not res.assertion_passed
+
+
+def test_run_scenario_survives_late_writes_to_isolated_home(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  """A CLI helper that outlives its turn must not fail the scenario."""
+  repo = _make_mini_repo(tmp_path)
+  real_rmdir = runner.os.rmdir
+
+  def _rmdir_racing_with_cli(path: object, *args: object, **kwargs: object) -> None:
+    if pathlib.Path(str(path)).name == ".gemini":
+      raise OSError(39, "Directory not empty", str(path))
+    real_rmdir(path, *args, **kwargs)
+
+  monkeypatch.setattr(runner.os, "rmdir", _rmdir_racing_with_cli)
+
+  def _fake_cli(
+      cmd: list[str],
+      *,
+      cwd: pathlib.Path,
+      env: dict[str, str],
+      timeout_seconds: int,
+  ) -> subprocess.CompletedProcess[str]:
+    del cwd, env, timeout_seconds
+    ndjson = json.dumps({
+        "event": "result",
+        "result": {"conversation_id": "conv-1", "response": "ALPHA"},
+    })
+    return subprocess.CompletedProcess(
+        args=cmd, returncode=0, stdout=ndjson, stderr=""
+    )
+
+  res = runner.run_scenario(
+      repo_root=repo,
+      skill_name="sample-skill",
+      scenario_data={
+          "scenario_id": "late_write",
+          "description": "Cleanup races with the CLI.",
+          "turns": [{"user_input": "Turn 1"}],
+      },
+      backend="gemini-api",
+      model="gemini-3-flash-preview",
+      cli_command=["agy"],
+      timeout_seconds=10,
+      grader_instance=None,
+      command_runner=_fake_cli,
+      base_env={"HOME": str(tmp_path), "GEMINI_API_KEY": "k"},
+  )
+  assert res.final_response == "ALPHA"
 
 
 def test_run_eval_suite_multiturn_resume_and_subagents(
