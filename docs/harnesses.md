@@ -55,6 +55,8 @@ declarations. Consequently, `egm-synthesizer` and
 `egm-bootstrap-orchestrator` lack `invoke_subagent` and `write_file`. Skills
 running on Antigravity should use direct parallel dispatch of reviewers from
 the root agent instead of delegating to `egm-synthesizer`.
+For `egm-bootstrap` on `agy`, use sequential execution so the root agent can
+dispatch scouts and write the contracts itself.
 
 ## Manifests
 
@@ -99,7 +101,7 @@ phrase to its own tool:
 
 | Harness | Subagent tool | Named personas | Nesting |
 | --- | --- | --- | --- |
-| Antigravity | `invoke_subagent` | Yes | No (use direct dispatch) |
+| Antigravity CLI (`agy`) | `invoke_subagent` | Yes | EGM plugin personas require direct dispatch |
 | Claude Code | Agent (Task) tool | Yes | Up to 3 levels by default |
 | Claude Cowork | Cowork subagents | Yes | Subagents run inside Cowork |
 | Codex | Native spawn/wait tools; inspect the available schema | No | Detect at runtime; direct dispatch fallback |
