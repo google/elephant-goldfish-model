@@ -861,25 +861,30 @@ def run_eval_suite(
     on_progress(report, len(work_items))
 
   if preflight and work_items:
-    probe = run_scenario(
-        repo_root=resolved_root,
-        skill_name="preflight",
-        scenario_data={
-            "scenario_id": "preflight",
-            "turns": [{"user_input": "Reply with exactly OK. Do not use tools."}],
-        },
-        backend=backend,
-        model=model,
-        cli_command=cli_command,
-        timeout_seconds=min(60, timeout_seconds),
-        command_runner=command_runner,
-        base_env=base_env,
-        grader_instance=None,
-    )
-    if probe.outcome_verdict == "error" or not probe.final_response.strip():
+    for attempt in range(2):
+      probe = run_scenario(
+          repo_root=resolved_root,
+          skill_name="preflight",
+          scenario_data={
+              "scenario_id": "preflight",
+              "turns": [{"user_input": "Reply with exactly OK. Do not use tools."}],
+          },
+          backend=backend,
+          model=model,
+          cli_command=cli_command,
+          timeout_seconds=min(60, timeout_seconds),
+          command_runner=command_runner,
+          base_env=base_env,
+          grader_instance=None,
+      )
+      if probe.outcome_verdict != "error" and probe.final_response.strip():
+        break
+      detail = probe.judge_explanation or "no response received"
+      if attempt == 0 and ("timed out" in detail or "print timeout" in detail):
+        print("Antigravity preflight timed out. Retrying once.", file=sys.stderr)
+        continue
       raise RuntimeError(
-          f"Antigravity preflight failed for {backend}/{model}: "
-          f"{probe.judge_explanation or 'no response received'}"
+          f"Antigravity preflight failed for {backend}/{model}: {detail}"
       )
 
   def _execute(

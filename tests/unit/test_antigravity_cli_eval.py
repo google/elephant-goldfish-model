@@ -634,7 +634,12 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
   assert "- **Subagent Calls:** `3`" in summary
 
 
-def test_preflight_stops_before_running_scenarios(tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    ("error", "attempts"), [("model unavailable", 1), ("print timeout", 2)]
+)
+def test_preflight_stops_before_running_scenarios(
+    tmp_path: pathlib.Path, error: str, attempts: int
+) -> None:
   repo = _make_mini_repo(tmp_path)
   prompts: list[str] = []
 
@@ -643,9 +648,9 @@ def test_preflight_stops_before_running_scenarios(tmp_path: pathlib.Path) -> Non
   ) -> subprocess.CompletedProcess[str]:
     del kwargs
     prompts.append(next(arg for arg in cmd if arg.startswith("--prompt=")))
-    return subprocess.CompletedProcess(cmd, 1, "", "model unavailable")
+    return subprocess.CompletedProcess(cmd, 1, "", error)
 
-  with pytest.raises(RuntimeError, match="preflight failed.*model unavailable"):
+  with pytest.raises(RuntimeError, match=f"preflight failed.*{error}"):
     runner.run_eval_suite(
         repo_root=repo,
         preflight=True,
@@ -656,7 +661,7 @@ def test_preflight_stops_before_running_scenarios(tmp_path: pathlib.Path) -> Non
         ),
     )
 
-  assert prompts == ["--prompt=Reply with exactly OK. Do not use tools."]
+  assert prompts == ["--prompt=Reply with exactly OK. Do not use tools."] * attempts
 
 
 def test_dry_run_end_to_end_on_real_repo(tmp_path: pathlib.Path) -> None:
