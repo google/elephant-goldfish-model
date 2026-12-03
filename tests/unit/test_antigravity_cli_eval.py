@@ -635,13 +635,17 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
 
 
 @pytest.mark.parametrize(
-    ("error", "attempts"), [("model unavailable", 1), ("print timeout", 2)]
+    ("error", "attempts"),
+    [("model unavailable", 1), ("print timeout", 2), ("Error 503", 2), ("Error 429", 2)],
 )
 def test_startup_failure_stops_after_first_batch(
-    tmp_path: pathlib.Path, error: str, attempts: int
+    tmp_path: pathlib.Path, error: str, attempts: int,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
   repo = _make_mini_repo(tmp_path)
   prompts: list[str] = []
+  delays: list[float] = []
+  monkeypatch.setattr(runner.time, "sleep", delays.append)
 
   def _unavailable(
       cmd: list[str], **kwargs: object
@@ -668,6 +672,8 @@ def test_startup_failure_stops_after_first_batch(
 
   assert prompts == ["--prompt=Turn 1 prompt"] * attempts
   assert progress == [(0, 2)] + [(1, 2)] * attempts
+  assert len(delays) == attempts - 1
+  assert all(10 <= delay <= 20 for delay in delays)
 
 
 def test_dry_run_end_to_end_on_real_repo(tmp_path: pathlib.Path) -> None:

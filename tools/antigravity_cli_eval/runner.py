@@ -30,6 +30,7 @@ import datetime
 import json
 import os
 import pathlib
+import random
 import shlex
 import shutil
 import subprocess
@@ -880,10 +881,12 @@ def run_eval_suite(
   def _no_cli_response(result: AntigravityScenarioEvalResult) -> bool:
     return result.outcome_verdict == "error" and not result.final_response
 
-  def _did_time_out(result: AntigravityScenarioEvalResult) -> bool:
+  def _is_transient(result: AntigravityScenarioEvalResult) -> bool:
     return _no_cli_response(result) and any(
         marker in result.judge_explanation
-        for marker in ("Turn 1 timed out", "print timeout")
+        for marker in (
+            "Turn 1 timed out", "print timeout", "Error 503", "Error 429",
+        )
     )
 
   with futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
@@ -896,13 +899,24 @@ def run_eval_suite(
         idx, result = fut.result()
         _record(idx, result)
 
+    def _retry_batch(indices: list[int]) -> None:
+      if indices:
+        print(
+            f"Retrying {len(indices)} Antigravity scenario(s) after a transient "
+            "provider error.",
+            file=sys.stderr,
+            flush=True,
+        )
+        time.sleep(random.uniform(10, 20))
+        _run_batch(indices)
+
     if stop_on_startup_failure:
       startup = range(min(worker_count, len(work_items)))
       _run_batch(startup)
-      retried = [
-          idx for idx in startup if _did_time_out(report.results[idx])
-      ] if all(map(_no_cli_response, report.results)) else []
-      _run_batch(retried)
+      retried: list[int] = []
+      if all(map(_no_cli_response, report.results)):
+        retried = [idx for idx in startup if _is_transient(report.results[idx])]
+        _retry_batch(retried)
       if report.results and all(map(_no_cli_response, report.results)):
         raise RuntimeError(
             f"Antigravity produced no response in the first "
@@ -910,9 +924,9 @@ def run_eval_suite(
             "See the scenario report for individual errors."
         )
       _run_batch(range(worker_count, len(work_items)))
-      _run_batch([
+      _retry_batch([
           idx for idx, result in enumerate(report.results)
-          if idx not in retried and _did_time_out(result)
+          if idx not in retried and _is_transient(result)
       ])
     else:
       _run_batch(range(len(work_items)))
@@ -968,7 +982,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
   parser.add_argument(
       "--stop-on-startup-failure",
       action="store_true",
-      help="Stop if the first batch has only CLI errors and retry isolated timeouts.",
+      help="Stop if the first batch has only CLI errors and retry transient failures.",
   )
   parser.add_argument(
       "--backend",
