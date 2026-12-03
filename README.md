@@ -53,6 +53,14 @@ codex plugin add egm@egm
 
 Start a new session after installation. For **Claude Cowork** and **ChatGPT Work**, see the [setup guide](docs/harnesses.md).
 
+### IBM Bob
+
+```sh
+git clone https://github.com/obenedek20/elephant-goldfish-model-bob.git
+cd elephant-goldfish-model-bob
+./scripts/install-bob.sh --local
+```
+
 ## Try a 60-second review on existing code
 
 Review an existing design document, README, or PR plan against the live code. You do not need to write a new specification. The commands below use the `/egm:` prefix for Antigravity (agy CLI) and Claude Code. In Codex, select the corresponding EGM skill from the skill picker.
