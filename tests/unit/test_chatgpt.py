@@ -63,8 +63,10 @@ def test_same_context_scenario_allows_denial_of_independence() -> None:
 
 
 def test_skill_interface_and_icon() -> None:
-  interface = yaml.safe_load(
-      (SKILL / "agents/openai.yaml").read_text(encoding="utf-8"))["interface"]
+  metadata = yaml.safe_load(
+      (SKILL / "agents/openai.yaml").read_text(encoding="utf-8"))
+  assert metadata["policy"]["products"] == ["CHAT"]
+  interface = metadata["interface"]
   assert interface["display_name"] == "EGM in Chat"
   assert 25 <= len(interface["short_description"]) <= 64
   assert f"${SKILL.name}" in interface["default_prompt"]

@@ -5,3 +5,5 @@ interface:
   icon_large: "./assets/icon.svg"
   brand_color: "#1B6EF3"
   default_prompt: "Use $egm-in-chat to shape an idea or review a document."
+policy:
+  products: [CHAT]
