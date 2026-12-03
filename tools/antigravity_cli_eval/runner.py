@@ -101,7 +101,7 @@ SUPPORTED_BACKENDS = frozenset({"gemini-api", "adc"})
 SUPPORTED_JUDGE_BACKENDS = frozenset({"auto", "gemini-api", "vertex"})
 DEFAULT_BACKEND = "gemini-api"
 DEFAULT_JUDGE_BACKEND = "auto"
-DEFAULT_MODEL = "gemini-3-flash-preview"
+DEFAULT_MODEL = "gemini-4-hydrogen-medium"
 DEFAULT_JUDGE_MODEL = agy_grader.DEFAULT_JUDGE_MODEL
 DEFAULT_MAX_PARALLEL = 4
 DEFAULT_TURN_TIMEOUT_SECONDS = 180
@@ -871,7 +871,7 @@ def run_eval_suite(
         backend=backend,
         model=model,
         cli_command=cli_command,
-        timeout_seconds=min(35, timeout_seconds),
+        timeout_seconds=min(60, timeout_seconds),
         command_runner=command_runner,
         base_env=base_env,
         grader_instance=None,
