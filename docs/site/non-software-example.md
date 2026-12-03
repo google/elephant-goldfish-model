@@ -7,7 +7,7 @@ This walkthrough shows how to review a non-software document from start to finis
 
 ## 1. Starting plan with seeded defects
 
-Save the initial draft as `study-space-plan.md` (source: [study-space-plan.md](../examples/study-space-plan.md)). This draft intentionally includes four defects: a skipped heading level, promotional and uncalibrated claims, an unspecified booking and tie-breaking process, and undefined roles and artifacts.
+Save the initial draft as `study-space-plan.md` (source: [study-space-plan.md](../examples/study-space-plan.md)). This draft intentionally includes four defect categories: a skipped heading level, promotional and uncalibrated claims, an unspecified booking and tie-breaking process, and undefined roles and artifacts.
 
 ```markdown
 # Shared Study Space Plan
