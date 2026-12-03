@@ -578,7 +578,11 @@ def run_scenario(
 
   start_time = time.monotonic()
 
-  with tempfile.TemporaryDirectory(prefix="egm_agy_eval_") as tmp_dir:
+  # The CLI can leave helpers writing to the isolated HOME after a turn
+  # returns, so removing the directory is best-effort.
+  with tempfile.TemporaryDirectory(
+      prefix="egm_agy_eval_", ignore_cleanup_errors=True
+  ) as tmp_dir:
     tmp_path = pathlib.Path(tmp_dir)
     home_dir = tmp_path / "home"
     workspace_dir = tmp_path / "workspace"
