@@ -14,6 +14,8 @@ Use Python 3.10+ and a POSIX filesystem with symbolic links.
 Select a fixed candidate commit before installation. Keep the installation at its original path.
 The installer copies the complete canonical resource trees. It does not change global or project configuration.
 It refuses an existing destination. Use a new destination for each candidate.
+If installation fails, it removes the incomplete destination, so you can rerun the same command.
+If it cannot remove the destination, it prints the path. Delete that directory before you rerun.
 
 ```sh
 git rev-parse HEAD
@@ -30,7 +32,7 @@ npm install --prefix /absolute/opencode-v1 opencode-ai@1.18.29
 
 Inspect the generated `opencode.json` and `installation.json` before use.
 The latter records package identity and SHA-256 hashes of all bundled files.
-The native configuration contains seven commands, eight reviewers, and the `egm` primary agent.
+The native configuration contains eight commands, eight reviewers, and the `egm` primary agent.
 Native skill aliases use the canonical frontmatter names and link to the unchanged skill directories.
 
 Start OpenCode from the project directory with the candidate configuration:
@@ -69,7 +71,7 @@ Supply `description` and `prompt`. Omit `task_id` to create a fresh session.
 Use foreground tasks. Do not enable background dispatch or reuse a reviewer session.
 The primary agent performs synthesis and writes reports; no nested synthesizer adapter is installed.
 Bootstrap worker and scout delegation is outside this adapter's scope. Although
-all seven skills are discoverable, the task allowlist contains only the eight
+all eight skills are discoverable, the task allowlist contains only the eight
 reviewer types. Stop if bootstrap requires an orchestrator or scout; do not
 substitute a reviewer or simulate the missing worker.
 

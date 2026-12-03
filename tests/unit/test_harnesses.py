@@ -231,6 +231,15 @@ def test_scratch_files_use_private_directories() -> None:
   assert "If neither exists, skip them." in skill
 
 
+def test_bootstrap_caps_parallel_workers_and_scouts() -> None:
+  skill = " ".join((ROOT / "skills/egm-bootstrap/SKILL.md").read_text(
+      encoding="utf-8").split())
+  assert "artificial concurrency limits" not in skill
+  assert "Sub-Orchestrators in parallel, never more than 5." in skill
+  assert "per chunk in parallel, at most 5 at a time" in skill
+  assert "up to 5 parallel workers, and at least one scout" in skill
+
+
 def test_claude_permissions_remain_under_user_control() -> None:
   """Bundled resources must not carry an automatic permission override."""
   manifest = read_json(".claude-plugin/plugin.json")
@@ -250,6 +259,7 @@ def test_bundled_prompt_dependencies_and_harness_guides() -> None:
   assert (ROOT / "docs/claude.md").is_file()
   assert (ROOT / "docs/codex.md").is_file()
   assert (ROOT / "docs/muse.md").is_file()
+  assert (ROOT / "resources/execution_instructions.md").is_file()
   skills = list((ROOT / "skills").glob("*/SKILL.md"))
   for skill in skills:
     text = skill.read_text(encoding="utf-8")
@@ -257,6 +267,15 @@ def test_bundled_prompt_dependencies_and_harness_guides() -> None:
     targets = re.findall(r"\[Codex integration\]\(([^)]+)\)", text)
     assert len(targets) == 1
     assert (skill.parent / targets[0]).resolve() == ROOT / "docs/codex.md"
+    if skill.parent.name in {"egm-bootstrap", "egm-review"}:
+      assert "`resources/execution_instructions.md`" not in text
+      assert "`docs/harnesses.md`" not in text
+      assert "${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md" in text
+      exec_targets = re.findall(r"\[execution instructions\]\(([^)]+)\)", text)
+      assert len(exec_targets) == 1
+      assert (
+          skill.parent / exec_targets[0]
+      ).resolve() == ROOT / "resources/execution_instructions.md"
 
   prompts = skills + list((ROOT / "agents").glob("*.md"))
   for prompt in prompts:

@@ -7,6 +7,8 @@ description: >-
   code consistency. Produces an actionable report with differences. Use when the
   user asks to detect drift or check for consistency across all design documents
   or READMEs in a directory.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Detect Drift In Designs and Code

@@ -7,6 +7,8 @@ description: >-
   concurrent Goldfish reviewers, applies automated fixes for PROPOSE FIX
   items via UI multiple-choice gates, and presents interactive
   negotiation/re-sync checkpoints.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Goldfish Review: Resolve
