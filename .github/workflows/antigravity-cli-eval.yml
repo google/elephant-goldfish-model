@@ -44,9 +44,9 @@ on:
         default: ""
         type: string
       model:
-        description: "Gemini model ID for agent execution"
+        description: "Antigravity CLI model name for agent execution"
         required: false
-        default: "gemini-3-flash-preview"
+        default: "Gemini 4 Carbon"
         type: string
       judge_model:
         description: "Gemini model ID for rubric grading"
@@ -129,7 +129,8 @@ jobs:
           GCP_ADC_CREDENTIALS_JSON: ${{ secrets.GCP_ADC_CREDENTIALS_JSON }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           SKILL_FILTER: ${{ steps.scope.outputs.skill_filter }}
-          INPUT_MODEL: ${{ inputs.model || 'gemini-3-flash-preview' }}
+          INPUT_MODEL: ${{ inputs.model || 'Gemini 4 Carbon' }}
+          AGY_CLI_DISABLE_AUTO_UPDATE: "true"
           INPUT_JUDGE_MODEL: ${{ inputs.judge_model || 'gemini-3.1-pro-preview' }}
         run: |
           set -euo pipefail
@@ -141,7 +142,8 @@ jobs:
           }
           trap cleanup EXIT
 
-          if [[ ! "${INPUT_MODEL}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+          MODEL_PATTERN='^[A-Za-z0-9][A-Za-z0-9_. ()-]*$'
+          if [[ ! "${INPUT_MODEL}" =~ ${MODEL_PATTERN} ]]; then
             echo "Invalid model input: ${INPUT_MODEL}" >&2
             exit 2
           fi
