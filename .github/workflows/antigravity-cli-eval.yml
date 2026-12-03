@@ -43,6 +43,11 @@ on:
         required: false
         default: ""
         type: string
+      scenario:
+        description: "Optional scenario ID for a focused run"
+        required: false
+        default: ""
+        type: string
       model:
         description: "Antigravity CLI model name for agent execution"
         required: false
@@ -65,6 +70,11 @@ jobs:
   antigravity-cli-eval:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: ${{ fromJSON((github.event_name == 'pull_request' || inputs.scenario) && '[0]' || '[0,1,2,3]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,6 +129,7 @@ jobs:
           echo "skill_filter=${SKILL_FILTER}" >> "${GITHUB_OUTPUT}"
 
       - name: Run Antigravity CLI evaluation suite
+        timeout-minutes: 25
         env:
           OUTPUT_DIR: ${{ runner.temp }}/antigravity_cli_eval_results
           SUMMARY_PATH: ${{ runner.temp }}/antigravity_cli_eval_results/summary.md
@@ -129,6 +140,9 @@ jobs:
           GCP_ADC_CREDENTIALS_JSON: ${{ secrets.GCP_ADC_CREDENTIALS_JSON }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           SKILL_FILTER: ${{ steps.scope.outputs.skill_filter }}
+          SCENARIO_FILTER: ${{ inputs.scenario || '' }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ strategy.job-total }}
           INPUT_MODEL: ${{ inputs.model || 'Gemini 4 Carbon (High)' }}
           AGY_CLI_DISABLE_AUTO_UPDATE: "true"
           INPUT_JUDGE_MODEL: ${{ inputs.judge_model || 'gemini-3.1-pro-preview' }}
@@ -194,6 +208,8 @@ jobs:
             --judge-model="${INPUT_JUDGE_MODEL}"
             --output-dir="${OUTPUT_DIR}"
             --markdown-summary="${SUMMARY_PATH}"
+            --shard-index="${SHARD_INDEX}"
+            --shard-count="${SHARD_COUNT}"
           )
           if [[ "${BACKEND}" == "adc" && -n "${GCP_PROJECT_ID}" ]]; then
             ARGS+=(--project-id="${GCP_PROJECT_ID}")
@@ -201,11 +217,16 @@ jobs:
           if [[ -n "${SKILL_FILTER}" ]]; then
             ARGS+=(--skill="${SKILL_FILTER}")
           fi
+          if [[ -n "${SCENARIO_FILTER}" ]]; then
+            ARGS+=(--scenario="${SCENARIO_FILTER}")
+          fi
           if [[ "${LIVE_ENABLED}" != "true" ]]; then
             unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GEMINI_BASE_URL AGY_ADC_AUTH GOOGLE_APPLICATION_CREDENTIALS GOOGLE_GENAI_USE_VERTEXAI GOOGLE_CLOUD_PROJECT GOOGLE_CLOUD_LOCATION
             ARGS+=(--dry-run)
+          elif [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            ARGS+=(--smoke)
           fi
-          python3 tools/antigravity_cli_eval/runner.py "${ARGS[@]}"
+          timeout --kill-after=15s 24m python3 tools/antigravity_cli_eval/runner.py "${ARGS[@]}"
 
       - name: Write GitHub Step Summary
         if: always()
@@ -220,7 +241,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: antigravity-cli-eval-results
+          name: antigravity-cli-eval-results-${{ matrix.shard }}
           path: ${{ runner.temp }}/antigravity_cli_eval_results/
           retention-days: 7
 
@@ -236,7 +257,7 @@ jobs:
       - name: Download evaluation artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: antigravity-cli-eval-results
+          name: antigravity-cli-eval-results-0
           path: ${{ runner.temp }}/antigravity_cli_eval_results
 
       - name: Post or update PR summary comment

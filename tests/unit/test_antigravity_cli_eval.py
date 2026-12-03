@@ -536,6 +536,7 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
   repo = _make_mini_repo(tmp_path)
   recorded_cmds: list[list[str]] = []
   judge_calls: list[tuple[str, list[tuple[str, str]]]] = []
+  progress: list[tuple[int, int]] = []
 
   def _fake_cli(
       cmd: list[str],
@@ -598,7 +599,11 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
       grader_instance=_StubGrader(backend="gemini-api", api_key="k"),
       command_runner=_fake_cli,
       base_env={"HOME": str(tmp_path), "GEMINI_API_KEY": "k"},
+      on_progress=lambda current, total: progress.append(
+          (len(current.results), total)
+      ),
   )
+  assert progress == [(0, 2), (1, 2), (2, 2)]
 
   assert len(report.results) == 2
   assert [r.scenario_id for r in report.results] == [
