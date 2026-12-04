@@ -1,12 +1,12 @@
 ---
 trigger: model_decision
-description: Route EGM requests to shared skills. Require fresh-context isolation for Goldfish reviews.
+description: Route Elephant-Goldfish Model (EGM) /egm-* and egm-lite phase requests (checklist, exec, review, goldfish) to shared skills; enforce fresh-context Goldfish isolation.
 ---
 
-# EGM Routing and Isolation Contract (Experimental)
+# Elephant-Goldfish Model (EGM) Routing and Isolation Contract
 
-1. Require a workspace-root checkout. Resolve all EGM workflows from `skills/<skill-name>/SKILL.md`, `agents/*.md`, and `resources/document_standards/*.md` at the repository root without copied skill text.
-2. Preserve all human approval pauses and file-output boundaries from each `SKILL.md`.
-3. Run `egm-draft`, `egm-resolve`, and `egm-drift-report` in the active session; in `egm-bootstrap`, run scout steps inline when no subagent tool exists.
-4. Run Goldfish swarm workflows (`egm-brainstorm`, `egm-review`, `egm-review-loop`) only with fresh-context, read-only subagents that receive zero parent history. If the host agent cannot create these subagents, stop immediately, report that a same-context review is not a Goldfish review, and invoke no file-write or shell tools.
-5. Launch every Goldfish reviewer with the host's read-only subagent profile (`subagent_explore` in the Devin CLI). Never give a reviewer a write-capable profile and never resume a reviewer. Reviewers return findings as text. Only the parent writes files: the outputs that `SKILL.md` assigns to it, or a file the user asks for, after the user approves the write.
+1. Require an `elephant-goldfish-model` workspace-root checkout (stop and report if `./skills/` is absent; see `docs/harnesses.md` for Windsurf / Devin Desktop / Devin CLI scope). Read canonical `skills/<skill-name>/SKILL.md`, `agents/*.md`, `resources/**`, and `docs/*.md` from the repository root, and `references/*` relative to `skills/<skill-name>/`.
+2. Preserve all human approval pauses and positive/negative file-output boundaries from each `SKILL.md` and `resources/execution_instructions.md`.
+3. Run active-session Elephant steps (`egm-draft`, `egm-resolve`, `egm-drift-report`, and `egm-lite` planning, `exec`, and triage phases) in the parent session. In `egm-bootstrap`, keep orchestration and contract writes in the parent; run `goldfish-explorer` scout steps on the read-only subagent profile when subagents exist, or inline when none exist.
+4. Bypass `egm-synthesizer` via direct dispatch from the parent. Run Goldfish review dispatches (`egm-brainstorm` Step 2, `egm-review`, `egm-review-loop`, and `egm-lite` Sections 2B and 4) only with fresh-context, read-only subagents: if unavailable, stop the review immediately and report that a same-context review is not a Goldfish review (`egm-lite` Section 2B then offers its `SKILL.md` checklist `exec` fallback; other review paths invoke no file-write or shell tools).
+5. Launch every Goldfish reviewer or read-only scout one-shot with the host's read-only subagent profile (`subagent_explore` in the Devin CLI), passing any persona's resolved `agents/<file>.md` path (matched by `name` frontmatter), and never resume a reviewer. Reviewers return findings as text; only the parent writes files, strictly within the outputs and approval gates each `SKILL.md` defines.

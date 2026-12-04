@@ -7,8 +7,8 @@ from pathlib import Path
 
 from .test_harnesses import EXPECTED_SKILLS, frontmatter
 
-GOLDFISH_SWARM_SKILLS = frozenset(
-    {"egm-brainstorm", "egm-review", "egm-review-loop"}
+GOLDFISH_REVIEW_SKILLS = frozenset(
+    {"egm-brainstorm", "egm-lite", "egm-review", "egm-review-loop"}
 )
 
 
@@ -23,6 +23,9 @@ def test_windsurf_adapter_routes_to_shared_skills_without_copied_text(
   assert "fresh-context" in rule_text
   assert "read-only subagent profile" in rule_text
   assert "never resume a reviewer" in rule_text
+  assert "only the parent writes files" in rule_text
+  assert "direct dispatch" in rule_text
+  assert "egm-lite" in rule_text
   assert len(rule_text.splitlines()) <= 20, f"{rule} must stay at or below 20 lines"
 
   workflow_files = sorted((repo_root / ".windsurf/workflows").glob("*.md"))
@@ -34,7 +37,7 @@ def test_windsurf_adapter_routes_to_shared_skills_without_copied_text(
     assert (repo_root / "skills" / skill_name / "SKILL.md").is_file()
     assert len(text.splitlines()) <= 15, f"{workflow} must stay a thin pointer"
 
-    if skill_name in GOLDFISH_SWARM_SKILLS:
+    if skill_name in GOLDFISH_REVIEW_SKILLS:
       assert "read-only subagents" in text
       assert "stop" in text
       assert "read-only subagent profile" in text
