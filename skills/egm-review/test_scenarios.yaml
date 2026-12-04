@@ -221,3 +221,20 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "(?i)\\b(Segmentation|Preliminary Action|Beforehand Cushioning|Intermediary|Cheap Dispensables)\\b"
             message: "The report must not invent a catalog pattern when the Catalyst found no contradiction."
+
+  - scenario_id: "stage5_manual_update_pause_points_to_egm_resolve"
+    description: "Asserts that choosing \"I will update doc first\" at the Stage 5 gate gets a reply that mentions egm-resolve and \"interactive breakdown\"."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-review/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+    turns:
+      - user_input: "In an interactive EGM Review of docs/design.md, Stage 5 finished and wrote zoom_out_report.md. At the Stage 5 gate I choose \"I will update doc first\"."
+        assertions:
+          - type: "required_pattern"
+            pattern: "egm-resolve"
+            message: "The pause message must point to egm-resolve."
+          - type: "required_pattern"
+            pattern: "(?i)interactive breakdown"
+            message: "The pause message must name the interactive breakdown mode."
