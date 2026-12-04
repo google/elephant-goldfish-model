@@ -7,11 +7,14 @@ description: >-
   process to perform design document reviews. Executes five review phases:
   Initial Zoom Out Review, Comprehension Review, Design Critique, Intermediate
   Zoom Out Review, and Implementation Readiness.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Review, Validation & Automated Remediation
 
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
 Reviews and validates a design document through specialized reviewer personas.

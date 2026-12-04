@@ -7,11 +7,14 @@ description: >-
   egm-brainstorm (or user notes). This is the second step in the Elephant-Goldfish (EGM)
   feature flow. Use when you are ready to write a design doc after aligning on
   requirements + solution.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Design Drafting (Document Construction)
 
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
 This skill guides the user through drafting a technical design document based on

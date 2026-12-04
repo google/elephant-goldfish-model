@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import tempfile
 from xml.etree import ElementTree
 import zipfile
 
@@ -28,7 +29,7 @@ def source(tmp_path: Path) -> Path:
   (root / ".github").mkdir()
   shutil.copyfile(ROOT / ".github/PULL_REQUEST_TEMPLATE.md",
                   root / ".github/PULL_REQUEST_TEMPLATE.md")
-  for name in ("skills", "agents", "resources", "docs", "assets",
+  for name in ("skills", "openai", "agents", "resources", "docs", "assets",
                ".claude-plugin", ".codex-plugin"):
     shutil.copytree(ROOT / name, root / name)
   return root
@@ -51,7 +52,10 @@ def test_runtime_bundle_is_complete_and_reproducible(
   with zipfile.ZipFile(archive) as bundle:
     assert bundle.testzip() is None
     names = set(bundle.namelist())
-    assert len([p for p in names if p.endswith("/SKILL.md")]) == 9
+    assert len([p for p in names if p.endswith("/SKILL.md")]) == (10 if target == "openai" else 9)
+    assert "skills/egm/SKILL.md" in names
+    assert "skills/egm-lite/SKILL.md" in names
+    assert ("skills/egm-in-chat/SKILL.md" in names) == (target == "openai")
     for skill in source.glob("skills/*/SKILL.md"):
       prefix = skill.parent.relative_to(source)
       metadata = yaml.safe_load(bundle.read((prefix / "agents/openai.yaml").as_posix()))
@@ -140,16 +144,42 @@ def test_bundles_readme_images(source: Path, tmp_path: Path, target: str) -> Non
     assert "docs/assets/private.txt" not in bundle.namelist()
 
 
-@pytest.mark.parametrize("directory", [False, True])
+@pytest.mark.parametrize("directory", [False, True, "openai", "openai/skills/egm-in-chat/SKILL.md"])
 def test_rejects_symlinked_runtime_paths(
     source: Path, tmp_path: Path, directory: bool,
 ) -> None:
-  victim = source / ("agents" if directory else "assets/icon.svg")
+  victim = source / (directory if isinstance(directory, str)
+                     else "agents" if directory else "assets/icon.svg")
   outside = tmp_path / "outside"
   shutil.move(str(victim), outside)
-  victim.symlink_to(outside, target_is_directory=directory)
+  victim.symlink_to(outside, target_is_directory=outside.is_dir())
   with pytest.raises(ValueError, match="Symlink"):
     build(source, "openai", tmp_path / "output")
+
+
+def test_rejects_openai_skill_destination_collision(source: Path, tmp_path: Path) -> None:
+  duplicate = source / "skills/egm-in-chat/SKILL.md"
+  duplicate.parent.mkdir()
+  duplicate.write_text("# Conflicting shared skill", encoding="utf-8")
+  output = tmp_path / "output"
+  with pytest.raises(ValueError, match="Duplicate bundle path"):
+    build(source, "openai", output)
+  assert not output.exists()
+
+
+@pytest.mark.parametrize("missing", [
+    "openai/skills/egm-in-chat/SKILL.md",
+    "openai/skills/egm-in-chat/agents/openai.yaml",
+    "openai/skills/egm-in-chat/assets/icon.svg",
+])
+def test_incomplete_openai_skill_fails_before_output(
+    source: Path, tmp_path: Path, missing: str,
+) -> None:
+  (source / missing).unlink()
+  output = tmp_path / "output"
+  with pytest.raises(ValueError, match="Missing required file"):
+    build(source, "openai", output)
+  assert not output.exists()
 
 
 @pytest.mark.parametrize("target", ["claude", "openai"])
@@ -437,6 +467,7 @@ def test_archive_claimed_after_preflight_is_not_overwritten(
   monkeypatch.setattr(zipfile, "ZipFile", claim_archive)
   with pytest.raises(FileExistsError):
     build(source, target, output)
+  assert not (output / f"egm-{target}").exists()
   if claim != "file":
     assert archive.is_symlink()
     if claim == "symlink":
@@ -446,3 +477,57 @@ def test_archive_claimed_after_preflight_is_not_overwritten(
   else:
     assert archive.read_bytes() == b"another build owns this file"
   assert not list(output.glob(".egm-*"))
+
+
+@pytest.mark.parametrize("target", ["claude", "openai"])
+@pytest.mark.parametrize("failure", ["copy", "interrupt", "link"])
+def test_failed_build_removes_only_its_output(
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    target: str, failure: str,
+) -> None:
+  output = tmp_path / "output"
+  output.mkdir()
+  sentinel = output / "existing.txt"
+  sentinel.write_text("other build")
+  if failure == "link":
+    def fail_link(self: Path, other: Path) -> None:
+      raise OSError("hard links unsupported")
+
+    monkeypatch.setattr(Path, "hardlink_to", fail_link)
+  else:
+    error = OSError("disk full") if failure == "copy" else KeyboardInterrupt()
+    write_bytes = Path.write_bytes
+    writes = []
+
+    def fail_fifth_write(self: Path, data: bytes) -> int:
+      writes.append(self)
+      if len(writes) == 5:
+        raise error
+      return write_bytes(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_fifth_write)
+  with pytest.raises(KeyboardInterrupt if failure == "interrupt" else OSError):
+    build(source, target, output)
+  assert list(output.iterdir()) == [sentinel]
+  monkeypatch.undo()
+  folder, archive = build(source, target, output)
+  assert folder.is_dir() and archive.is_file()
+  assert sentinel.read_text() == "other build"
+
+
+@pytest.mark.parametrize("target", ["claude", "openai"])
+def test_failure_after_linking_removes_new_archive(
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str,
+) -> None:
+  output = tmp_path / "output"
+  cleanup = tempfile.TemporaryDirectory.cleanup
+
+  def fail_cleanup(self: tempfile.TemporaryDirectory) -> None:
+    cleanup(self)
+    raise OSError("cleanup failed")
+
+  # Removing the staging directory is the only step after the ZIP is linked.
+  monkeypatch.setattr(tempfile.TemporaryDirectory, "cleanup", fail_cleanup)
+  with pytest.raises(OSError, match="cleanup failed"):
+    build(source, target, output)
+  assert not list(output.iterdir())

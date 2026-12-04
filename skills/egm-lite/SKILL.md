@@ -9,11 +9,14 @@ description: >-
   (checklist, exec, review, goldfish), or resolves a subagent review response.
   Don't use for large multi-component features requiring a formal design doc
   (use egm-brainstorm).
+metadata:
+  logo: assets/icon.svg
 ---
 
 # EGM-Lite: Rapid Ad-Hoc Engineering Protocol
 
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
 Act as the user's development partner for small, rapid iterations. Strictly

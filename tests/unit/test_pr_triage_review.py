@@ -91,7 +91,7 @@ def test_workflow_enforces_zizmor_ready_for_review_and_two_job_boundary() -> Non
   wf_on = data.get("on") or data.get(True) or {}
 
   assert data["permissions"] == {}
-  assert raw.count("zizmor: ignore[dangerous-triggers]") >= 2
+  assert raw.count("zizmor: ignore[dangerous-triggers]") == 1
   assert wf_on["pull_request_target"]["branches"] == ["main"]
   assert set(wf_on["pull_request_target"]["types"]) == {
       "opened",
@@ -100,8 +100,8 @@ def test_workflow_enforces_zizmor_ready_for_review_and_two_job_boundary() -> Non
       "reopened",
       "ready_for_review",
   }
-  assert wf_on["workflow_run"]["workflows"] == ["Tests"]
-  assert "${{ github.event_name }}" in data["concurrency"]["group"]
+  assert "workflow_run" not in wf_on
+  assert "${{ github.event_name }}" not in data["concurrency"]["group"]
   assert "gemini-4-argon" in raw
   assert "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite" in raw
   assert review_pr.DEFAULT_MODEL == "gemini-4-argon"
