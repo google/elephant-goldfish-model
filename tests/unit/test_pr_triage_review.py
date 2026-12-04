@@ -1131,3 +1131,33 @@ def test_repo_inventory_and_false_positive_filter_prevent_pr_410_regressions(
       parity_checked_deterministically=True,
   )
   assert len(kept) == 2
+
+
+def test_false_positive_filter_keeps_hidden_directory_prefix() -> None:
+  assert review_pr._extract_concrete_repo_paths(
+      "`.github/x.yml` `./skills/a.md` `/.gemini/config.yaml`"
+  ) == [".github/x.yml", "skills/a.md", ".gemini/config.yaml"]
+
+  existing = {".github/PULL_REQUEST_TEMPLATE.md", ".gemini/config.yaml"}
+
+  def finding(path: str) -> dict[str, object]:
+    return {
+        "severity": "Major",
+        "path": "README.md",
+        "line": 1,
+        "summary": f"Links to `{path}`, which does not exist",
+        "fix": "Remove the link",
+    }
+
+  # Claims that a hidden-directory file is missing are false and dropped.
+  assert not review_pr.filter_false_positive_findings(
+      [finding(".github/PULL_REQUEST_TEMPLATE.md"),
+       finding(".gemini/config.yaml")],
+      existing_repo_paths=existing,
+      files=[],
+  )
+  # A hidden-directory path that really is missing is still reported.
+  kept = review_pr.filter_false_positive_findings(
+      [finding(".github/missing.md")], existing_repo_paths=existing, files=[]
+  )
+  assert len(kept) == 1
