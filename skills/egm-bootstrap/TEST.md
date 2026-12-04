@@ -16,3 +16,7 @@ Frontmatter and link checks run in `pytest tests/unit` (see [TESTING.md](../../T
    - Run in an environment without task delegation tools.
    - Verify that the agent reads source files and performs the scout steps inline, then generates and checks the contracts.
    - Repeat with more than 15 directories and verify that the user confirmation gate still applies.
+4. **Unrecognized Extension Selection**:
+   - Target a tree with a non-test `.jl` or `.adoc` file, a selected `.css` file, and a selected binary `.parquet` file.
+   - Verify the inventory excludes test-only paths, offers `None (keep default recognized extensions)`, and records counts and representative paths.
+   - Select the extensions, then verify workers receive `included_extensions`, scouts read selected text files, and report unreadable binary files without reading their contents.

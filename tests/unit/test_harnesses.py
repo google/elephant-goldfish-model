@@ -240,6 +240,28 @@ def test_bootstrap_caps_parallel_workers_and_scouts() -> None:
   assert "up to 5 parallel workers, and at least one scout" in skill
 
 
+def test_bootstrap_reports_unrecognized_extensions_before_pruning() -> None:
+  skill = " ".join((ROOT / "skills/egm-bootstrap/SKILL.md").read_text(
+      encoding="utf-8").split())
+  for phrase in (
+      "Unrecognized Extension Gate",
+      "Before pruning",
+      "every extension not recognized above",
+      "file count and representative paths or affected directories",
+      "including documentation, fixtures, generated files, and data",
+      "exclusion of test-only directories/files",
+      "multi-select question",
+      "None (keep default recognized extensions)",
+      "which extensions to include in this run's source inventory",
+      "selected extensions become `included_extensions`",
+      "does not change the default list or bypass ignored paths",
+      "included_extensions=[included_extensions]",
+      "including `.css`/`.scss` when selected",
+      "skip unreadable or binary selected contents with a warning",
+  ):
+    assert phrase in skill
+
+
 def test_claude_permissions_remain_under_user_control() -> None:
   """Bundled resources must not carry an automatic permission override."""
   manifest = read_json(".claude-plugin/plugin.json")
