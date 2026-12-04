@@ -62,7 +62,7 @@ def test_workflow_triggers_and_paths() -> None:
   assert inputs["model"]["default"] == "gemini-4-hydrogen-medium"
   assert inputs["judge_model"]["default"] == "gemini-3.1-pro-preview"
   assert "skill" in inputs
-  assert inputs["shard"]["options"] == ["all", "0", "1", "2", "3"]
+  assert inputs["shard"]["options"] == ["all", *(str(i) for i in range(8))]
 
 
 def test_workflow_permissions_and_timeouts() -> None:
@@ -72,6 +72,9 @@ def test_workflow_permissions_and_timeouts() -> None:
   jobs = wf["jobs"]
   assert set(jobs) == {"antigravity-cli-eval", "comment"}
   assert jobs["antigravity-cli-eval"]["timeout-minutes"] == 30
+  strategy = jobs["antigravity-cli-eval"]["strategy"]
+  assert strategy["max-parallel"] == 2
+  assert "'[0,1,2,3,4,5,6,7]'" in strategy["matrix"]["shard"]
   assert jobs["comment"]["timeout-minutes"] == 5
   assert jobs["comment"]["permissions"] == {"pull-requests": "write"}
 
@@ -127,6 +130,7 @@ def test_eval_job_unsets_cross_backend_secrets_and_falls_back_to_dry_run() -> No
   assert "unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GEMINI_BASE_URL" in script
   assert "unset GEMINI_API_KEY_SECRET GCP_ADC_CREDENTIALS_JSON" in script
   assert "IS_SAME_REPO_PR" in run_step["env"]
+  assert run_step["env"]["SHARD_COUNT"] == "${{ (github.event_name == 'pull_request' || inputs.scenario) && 1 || 8 }}"
   assert run_step["env"]["INPUT_MODEL"] == "${{ inputs.model || 'gemini-4-hydrogen-medium' }}"
   assert run_step["env"]["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"
   assert run_step["env"]["INPUT_JUDGE_MODEL"] == "${{ inputs.judge_model || 'gemini-3.1-pro-preview' }}"
