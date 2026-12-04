@@ -67,21 +67,49 @@ for (const output of [rendered.code, exported]) {
   assert.ok(!output.includes('blob/main/site/public/favicon.svg'));
 }
 
-const pages = ['install', 'guide', 'getting-started', 'workflow', 'skills', 'skills/egm-bootstrap', 'skills/egm-brainstorm', 'skills/egm-draft', 'skills/egm-drift-report', 'skills/egm-lite', 'skills/egm-resolve', 'skills/egm-review', 'skills/egm-review-loop'];
+async function markdownRoutes(directory, prefix = '') {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const routes = [];
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      routes.push(...await markdownRoutes(new URL(`${entry.name}/`, directory), `${prefix}${entry.name}/`));
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      routes.push(`${prefix}${entry.name.slice(0, -3)}`);
+    }
+  }
+  return routes;
+}
+
+const siteSource = new URL('../../docs/site/', import.meta.url);
+const pages = (await markdownRoutes(siteSource)).sort();
 const skillNames = (await readdir(new URL('../../skills/', import.meta.url), { withFileTypes: true }))
-  .filter(entry => entry.isDirectory()).map(entry => entry.name);
+  .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+const skillPages = pages.filter(page => page.startsWith('skills/')).sort();
+assert.deepEqual(skillPages, skillNames.map(name => `skills/${name}`).sort(),
+  'Site skill routes must match shipped skills exactly');
+
+function assertKnownRoutes(content, sourceName) {
+  for (const [, target] of content.matchAll(/\[[^\]]+\]\((\/[^)\s]+)\)/g)) {
+    const route = target.split(/[?#]/, 1)[0].replace(/^\//, '');
+    if (!route || route.includes('.')) continue;
+    assert.ok(pages.includes(route), `${sourceName}: unavailable documentation route ${target}`);
+  }
+}
+
 for (const name of skillNames) {
-  assert.ok(pages.includes(`skills/${name}`), `${name}: skill page in the checked routes`);
   const page = await readFile(new URL(`../../docs/site/skills/${name}.md`, import.meta.url), 'utf8');
   assert.ok(page.includes(`skills/${name}/SKILL.md`), `${name}: link to its own SKILL.md`);
 }
 for (const page of pages) {
   const html = await readFile(new URL(`../dist/${page}/index.html`, import.meta.url), 'utf8');
   const markdown = await readFile(new URL(`../dist/${page}.md`, import.meta.url), 'utf8');
+  const sourceMarkdown = await readFile(new URL(`../../docs/site/${page}.md`, import.meta.url), 'utf8');
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1, `${page}: one page title`);
   assert.ok(html.includes('type="text/markdown"'), `${page}: discoverable Markdown`);
   assert.ok(markdown.startsWith('# '), `${page}: Markdown title`);
   assert.ok(!markdown.includes('<nav'), `${page}: no page chrome`);
+  assertKnownRoutes(sourceMarkdown, `docs/site/${page}.md`);
+  assertKnownRoutes(markdown, `dist/${page}.md`);
   for (const [, asset] of html.matchAll(/(?:href|src)="(\/_astro\/[^"?#]+)"/g)) {
     await access(new URL(`../dist${asset}`, import.meta.url));
   }
