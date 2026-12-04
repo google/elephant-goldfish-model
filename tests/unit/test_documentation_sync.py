@@ -19,7 +19,7 @@ import re
 
 
 ROOT = Path(__file__).resolve().parents[2]
-COMMAND = re.compile(r"/(?:egm:)?(egm-[a-z0-9-]+)\\b")
+COMMAND = re.compile(r"/(?:egm:)?(egm-[a-z0-9-]+)\b")
 
 
 def shipped_skills() -> set[str]:
