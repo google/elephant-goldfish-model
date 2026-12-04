@@ -560,7 +560,9 @@ def test_run_scenario_stages_its_workspace_fixture(
     del env, timeout_seconds
     original = scenario["turns"][0]["user_input"]
     user_input = original.removeprefix(f"/{skill} ")
-    assert f"--prompt=/egm:{skill} {user_input}" in cmd
+    prompt = next(arg for arg in cmd if arg.startswith("--prompt="))
+    assert prompt.startswith(f"--prompt=/egm:{skill} {user_input}\n\n")
+    assert "without an interactive question UI" in prompt
     assert {path.relative_to(cwd).as_posix() for path in cwd.rglob("*")
             if path.is_file()} == {relative_path}
     assert (cwd / relative_path).read_text(encoding="utf-8").startswith(heading)

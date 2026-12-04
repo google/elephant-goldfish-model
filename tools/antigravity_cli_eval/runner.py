@@ -572,6 +572,11 @@ def run_scenario(
       turn_prompts[0] = native_command + first_prompt[len(short_command):]
     elif not first_prompt.startswith("/"):
       turn_prompts[0] = f"{native_command} {first_prompt}"
+    turn_prompts[0] += (
+        "\n\nThis session runs in Antigravity print mode without an interactive "
+        "question UI. Present any choices in plain chat and wait for my reply "
+        "when the workflow requires a decision."
+    )
 
   _, rubric_text = build_outcome_rubric(scenario_data)
   runner_fn = command_runner or _default_subprocess_runner
