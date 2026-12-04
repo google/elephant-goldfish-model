@@ -531,8 +531,16 @@ def test_run_scenario_survives_late_writes_to_isolated_home(
 
 
 @pytest.mark.parametrize(("skill", "scenario_id", "relative_path", "heading"), [
+    ("egm-bootstrap", "bootstrap_code_grounding", "refund_service/string_utils.py",
+     "def normalize_label"),
     ("egm-draft", "polymorphic_intake_concepts_brief", "concepts_brief.md",
      "# Concepts Brief"),
+    ("egm-lite", "critique_pause_gating", "src/RequestHandler.java",
+     "import java.net.SocketTimeoutException;"),
+    ("egm-lite", "code_references_and_navigation_links", "src/RequestHandler.java",
+     "import java.util.Map;"),
+    ("egm-review", "comprehension_without_reimplementation_standard",
+     "docs/designs/rate_limit.md", "# Per-tenant export rate limits"),
     ("egm-review", "intake_preset_selection_before_split_discovery",
      "docs/feature_spec_and_plan.md", "# Limit duplicate export requests"),
 ])
