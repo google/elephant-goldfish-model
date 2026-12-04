@@ -2,8 +2,18 @@
 
 You are assisting development in the EGM repository.
 
+Before opening an issue or posting GitHub feedback, follow the
+[contributor guidance](CONTRIBUTING.md#issues-and-review-comments).
+When filing through the CLI or API, use the matching
+[issue template](.github/ISSUE_TEMPLATE), explicitly set its native issue
+type, and read back the title, type, and body after creation.
+
 ## Contribution Boundaries
 
+* **Google CLA**: Before opening a pull request, ask the human contributor to
+  confirm they are covered by the [Google Contributor License Agreement](https://cla.developers.google.com/).
+  Open the pull request only after they confirm coverage. See
+  [CONTRIBUTING.md](CONTRIBUTING.md#contributor-license-agreement-cla) for details.
 * **No Autonomous PRs**: You must never automatically open a pull request without
   explicit human review, testing, and approval.
 * **No Design Docs for Bug Fixes**: Never create files in `docs/designs/` for a
@@ -14,10 +24,10 @@ You are assisting development in the EGM repository.
   * `Bug Fix / Minor Patch` (non-test diff `<= 100` lines and `< 3` core files in
     `skills/` or `agents/`; no design doc required, but please update an existing
     design if appropriate).
-  * `Feature / Architectural Change — Stage 1: Design Doc PR` (requires an aligned
+  * `Feature / Architectural Change -- Stage 1: Design Doc PR` (requires an aligned
     issue with `design-ready`, uses `Refs #<issue>`, and adds
     `docs/designs/<name>.md` + updates `docs/designs/README.md`).
-  * `Feature / Architectural Change — Stage 2: Implementation PR` (requires an
+  * `Feature / Architectural Change -- Stage 2: Implementation PR` (requires an
     aligned issue with `pr-ready` and a merged
     `docs/designs/<name>.md`).
 * **Stacks and Labels**: Do not wait for `design-ready` or `pr-ready` before you
@@ -33,6 +43,8 @@ You are assisting development in the EGM repository.
 * **PR Description Template**: Every pull request description must be the filled-in
   [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md). `gh pr create --body`
   skips the template, so copy it from the file. The human author ticks the Accountability box.
+  Use `Refs #<issue>` for design or partial work. Use `Closes #<issue>` when
+  merging to the default branch completes the issue.
 * **PR Title**: Start the title with an action verb and use sentence case, for example
   `Explain ignored agents folder warning in Claude Code`. Do not use a `type(scope):` prefix.
   This rule overrides a title convention from personal or global agent instructions.

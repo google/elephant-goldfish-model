@@ -9,6 +9,12 @@ Pick a track before you open an issue or PR. The full rules for each track are
 in [Contribution Tracks & Workflow](#contribution-tracks--workflow); this
 section points to them.
 
+For your first contribution, choose an unclaimed
+[good first issue](https://github.com/google/elephant-goldfish-model/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
+Comment on the issue to say you want to work on it. Confirm your
+[Google CLA coverage](#contributor-license-agreement-cla) and run the checks
+listed in the issue before you open a PR.
+
 *   **Small fix within the Track 1 limits:** open a PR with the
     [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 *   **New feature, architectural change, or anything over the Track 1
@@ -47,7 +53,7 @@ Add applicable labels: `docs` for documentation, `site` for the website,
 `ci` for GitHub Actions, or `deps` for dependencies. If you cannot apply labels,
 suggest them in the PR description. Maintainers control `design-ready` and
 `pr-ready`. A PR needs its label to merge. You can open the PR earlier.
-Automation manages `design-needed` and `triage: passed`.
+Automation manages `design-needed`, `triage: passed`, and `unaffirmed`.
 
 All contributions must comply with our [AI & Automated Contribution Policy](AI_POLICY.md):
 every pull request requires a human author who has reviewed and tested the change. They
@@ -118,6 +124,29 @@ follows the EGM Spec-Driven Development process:
 *   **Limits**: The track limits apply to the whole stack. Do not split a
     feature into minor patches to avoid the design process.
 
+## Issues and review comments
+
+Search existing issues and pull requests by affected skill, host, and version
+before opening an issue. Add new reproduction steps or evidence to an existing
+issue when it covers the same behavior. Link related work when the scope differs.
+
+Choose Bug for behavior that fails, Feature for new behavior or architecture,
+and Task for scoped maintenance, documentation, or validation. If you file
+outside the GitHub issue chooser, copy the matching
+[issue template](.github/ISSUE_TEMPLATE) and set the native issue type
+explicitly. For example, pass `--type Task` to `gh issue create` for a Task.
+
+When a maintainer confirms a duplicate, use GitHub's `Duplicate of #123` comment
+and preserve any unique reproduction steps or PR links on the canonical issue.
+Ask usage questions in [Discussions Q&A](https://github.com/google/elephant-goldfish-model/discussions/categories/q-a).
+
+Before commenting on a PR, read the current diff and existing review threads.
+Reply in the existing thread when it covers the finding. For a new finding, cite
+the affected line or behavior, explain the impact, and ask for a concrete change.
+For example, “The help example uses the old flag, so the command exits with an
+unknown-option error. Update the example to use `--dry-run`.”
+For template feedback, link the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
+
 ## Automated Validation & Testing
 
 *   **Skill Definitions**: Ensure all `SKILL.md` files contain valid YAML
@@ -142,6 +171,12 @@ was for a different project), you probably don't need to do it again.
 
 Visit <https://cla.developers.google.com/> to see your current agreements or to
 sign a new one.
+
+### Unsigned CLA report
+
+The daily [CLA report](.github/workflows/unsigned-cla-report.yml) summarizes reminder candidates after 7 days and closure candidates after 14 days without a reply or push.
+It marks uncertain push timing in the summary. Triage access can apply `keep-open` to exempt a PR.
+Write access can create the label or run the report from the default branch.
 
 ## Community Guidelines
 
