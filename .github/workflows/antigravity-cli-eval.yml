@@ -120,10 +120,12 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${EVENT_NAME}" == "pull_request" && -z "${SKILL_FILTER}" ]]; then
-            CHANGED_SKILLS=$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" \
-              | awk -F/ '/^skills\/[^/]+\// {print $2}' | sort -u)
+            CHANGED_FILES=$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")
+            CHANGED_SKILLS=$(printf '%s\n' "${CHANGED_FILES}" \
+              | awk -F/ '$1 == "skills" && NF > 2 && $2 != "" {print $2}' | sort -u)
             COUNT=$(printf '%s\n' "${CHANGED_SKILLS}" | sed '/^$/d' | wc -l)
-            if [[ "${COUNT}" -eq 1 && -f "skills/${CHANGED_SKILLS}/test_scenarios.yaml" ]]; then
+            if [[ "${COUNT}" -eq 1 && -f "skills/${CHANGED_SKILLS}/test_scenarios.yaml" ]] \
+              && ! printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(tools/(antigravity_cli_eval|managed_agents_eval)/|\.github/workflows/antigravity-cli-eval\.yml$)'; then
               SKILL_FILTER="${CHANGED_SKILLS}"
             fi
           fi

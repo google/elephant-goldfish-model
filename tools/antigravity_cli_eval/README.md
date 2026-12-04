@@ -6,6 +6,10 @@ This package runs Elephant-Goldfish Model (EGM) behavioral scenario suites throu
 
 Each scenario runs inside a fresh temporary directory with an isolated `HOME` and a clean workspace. The runner reuses scenario loading, deterministic per-turn assertions, rubric synthesis, and Markdown summary formatting from `tools/managed_agents_eval/runner.py`.
 
+For scenarios that assume files already exist, place those files under
+`fixtures/<skill>/<scenario_id>/` next to the runner. Their relative paths
+become workspace paths for that scenario. Keep evaluation criteria out of fixtures.
+
 ### Native Plugin Staging
 
 `stage_antigravity_home` stages the EGM plugin into `<isolated_home>/.gemini/config/plugins/egm/`:

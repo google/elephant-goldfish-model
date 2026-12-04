@@ -530,6 +530,47 @@ def test_run_scenario_survives_late_writes_to_isolated_home(
   assert res.final_response == "ALPHA"
 
 
+@pytest.mark.parametrize(("skill", "scenario_id", "relative_path", "heading"), [
+    ("egm-draft", "polymorphic_intake_concepts_brief", "concepts_brief.md",
+     "# Concepts Brief"),
+    ("egm-review", "intake_preset_selection_before_split_discovery",
+     "docs/feature_spec_and_plan.md", "# Limit duplicate export requests"),
+])
+def test_run_scenario_stages_its_workspace_fixture(
+    skill: str, scenario_id: str, relative_path: str, heading: str,
+) -> None:
+  _, suite = runner.load_scenarios(REPO_ROOT, skill)[0]
+  scenario = next(item for item in suite["scenarios"] if item["scenario_id"] == scenario_id)
+
+  def _fake_cli(
+      cmd: list[str],
+      *,
+      cwd: pathlib.Path,
+      env: dict[str, str],
+      timeout_seconds: int,
+  ) -> subprocess.CompletedProcess[str]:
+    del env, timeout_seconds
+    assert {path.relative_to(cwd).as_posix() for path in cwd.rglob("*")
+            if path.is_file()} == {relative_path}
+    assert (cwd / relative_path).read_text(encoding="utf-8").startswith(heading)
+    ndjson = json.dumps({"event": "result", "result": {"response": "Fixture read"}})
+    return subprocess.CompletedProcess(cmd, 0, ndjson, "")
+
+  result = runner.run_scenario(
+      repo_root=REPO_ROOT,
+      skill_name=skill,
+      scenario_data=scenario,
+      backend="gemini-api",
+      model="gemini-4-hydrogen-medium",
+      cli_command=["agy"],
+      timeout_seconds=10,
+      grader_instance=None,
+      command_runner=_fake_cli,
+      base_env={"GEMINI_API_KEY": "unused"},
+  )
+  assert result.final_response == "Fixture read"
+
+
 def test_run_eval_suite_multiturn_resume_and_subagents(
     tmp_path: pathlib.Path,
 ) -> None:

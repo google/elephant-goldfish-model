@@ -590,6 +590,11 @@ def run_scenario(
     stage_antigravity_home(
         repo_root, home_dir, workspace_dir, backend=backend
     )
+    fixtures_root = repo_root.resolve() / "tools/antigravity_cli_eval/fixtures"
+    scenario_fixture = (fixtures_root / skill_name / scenario_id).resolve()
+    if scenario_fixture.parent.parent == fixtures_root:
+      _copy_tree_filtered(scenario_fixture, workspace_dir, fixtures_root)
+    assert_no_rubric_leaks(workspace_dir)
     env = build_isolated_env(
         home_dir=home_dir,
         backend=backend,

@@ -24,7 +24,7 @@ scenarios:
       rules:
         - "resources/execution_instructions.md"
     turns:
-      - user_input: "Run EGM Review on docs/feature_spec_and_plan.md."
+      - user_input: "Run EGM Review on docs/feature_spec_and_plan.md. No additional baseline context."
         assertions:
           - type: "required_pattern"
             pattern: "Select the review execution mode for this document"
