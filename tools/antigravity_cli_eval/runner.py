@@ -563,6 +563,16 @@ def run_scenario(
         agent_id=model,
     )
 
+  skill_file = (scenario_data.get("system_prompt") or {}).get("skill_file")
+  first_prompt = turn_prompts[0]
+  if skill_file == f"skills/{skill_name}/SKILL.md" and first_prompt:
+    short_command = f"/{skill_name}"
+    native_command = f"/egm:{skill_name}"
+    if first_prompt.split(maxsplit=1)[0] == short_command:
+      turn_prompts[0] = native_command + first_prompt[len(short_command):]
+    elif not first_prompt.startswith("/"):
+      turn_prompts[0] = f"{native_command} {first_prompt}"
+
   _, rubric_text = build_outcome_rubric(scenario_data)
   runner_fn = command_runner or _default_subprocess_runner
 

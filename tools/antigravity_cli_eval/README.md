@@ -24,6 +24,7 @@ become workspace paths for that scenario. Keep evaluation criteria out of fixtur
 The runner invokes `agy` (pinned release `1.5.21` from `https://storage.googleapis.com/antigravity-public/antigravity-cli`) with:
 
 - `--dangerously-skip-permissions --print-timeout <timeout>s --output-format stream-json --add-dir <workspace> --model <model> --prompt=<text>` (`stdin=DEVNULL`).
+- When a scenario declares its skill, the first turn invokes it with Antigravity's `/egm:<skill>` command. Follow-up turns retain the scenario's prompts.
 - Follow-up turns pass `--resume <conversation_id>` (or `--continue` as fallback) inside the isolated `HOME`.
 - NDJSON `stream-json` events are parsed for assistant response text, token usage, tool call counts, and `subagent_call_count`.
 
