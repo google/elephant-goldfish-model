@@ -52,11 +52,11 @@ see the last paragraph. Each reviewer is a fresh subagent, and most also read
 a document standard. The cost grows with these factors:
 
 *   **Reviewers and stages**: A full review runs five stages, numbered 5 to 9
-    in `egm-review`, one after another.
-    Reviewers in the same stage can run in parallel. For a design with an
-    implementation plan, the `Consolidated report with all review rubrics`
-    preset (uninterrupted mode) runs each stage once: 10 reviewer subagents. A
-    design with no implementation plan gets Stages 5 to 8 only: 7 reviewers.
+    in `egm-review`, one after another. Reviewers in the same stage can run in
+    parallel. For a design with an implementation plan, the
+    `Consolidated report with all review rubrics` preset (uninterrupted mode)
+    runs each stage once: 10 reviewer subagents. A design with no
+    implementation plan gets Stages 5 to 8 only: 7 reviewers.
     The `Interactive review with all review rubrics` preset pauses after each
     stage and runs Stages 7 and 9 through `egm-review-loop`. Each round of that
     loop starts the stage's 3 reviewers again; it asks you before each new round
@@ -69,8 +69,8 @@ a document standard. The cost grows with these factors:
 *   **Extra subagents**: When a run nests reviewers under `egm-synthesizer`
     (not every host can; see [Delegation](harnesses.md#delegation)), each stage
     or loop round that uses it adds a synthesizer, and the synthesizer may start
-    two copies of each reviewer. In `egm-review-loop` and the synthesizer, a
-    reviewer that fails is started once more. The counts above are minimums.
+    two copies of each reviewer. Any reviewer that fails is started once more.
+    The counts above are minimums.
 *   **Design and context size**: Every reviewer reads the design, so a longer
     design costs more in each one. Reviewers in every stage except Stage 6
     also read `GoldfishContext`: the files you pass, the files the design links

@@ -6,38 +6,51 @@
 from pathlib import Path
 import re
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
+TABLE = "### Stage Specifications (Stages 5-9)"
+NOT_REVIEWERS = {"egm-synthesizer", "egm-bootstrap-orchestrator"}
 
 
 def flat(path: str) -> str:
   return " ".join((ROOT / path).read_text(encoding="utf-8").split())
 
 
-def uninterrupted_reviewers() -> dict[str, list[str]]:
-  """Return the reviewers each stage of the uninterrupted flow starts."""
-  flow = flat("skills/egm-review/SKILL.md")
-  if "### Subflow: Uninterrupted Full Flow" not in flow:
+def reviewer_names() -> set[str]:
+  """Return the subagent names of the reviewer personas in agents/."""
+  names = set()
+  for persona in (ROOT / "agents").glob("*.md"):
+    meta = persona.read_text(encoding="utf-8").split("---", 2)[1]
+    names.add(yaml.safe_load(meta)["name"])
+  return names - NOT_REVIEWERS
+
+
+def stage_reviewers() -> dict[str, list[str]]:
+  """Return the reviewers each row of the stage table starts, in order."""
+  skill = (ROOT / "skills/egm-review/SKILL.md").read_text(encoding="utf-8")
+  if TABLE not in skill:
     return {}
-  flow = flow.split("### Subflow: Uninterrupted Full Flow", 1)[1]
-  flow = flow.split("**Cross-Stage Synthesis", 1)[0]
+  rows = skill.split(TABLE, 1)[1].split("\n### ", 1)[0]
+  known = reviewer_names()
   stages = {}
-  for step, body in re.findall(
-      r"\*\*Step (\d) \([^)]*\)\*\*:(.*?)(?=\*\*Step \d|$)", flow):
-    listed = re.search(r"Reviewers: \[([^\]]+)\]", body)
-    if listed:
-      stages[step] = [name.strip() for name in listed.group(1).split(",")]
-    else:
-      stages[step] = re.findall(r"`(egm-[a-z-]+)` subagent directly", body)
+  for line in rows.splitlines():
+    row = re.match(r"\|\s*\*\*(\d): [^|]*\|[^|]*\|([^|]*)\|", line)
+    if row:
+      found = re.findall(r"egm-[a-z-]+", row.group(2))
+      stages[row.group(1)] = [
+          name for i, name in enumerate(found)
+          if name in known and name not in found[:i]]
   return stages
 
 
 def test_review_cost_counts_match_egm_review() -> None:
-  stages = uninterrupted_reviewers()
+  stages = stage_reviewers()
   assert sorted(stages) == ["5", "6", "7", "8", "9"], (
-      "Could not read the Stage 5-9 reviewers from the Uninterrupted Full "
-      f"Flow in skills/egm-review/SKILL.md (found {stages}). If the skill "
-      "changed, recheck the counts in docs/faq.md and "
-      "docs/getting_started.md, then update this parser.")
+      f"Could not read the Stage 5-9 reviewers from the '{TABLE}' table in "
+      f"skills/egm-review/SKILL.md (found {stages}). If the skill changed, "
+      "recheck the counts in docs/faq.md and docs/getting_started.md, then "
+      "update this parser.")
   assert all(stages.values()), stages
   full = sum(len(names) for names in stages.values())
   loop_stage = len(stages["7"])
