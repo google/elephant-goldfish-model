@@ -30,6 +30,7 @@ import datetime
 import json
 import os
 import pathlib
+import random
 import shlex
 import shutil
 import subprocess
@@ -101,7 +102,7 @@ SUPPORTED_BACKENDS = frozenset({"gemini-api", "adc"})
 SUPPORTED_JUDGE_BACKENDS = frozenset({"auto", "gemini-api", "vertex"})
 DEFAULT_BACKEND = "gemini-api"
 DEFAULT_JUDGE_BACKEND = "auto"
-DEFAULT_MODEL = "gemini-3-flash-preview"
+DEFAULT_MODEL = "gemini-4-hydrogen-medium"
 DEFAULT_JUDGE_MODEL = agy_grader.DEFAULT_JUDGE_MODEL
 DEFAULT_MAX_PARALLEL = 4
 DEFAULT_TURN_TIMEOUT_SECONDS = 180
@@ -562,6 +563,21 @@ def run_scenario(
         agent_id=model,
     )
 
+  skill_file = (scenario_data.get("system_prompt") or {}).get("skill_file")
+  first_prompt = turn_prompts[0]
+  if skill_file == f"skills/{skill_name}/SKILL.md" and first_prompt:
+    short_command = f"/{skill_name}"
+    native_command = f"/egm:{skill_name}"
+    if first_prompt.split(maxsplit=1)[0] == short_command:
+      turn_prompts[0] = native_command + first_prompt[len(short_command):]
+    elif not first_prompt.startswith("/"):
+      turn_prompts[0] = f"{native_command} {first_prompt}"
+    turn_prompts[0] += (
+        "\n\nThis session runs in Antigravity print mode without an interactive "
+        "question UI. Present any choices in plain chat and wait for my reply "
+        "when the workflow requires a decision."
+    )
+
   _, rubric_text = build_outcome_rubric(scenario_data)
   runner_fn = command_runner or _default_subprocess_runner
 
@@ -589,6 +605,11 @@ def run_scenario(
     stage_antigravity_home(
         repo_root, home_dir, workspace_dir, backend=backend
     )
+    fixtures_root = repo_root.resolve() / "tools/antigravity_cli_eval/fixtures"
+    scenario_fixture = (fixtures_root / skill_name / scenario_id).resolve()
+    if scenario_fixture.parent.parent == fixtures_root:
+      _copy_tree_filtered(scenario_fixture, workspace_dir, fixtures_root)
+    assert_no_rubric_leaks(workspace_dir)
     env = build_isolated_env(
         home_dir=home_dir,
         backend=backend,
@@ -600,7 +621,7 @@ def run_scenario(
           *cli_command,
           "--dangerously-skip-permissions",
           "--print-timeout",
-          f"{timeout_seconds}s",
+          f"{max(1, timeout_seconds - 2)}s",
           "--output-format",
           "stream-json",
           "--add-dir",
@@ -741,12 +762,17 @@ def run_eval_suite(
     timeout_seconds: int = DEFAULT_TURN_TIMEOUT_SECONDS,
     target_skill: str | None = None,
     target_scenario: str | None = None,
+    smoke: bool = False,
+    shard_index: int = 0,
+    shard_count: int = 1,
     egm_version: str | None = None,
     dry_run: bool = False,
+    stop_on_startup_failure: bool = False,
     grader_instance: agy_grader.GeminiRubricGrader | None = None,
     command_runner: Callable[..., subprocess.CompletedProcess[str]]
     | None = None,
     base_env: dict[str, str] | None = None,
+    on_progress: Callable[[EvalRunReport, int], None] | None = None,
 ) -> EvalRunReport:
   """Executes matching scenario suites and returns an EvalRunReport."""
   if backend not in SUPPORTED_BACKENDS:
@@ -759,6 +785,8 @@ def run_eval_suite(
     raise ValueError("max_parallel must be >= 1.")
   if timeout_seconds < 1:
     raise ValueError("timeout_seconds must be >= 1.")
+  if not 0 <= shard_index < shard_count:
+    raise ValueError("Shard index must be between zero and shard count minus one.")
 
   resolved_root = repo_root.resolve()
   resolved_version = egm_version or detect_egm_version(resolved_root)
@@ -788,8 +816,9 @@ def run_eval_suite(
 
   work_items: list[tuple[str, dict[str, Any]]] = []
   for _, skill_name, scenarios in filtered_suites:
-    for sc in scenarios:
+    for sc in scenarios[:1] if smoke else scenarios:
       work_items.append((skill_name, sc))
+  work_items = work_items[shard_index::shard_count]
 
   report = EvalRunReport(
       egm_version=resolved_version,
@@ -843,6 +872,15 @@ def run_eval_suite(
   )
   worker_count = min(max_parallel, max(1, len(work_items)))
 
+  def _record(idx: int, result: AntigravityScenarioEvalResult) -> None:
+    ordered_results[idx] = result
+    report.results = [res for res in ordered_results if res is not None]
+    if on_progress is not None:
+      on_progress(report, len(work_items))
+
+  if on_progress is not None:
+    on_progress(report, len(work_items))
+
   def _execute(
       idx: int, skill_name: str, sc: dict[str, Any]
   ) -> tuple[int, AntigravityScenarioEvalResult]:
@@ -860,21 +898,59 @@ def run_eval_suite(
     )
     return idx, result
 
-  if worker_count == 1:
-    for idx, (skill_name, sc) in enumerate(work_items):
-      _, result = _execute(idx, skill_name, sc)
-      ordered_results[idx] = result
-  else:
-    with futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+  def _no_cli_response(result: AntigravityScenarioEvalResult) -> bool:
+    return result.outcome_verdict == "error" and not result.final_response
+
+  def _is_transient(result: AntigravityScenarioEvalResult) -> bool:
+    return _no_cli_response(result) and any(
+        marker in result.judge_explanation
+        for marker in (
+            "Turn 1 timed out", "print timeout", "Error 503", "Error 429",
+        )
+    )
+
+  with futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+
+    def _run_batch(indices: Sequence[int]) -> None:
       pending = [
-          pool.submit(_execute, idx, skill_name, sc)
-          for idx, (skill_name, sc) in enumerate(work_items)
+          pool.submit(_execute, idx, *work_items[idx]) for idx in indices
       ]
       for fut in futures.as_completed(pending):
         idx, result = fut.result()
-        ordered_results[idx] = result
+        _record(idx, result)
 
-  report.results = [res for res in ordered_results if res is not None]
+    def _retry_batch(indices: list[int]) -> None:
+      if indices:
+        print(
+            f"Retrying {len(indices)} Antigravity scenario(s) after a transient "
+            "provider error.",
+            file=sys.stderr,
+            flush=True,
+        )
+        time.sleep(random.uniform(10, 20))
+        _run_batch(indices)
+
+    if stop_on_startup_failure:
+      startup = range(min(worker_count, len(work_items)))
+      _run_batch(startup)
+      retried: list[int] = []
+      if all(map(_no_cli_response, report.results)):
+        retried = [idx for idx in startup if _is_transient(report.results[idx])]
+        _retry_batch(retried)
+      if report.results and all(map(_no_cli_response, report.results)):
+        raise RuntimeError(
+            f"Antigravity produced no response in the first "
+            f"{len(report.results)} scenarios for {backend}/{model}. "
+            "See the scenario report for individual errors."
+        )
+      _run_batch(range(worker_count, len(work_items)))
+      _retry_batch([
+          idx for idx, result in enumerate(report.results)
+          if idx not in retried and _is_transient(result)
+      ])
+    else:
+      _run_batch(range(len(work_items)))
+
   return report
 
 
@@ -917,6 +993,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
       "--scenario",
       default=None,
       help="Filter to a single scenario_id.",
+  )
+  parser.add_argument(
+      "--smoke", action="store_true", help="Run one scenario per matching skill."
+  )
+  parser.add_argument("--shard-index", type=int, default=0)
+  parser.add_argument("--shard-count", type=int, default=1)
+  parser.add_argument(
+      "--stop-on-startup-failure",
+      action="store_true",
+      help="Stop if the first batch has only CLI errors and retry transient failures.",
   )
   parser.add_argument(
       "--backend",
@@ -1006,6 +1092,33 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
   args = _parse_args(argv)
+  output_dir = pathlib.Path(args.output_dir)
+  summary_path = (
+      pathlib.Path(args.markdown_summary)
+      if args.markdown_summary
+      else output_dir / "summary.md"
+  )
+
+  def _write_report(report: EvalRunReport, total: int) -> str:
+    completed = len(report.results)
+    markdown = render_antigravity_markdown_summary(report)
+    if completed < total:
+      markdown = (
+          f"> Partial evaluation: {completed}/{total} scenarios completed.\n\n"
+          + markdown
+      )
+    payload = dataclasses.asdict(report)
+    payload["expected_scenario_count"] = total
+    for path, content in (
+        (output_dir / "report.json", json.dumps(payload, indent=2) + "\n"),
+        (summary_path, markdown),
+    ):
+      path.parent.mkdir(parents=True, exist_ok=True)
+      temporary_path = path.with_suffix(path.suffix + ".tmp")
+      temporary_path.write_text(content, encoding="utf-8")
+      temporary_path.replace(path)
+    return markdown
+
   try:
     report = run_eval_suite(
         repo_root=pathlib.Path(args.repo_root),
@@ -1020,33 +1133,21 @@ def main(argv: list[str] | None = None) -> int:
         timeout_seconds=args.timeout_seconds,
         target_skill=args.skill,
         target_scenario=args.scenario,
+        smoke=args.smoke,
+        shard_index=args.shard_index,
+        shard_count=args.shard_count,
         egm_version=args.egm_version,
         dry_run=args.dry_run,
+        stop_on_startup_failure=args.stop_on_startup_failure,
+        on_progress=_write_report,
     )
   except (ValueError, FileNotFoundError, RuntimeError) as exc:
     print(f"Error: {exc}", file=sys.stderr)
     return 2
 
-  output_dir = pathlib.Path(args.output_dir)
-  output_dir.mkdir(parents=True, exist_ok=True)
-  json_path = output_dir / "report.json"
-  json_path.write_text(
-      json.dumps(dataclasses.asdict(report), indent=2) + "\n",
-      encoding="utf-8",
-  )
-
-  markdown = render_antigravity_markdown_summary(report)
-  summary_path = (
-      pathlib.Path(args.markdown_summary)
-      if args.markdown_summary
-      else output_dir / "summary.md"
-  )
-  summary_path.parent.mkdir(parents=True, exist_ok=True)
-  summary_path.write_text(markdown, encoding="utf-8")
-
-  print(markdown)
+  print(_write_report(report, len(report.results)))
   all_passed = bool(report.results) and all(r.passed for r in report.results)
-  return 0 if all_passed else 1
+  return 0 if all_passed or (args.shard_count > 1 and not report.results) else 1
 
 
 if __name__ == "__main__":

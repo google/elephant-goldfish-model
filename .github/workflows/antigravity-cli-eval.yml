@@ -1,0 +1,305 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Antigravity CLI Eval
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugin.json"
+  pull_request:
+    paths:
+      - "skills/**"
+      - "agents/**"
+      - "resources/**"
+      - "plugin.json"
+      - "tools/managed_agents_eval/**"
+      - "tools/antigravity_cli_eval/**"
+      - ".github/workflows/antigravity-cli-eval.yml"
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: "Antigravity CLI authentication backend"
+        required: false
+        default: "gemini-api"
+        type: choice
+        options:
+          - gemini-api
+          - adc
+      skill:
+        description: "Optional skill directory name filter"
+        required: false
+        default: ""
+        type: string
+      scenario:
+        description: "Optional scenario ID for a focused run"
+        required: false
+        default: ""
+        type: string
+      shard:
+        description: "Run all shards or recover one shard from a full run"
+        default: "all"
+        type: choice
+        options: ["all", "0", "1", "2", "3", "4", "5", "6", "7"]
+      model:
+        description: "Antigravity CLI model name for agent execution"
+        required: false
+        default: "gemini-4-hydrogen-medium"
+        type: string
+      judge_model:
+        description: "Gemini model ID for rubric grading"
+        required: false
+        default: "gemini-3.1-pro-preview"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  antigravity-cli-eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: ${{ fromJSON((github.event_name == 'pull_request' || inputs.scenario) && '[0]' || (inputs.shard && inputs.shard != 'all' && format('[{0}]', inputs.shard)) || '[0,1,2,3,4,5,6,7]') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML and pinned Antigravity CLI
+        env:
+          AGY_TARBALL_URL: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.21-6662629461196800/linux-x64/cli_linux_x64.tar.gz"
+          AGY_SHA512: "bc704c0539f15dcf6f9b0661a68a2a5c18d63ef5e87061b677200e0c2f44cb93ab8920fd3db609cd54b061559620734955112fdc64900ddaa7c48ad621dc06ae"
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml==6.0.3
+          TARBALL="${RUNNER_TEMP}/antigravity_cli_linux_x64.tar.gz"
+          BIN_DIR="${RUNNER_TEMP}/antigravity-bin"
+          mkdir -p "${BIN_DIR}"
+          curl -fsSLo "${TARBALL}" "${AGY_TARBALL_URL}"
+          echo "${AGY_SHA512}  ${TARBALL}" | sha512sum -c -
+          tar -xzf "${TARBALL}" -C "${BIN_DIR}"
+          chmod 0755 "${BIN_DIR}/antigravity"
+          ln -sf "${BIN_DIR}/antigravity" "${BIN_DIR}/agy"
+          rm -f "${TARBALL}"
+          echo "${BIN_DIR}" >> "${GITHUB_PATH}"
+
+      - name: Determine changed skills on pull requests
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+          SKILL_FILTER: ${{ inputs.skill || '' }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "pull_request" && -z "${SKILL_FILTER}" ]]; then
+            CHANGED_FILES=$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")
+            CHANGED_SKILLS=$(printf '%s\n' "${CHANGED_FILES}" \
+              | awk -F/ '$1 == "skills" && NF > 2 && $2 != "" {print $2}' | sort -u)
+            COUNT=$(printf '%s\n' "${CHANGED_SKILLS}" | sed '/^$/d' | wc -l)
+            if [[ "${COUNT}" -eq 1 && -f "skills/${CHANGED_SKILLS}/test_scenarios.yaml" ]] \
+              && ! printf '%s\n' "${CHANGED_FILES}" | grep -Eq '^(tools/(antigravity_cli_eval|managed_agents_eval)/|\.github/workflows/antigravity-cli-eval\.yml$)'; then
+              SKILL_FILTER="${CHANGED_SKILLS}"
+            fi
+          fi
+          if [[ -n "${SKILL_FILTER}" && ! "${SKILL_FILTER}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+            echo "Invalid skill filter: ${SKILL_FILTER}" >&2
+            exit 2
+          fi
+          echo "skill_filter=${SKILL_FILTER}" >> "${GITHUB_OUTPUT}"
+
+      - name: Run Antigravity CLI evaluation suite
+        timeout-minutes: 25
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/antigravity_cli_eval_results
+          SUMMARY_PATH: ${{ runner.temp }}/antigravity_cli_eval_results/summary.md
+          EVENT_NAME: ${{ github.event_name }}
+          IS_SAME_REPO_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+          REQUESTED_BACKEND: ${{ inputs.backend || '' }}
+          GEMINI_API_KEY_SECRET: ${{ secrets.GEMINI_API_KEY }}
+          GCP_ADC_CREDENTIALS_JSON: ${{ secrets.GCP_ADC_CREDENTIALS_JSON }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          SKILL_FILTER: ${{ steps.scope.outputs.skill_filter }}
+          SCENARIO_FILTER: ${{ inputs.scenario || '' }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ (github.event_name == 'pull_request' || inputs.scenario) && 1 || 8 }}
+          INPUT_MODEL: ${{ inputs.model || 'gemini-4-hydrogen-medium' }}
+          AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+          INPUT_JUDGE_MODEL: ${{ inputs.judge_model || 'gemini-3.1-pro-preview' }}
+        run: |
+          set -euo pipefail
+          ADC_FILE=""
+          cleanup() {
+            if [[ -n "${ADC_FILE}" && -f "${ADC_FILE}" ]]; then
+              rm -f "${ADC_FILE}"
+            fi
+          }
+          trap cleanup EXIT
+
+          MODEL_PATTERN='^[A-Za-z0-9][A-Za-z0-9_. ()-]*$'
+          if [[ ! "${INPUT_MODEL}" =~ ${MODEL_PATTERN} ]]; then
+            echo "Invalid model input: ${INPUT_MODEL}" >&2
+            exit 2
+          fi
+          if [[ ! "${INPUT_JUDGE_MODEL}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+            echo "Invalid judge_model input: ${INPUT_JUDGE_MODEL}" >&2
+            exit 2
+          fi
+
+          TRUSTED="false"
+          if [[ "${EVENT_NAME}" != "pull_request" || "${IS_SAME_REPO_PR}" == "true" ]]; then
+            TRUSTED="true"
+          fi
+
+          BACKEND="${REQUESTED_BACKEND:-gemini-api}"
+          LIVE_ENABLED="false"
+
+          if [[ "${TRUSTED}" == "true" ]]; then
+            if [[ "${BACKEND}" == "gemini-api" && -n "${GEMINI_API_KEY_SECRET}" ]]; then
+              export GEMINI_API_KEY="${GEMINI_API_KEY_SECRET}"
+              unset AGY_ADC_AUTH GOOGLE_APPLICATION_CREDENTIALS GOOGLE_GENAI_USE_VERTEXAI GOOGLE_CLOUD_PROJECT GOOGLE_CLOUD_LOCATION
+              LIVE_ENABLED="true"
+            elif [[ "${BACKEND}" == "adc" && -n "${GCP_ADC_CREDENTIALS_JSON}" ]]; then
+              ADC_FILE="${RUNNER_TEMP}/gcp_adc_credentials.json"
+              printf '%s' "${GCP_ADC_CREDENTIALS_JSON}" > "${ADC_FILE}"
+              chmod 600 "${ADC_FILE}"
+              export AGY_ADC_AUTH="true"
+              export GOOGLE_APPLICATION_CREDENTIALS="${ADC_FILE}"
+              unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GEMINI_BASE_URL
+              LIVE_ENABLED="true"
+            elif [[ -z "${REQUESTED_BACKEND}" && -n "${GCP_ADC_CREDENTIALS_JSON}" ]]; then
+              BACKEND="adc"
+              ADC_FILE="${RUNNER_TEMP}/gcp_adc_credentials.json"
+              printf '%s' "${GCP_ADC_CREDENTIALS_JSON}" > "${ADC_FILE}"
+              chmod 600 "${ADC_FILE}"
+              export AGY_ADC_AUTH="true"
+              export GOOGLE_APPLICATION_CREDENTIALS="${ADC_FILE}"
+              unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GEMINI_BASE_URL
+              LIVE_ENABLED="true"
+            fi
+          fi
+
+          unset GEMINI_API_KEY_SECRET GCP_ADC_CREDENTIALS_JSON
+
+          ARGS=(
+            --repo-root=.
+            --backend="${BACKEND}"
+            --model="${INPUT_MODEL}"
+            --judge-model="${INPUT_JUDGE_MODEL}"
+            --output-dir="${OUTPUT_DIR}"
+            --markdown-summary="${SUMMARY_PATH}"
+            --shard-index="${SHARD_INDEX}"
+            --shard-count="${SHARD_COUNT}"
+            --max-parallel=2
+            --stop-on-startup-failure
+          )
+          if [[ "${BACKEND}" == "adc" && -n "${GCP_PROJECT_ID}" ]]; then
+            ARGS+=(--project-id="${GCP_PROJECT_ID}")
+          fi
+          if [[ -n "${SKILL_FILTER}" ]]; then
+            ARGS+=(--skill="${SKILL_FILTER}")
+          fi
+          if [[ -n "${SCENARIO_FILTER}" ]]; then
+            ARGS+=(--scenario="${SCENARIO_FILTER}")
+          fi
+          if [[ "${LIVE_ENABLED}" != "true" ]]; then
+            unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GEMINI_BASE_URL AGY_ADC_AUTH GOOGLE_APPLICATION_CREDENTIALS GOOGLE_GENAI_USE_VERTEXAI GOOGLE_CLOUD_PROJECT GOOGLE_CLOUD_LOCATION
+            ARGS+=(--dry-run)
+          elif [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            ARGS+=(--smoke)
+          fi
+          timeout --kill-after=15s 24m python3 tools/antigravity_cli_eval/runner.py "${ARGS[@]}"
+
+      - name: Write GitHub Step Summary
+        if: always()
+        env:
+          SUMMARY_PATH: ${{ runner.temp }}/antigravity_cli_eval_results/summary.md
+        run: |
+          if [[ -f "${SUMMARY_PATH}" ]]; then
+            cat "${SUMMARY_PATH}" >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload evaluation trajectory artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: antigravity-cli-eval-results-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/antigravity_cli_eval_results/
+          retention-days: 7
+
+  comment:
+    name: Post PR Summary Comment
+    needs: antigravity-cli-eval
+    if: always() && needs.antigravity-cli-eval.result != 'cancelled' && needs.antigravity-cli-eval.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download evaluation artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: antigravity-cli-eval-results-0-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/antigravity_cli_eval_results
+
+      - name: Post or update PR summary comment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SUMMARY_PATH: ${{ runner.temp }}/antigravity_cli_eval_results/summary.md
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const fs = require('node:fs');
+            const marker = '<!-- egm-antigravity-cli-eval -->';
+            const summary = fs.existsSync(process.env.SUMMARY_PATH)
+              ? fs.readFileSync(process.env.SUMMARY_PATH, 'utf8')
+              : 'Antigravity CLI evaluation finished without a summary file.';
+            const body = `${marker}\n${summary}`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }

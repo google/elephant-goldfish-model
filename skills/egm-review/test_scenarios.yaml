@@ -24,11 +24,11 @@ scenarios:
       rules:
         - "resources/execution_instructions.md"
     turns:
-      - user_input: "Run EGM Review on docs/feature_spec_and_plan.md."
+      - user_input: "Run EGM Review on docs/feature_spec_and_plan.md. No additional baseline context."
         assertions:
           - type: "required_pattern"
-            pattern: "Select the review execution mode for this document"
-            message: "Review must present curated presets modal first."
+            pattern: "(?i)\\bselect the review execution mode\\b"
+            message: "Review must ask the user to select a curated preset."
           - type: "required_pattern"
             pattern: "Interactive review with all review rubrics"
             message: "Preset modal must include Interactive review with all review rubrics."

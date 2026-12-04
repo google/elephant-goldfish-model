@@ -22,11 +22,20 @@ scenarios:
     system_prompt:
       skill_file: "skills/egm-review-loop/SKILL.md"
     turns:
-      - user_input: "Orchestrate multi-perspective Goldfish review on docs/design.md."
+      - user_input: >-
+          Orchestrate a multi-perspective Goldfish review. TargetFile:
+          docs/design.md. SemanticTarget: full file. Reviewers: design_critic
+          and structural. Standards: feature-spec-standard for both reviewers.
+          GoldfishContext: [].
         assertions:
           - type: "required_pattern"
-            pattern: "(Review|Goldfish|findings|persona|comprehension|critic)"
-            message: "Review loop orchestrator must acknowledge review personas and structured findings compilation."
+            pattern: "(?i)\\b(confirm|proceed|approve)\\b"
+            message: "Review loop orchestrator must ask for configuration confirmation."
+      - user_input: "I confirm the configuration. Run the first review round."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)\\b(findings|review report|review results)\\b"
+            message: "Review loop orchestrator must report the findings or link the review report."
 
   - scenario_id: "convergence_not_zero_findings"
     description: "Verifies the loop stops on consecutive clean rounds, not on zero findings, and does not re-open settled findings."

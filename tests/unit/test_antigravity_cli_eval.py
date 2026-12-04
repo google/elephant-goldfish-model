@@ -530,12 +530,67 @@ def test_run_scenario_survives_late_writes_to_isolated_home(
   assert res.final_response == "ALPHA"
 
 
+@pytest.mark.parametrize(("skill", "scenario_id", "relative_path", "heading"), [
+    ("egm-bootstrap", "bootstrap_code_grounding", "refund_service/string_utils.py",
+     "def normalize_label"),
+    ("egm-draft", "polymorphic_intake_concepts_brief", "concepts_brief.md",
+     "# Concepts Brief"),
+    ("egm-lite", "critique_pause_gating", "src/RequestHandler.java",
+     "import java.net.SocketTimeoutException;"),
+    ("egm-lite", "code_references_and_navigation_links", "src/RequestHandler.java",
+     "import java.util.Map;"),
+    ("egm-review", "comprehension_without_reimplementation_standard",
+     "docs/designs/rate_limit.md", "# Per-tenant export rate limits"),
+    ("egm-review", "intake_preset_selection_before_split_discovery",
+     "docs/feature_spec_and_plan.md", "# Limit duplicate export requests"),
+])
+def test_run_scenario_stages_its_workspace_fixture(
+    skill: str, scenario_id: str, relative_path: str, heading: str,
+) -> None:
+  _, suite = runner.load_scenarios(REPO_ROOT, skill)[0]
+  scenario = next(item for item in suite["scenarios"] if item["scenario_id"] == scenario_id)
+
+  def _fake_cli(
+      cmd: list[str],
+      *,
+      cwd: pathlib.Path,
+      env: dict[str, str],
+      timeout_seconds: int,
+  ) -> subprocess.CompletedProcess[str]:
+    del env, timeout_seconds
+    original = scenario["turns"][0]["user_input"]
+    user_input = original.removeprefix(f"/{skill} ")
+    prompt = next(arg for arg in cmd if arg.startswith("--prompt="))
+    assert prompt.startswith(f"--prompt=/egm:{skill} {user_input}\n\n")
+    assert "without an interactive question UI" in prompt
+    assert {path.relative_to(cwd).as_posix() for path in cwd.rglob("*")
+            if path.is_file()} == {relative_path}
+    assert (cwd / relative_path).read_text(encoding="utf-8").startswith(heading)
+    ndjson = json.dumps({"event": "result", "result": {"response": "Fixture read"}})
+    return subprocess.CompletedProcess(cmd, 0, ndjson, "")
+
+  result = runner.run_scenario(
+      repo_root=REPO_ROOT,
+      skill_name=skill,
+      scenario_data=scenario,
+      backend="gemini-api",
+      model="gemini-4-hydrogen-medium",
+      cli_command=["agy"],
+      timeout_seconds=10,
+      grader_instance=None,
+      command_runner=_fake_cli,
+      base_env={"GEMINI_API_KEY": "unused"},
+  )
+  assert result.final_response == "Fixture read"
+
+
 def test_run_eval_suite_multiturn_resume_and_subagents(
     tmp_path: pathlib.Path,
 ) -> None:
   repo = _make_mini_repo(tmp_path)
   recorded_cmds: list[list[str]] = []
   judge_calls: list[tuple[str, list[tuple[str, str]]]] = []
+  progress: list[tuple[int, int]] = []
 
   def _fake_cli(
       cmd: list[str],
@@ -598,7 +653,11 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
       grader_instance=_StubGrader(backend="gemini-api", api_key="k"),
       command_runner=_fake_cli,
       base_env={"HOME": str(tmp_path), "GEMINI_API_KEY": "k"},
+      on_progress=lambda current, total: progress.append(
+          (len(current.results), total)
+      ),
   )
+  assert progress == [(0, 2), (1, 2), (2, 2)]
 
   assert len(report.results) == 2
   assert [r.scenario_id for r in report.results] == [
@@ -627,6 +686,48 @@ def test_run_eval_suite_multiturn_resume_and_subagents(
   assert "(judge: `gemini-3.1-pro-preview`)" in summary
   assert "(effort:" not in summary
   assert "- **Subagent Calls:** `3`" in summary
+
+
+@pytest.mark.parametrize(
+    ("error", "attempts"),
+    [("model unavailable", 1), ("print timeout", 2), ("Error 503", 2), ("Error 429", 2)],
+)
+def test_startup_failure_stops_after_first_batch(
+    tmp_path: pathlib.Path, error: str, attempts: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  repo = _make_mini_repo(tmp_path)
+  prompts: list[str] = []
+  delays: list[float] = []
+  monkeypatch.setattr(runner.time, "sleep", delays.append)
+
+  def _unavailable(
+      cmd: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[str]:
+    del kwargs
+    prompts.append(next(arg for arg in cmd if arg.startswith("--prompt=")))
+    return subprocess.CompletedProcess(cmd, 1, "", error)
+
+  progress: list[tuple[int, int]] = []
+  with pytest.raises(RuntimeError, match="no response in the first 1 scenarios"):
+    runner.run_eval_suite(
+        repo_root=repo,
+        stop_on_startup_failure=True,
+        max_parallel=1,
+        agy_bin="fake-agy",
+        command_runner=_unavailable,
+        grader_instance=grader.GeminiRubricGrader(
+            backend="gemini-api", api_key="unused"
+        ),
+        on_progress=lambda current, total: progress.append(
+            (len(current.results), total)
+        ),
+    )
+
+  assert prompts == ["--prompt=Turn 1 prompt"] * attempts
+  assert progress == [(0, 2)] + [(1, 2)] * attempts
+  assert len(delays) == attempts - 1
+  assert all(10 <= delay <= 20 for delay in delays)
 
 
 def test_dry_run_end_to_end_on_real_repo(tmp_path: pathlib.Path) -> None:
