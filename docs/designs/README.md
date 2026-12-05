@@ -43,3 +43,35 @@ Proposals declined without an active implementation track:
     [Alternatives Considered](architecture.md#alternatives-considered).
 *   **Separate `/egm-ask` skill**: Not planned ([#175](https://github.com/google/elephant-goldfish-model/issues/175), [#298](https://github.com/google/elephant-goldfish-model/pull/298)). See
     [ask.md](ask.md).
+
+## Scope Limits
+
+*   **Browser operation** ([#270](https://github.com/google/elephant-goldfish-model/issues/270)).
+    The host owns browser actions and permissions. EGM reviewers can use
+    screenshots and DOM snapshots supplied as evidence. Revisit a dedicated
+    EGM command if a reproducible review needs live browser state and the host
+    cannot supply adequate evidence within its permission model.
+*   **Plugin packaging** ([#345](https://github.com/google/elephant-goldfish-model/issues/345),
+    [#606](https://github.com/google/elephant-goldfish-model/issues/606)).
+    Keep the existing whole-plugin release pipeline and let onboarding delegate
+    to native installers. Revisit APM when a concrete host install gap and a
+    verified whole-plugin installation justify maintaining a second package path.
+*   **Artifact folders** ([#448](https://github.com/google/elephant-goldfish-model/issues/448),
+    [#110](https://github.com/google/elephant-goldfish-model/issues/110)).
+    Keep artifact locations explicit and configurable. Selecting the highest
+    numbered folder can pick another feature's design during parallel work.
+    Revisit folder conventions if contributors show recurring collisions that
+    explicit paths cannot resolve.
+*   **Pull request evidence** ([#530](https://github.com/google/elephant-goldfish-model/issues/530),
+    [#534](https://github.com/google/elephant-goldfish-model/pull/534)).
+    Use the [pull request template](../../.github/PULL_REQUEST_TEMPLATE.md) and
+    link the relevant review reports. Revisit automation when contributors
+    show repeated manual work the template leaves behind.
+*   **Debugging and pre-commit review** ([#294](https://github.com/google/elephant-goldfish-model/issues/294),
+    [#295](https://github.com/google/elephant-goldfish-model/issues/295)).
+    Use the host for root-cause investigation and
+    [`egm-lite`](../../skills/egm-lite/SKILL.md) for general diff review. Track
+    approved-design conformance in [#436](https://github.com/google/elephant-goldfish-model/issues/436).
+    Evaluate staged-only coverage as a Lite improvement. Revisit a separate
+    diagnosis skill if a blinded trial shows better root-cause analysis than
+    the host workflow.
