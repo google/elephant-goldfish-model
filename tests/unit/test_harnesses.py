@@ -248,6 +248,19 @@ def test_claude_permissions_remain_under_user_control() -> None:
   assert not (ROOT / "hooks/hooks.json").exists()
 
 
+def test_antigravity_delegation_requires_direct_dispatch() -> None:
+  """Antigravity plugin subagents need the root agent to dispatch reviewers."""
+  guide = (ROOT / "docs/harnesses.md").read_text(encoding="utf-8")
+  assert (
+      "| Antigravity CLI (`agy`) | `invoke_subagent` | Yes | EGM plugin personas "
+      "require direct dispatch |" in guide)
+  assert "direct parallel dispatch" in guide
+  assert (
+      "For `egm-bootstrap` on `agy`, use sequential execution so the root "
+      "agent can dispatch scouts and write the contracts itself."
+      in " ".join(guide.split()))
+
+
 def test_claude_manifest_agents_and_shared_personas_resolve() -> None:
   paths = read_json(".claude-plugin/plugin.json")["agents"]
   assert all((ROOT / path).is_file() for path in paths)

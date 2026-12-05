@@ -348,6 +348,40 @@ def test_rejects_missing_openai_interface_icons(
     build(source, "openai", tmp_path / "output")
 
 
+@pytest.mark.parametrize("target, file, keys, value", [
+    ("claude", ".claude-plugin/plugin.json", (), []),
+    ("openai", ".codex-plugin/plugin.json", (), "x"),
+    ("claude", "plugin.json", (), []),
+    ("claude", "plugin.json", ("extensions",), None),
+    ("claude", "plugin.json", ("extensions",), []),
+    ("claude", "plugin.json", ("extensions", "com.openai"), "x"),
+    ("openai", ".codex-plugin/plugin.json", ("interface",), "x"),
+    ("openai", ".codex-plugin/plugin.json", ("interface",), None),
+    ("openai", ".codex-plugin/plugin.json", ("interface",), []),
+    ("openai", "plugin.json", ("extensions", "com.openai", "interface"), "x"),
+])
+def test_rejects_non_object_manifest_fields(
+    source: Path, tmp_path: Path, target: str, file: str,
+    keys: tuple[str, ...], value: object,
+) -> None:
+  path = source / file
+  manifest = json.loads(path.read_text())
+  if keys:
+    parent = manifest
+    for key in keys[:-1]:
+      parent = parent[key]
+    parent[keys[-1]] = value
+  else:
+    manifest = value
+  path.write_text(json.dumps(manifest))
+  name = keys[-1] if keys else file
+  output = tmp_path / "output"
+  with pytest.raises(ValueError) as error:
+    build(source, target, output)
+  assert str(error.value) == f"Invalid manifest {name}: {value!r}"
+  assert not output.exists()
+
+
 @pytest.mark.parametrize("key", ["composerIcon", "logo"])
 def test_rejects_unbundled_codex_manifest_icons(
     source: Path, tmp_path: Path, key: str,
