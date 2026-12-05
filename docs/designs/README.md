@@ -54,8 +54,9 @@ Proposals declined without an active implementation track:
 *   **Plugin packaging** ([#345](https://github.com/google/elephant-goldfish-model/issues/345),
     [#606](https://github.com/google/elephant-goldfish-model/issues/606)).
     Keep the existing whole-plugin release pipeline and let onboarding delegate
-    to native installers. Revisit APM when a concrete host install gap and a
-    verified whole-plugin installation justify maintaining a second package path.
+    to native installers. Revisit Agent Package Manager (APM) when a concrete
+    host install gap and a verified whole-plugin installation justify
+    maintaining a second package path.
 *   **Artifact folders** ([#448](https://github.com/google/elephant-goldfish-model/issues/448),
     [#110](https://github.com/google/elephant-goldfish-model/issues/110)).
     Keep artifact locations explicit and configurable. Selecting the highest
@@ -67,11 +68,12 @@ Proposals declined without an active implementation track:
     Use the [pull request template](../../.github/PULL_REQUEST_TEMPLATE.md) and
     link the relevant review reports. Revisit automation when contributors
     show repeated manual work the template leaves behind.
-*   **Debugging and pre-commit review** ([#294](https://github.com/google/elephant-goldfish-model/issues/294),
-    [#295](https://github.com/google/elephant-goldfish-model/issues/295)).
-    Use the host for root-cause investigation and
-    [`egm-lite`](../../skills/egm-lite/SKILL.md) for general diff review. Track
-    approved-design conformance in [#436](https://github.com/google/elephant-goldfish-model/issues/436).
-    Evaluate staged-only coverage as a Lite improvement. Revisit a separate
-    diagnosis skill if a blinded trial shows better root-cause analysis than
-    the host workflow.
+*   **Bug diagnosis** ([#294](https://github.com/google/elephant-goldfish-model/issues/294)).
+    Use the host for root-cause investigation. Revisit a separate diagnosis
+    skill if a blinded comparison shows better root-cause analysis on the same
+    failures than the host workflow.
+*   **Pre-commit review** ([#295](https://github.com/google/elephant-goldfish-model/issues/295)).
+    Use [`egm-lite`](../../skills/egm-lite/SKILL.md) for general diff review.
+    Keep #295 open to evaluate staged-index review in Lite, including when the
+    index differs from the working tree. Track approved-design conformance
+    separately in [#436](https://github.com/google/elephant-goldfish-model/issues/436).
