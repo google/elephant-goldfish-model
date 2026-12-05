@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import dataclasses
 import fnmatch
 import hashlib
@@ -82,8 +82,12 @@ LEADING_LABEL_PREFIX_RE = re.compile(
 BARE_MENTION_RE = re.compile(
     r"(?<![\w`])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
 )
-INLINE_CODE_SPLIT_RE = re.compile(r"(`[^`]+`)")
-FENCED_CODE_SPLIT_RE = re.compile(r"(```.*?```)", re.DOTALL)
+INLINE_CODE_RE = re.compile(
+    r"(?<!`)(`+)(?!`)(?:(?!\r?\n[ \t]*\r?\n).)*?(?<!`)\1(?!`)",
+    re.DOTALL,
+)
+MARKDOWN_LINE_RE = re.compile(r"[^\r\n]+(?:\r\n?|\n)?|\r\n?|\n")
+FENCE_LINE_RE = re.compile(r"( {0,3})(`{3,}|~{3,})([^\r\n]*)")
 HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@")
 
 TRUSTED_REVIEW_ASSOCIATIONS: frozenset[str] = frozenset({
@@ -848,19 +852,49 @@ def build_diff_context(
   return "\n".join(sections), omitted
 
 
+def _fenced_code_spans(text: str) -> Iterator[tuple[int, int]]:
+  """Yields closed Markdown fence spans whose content can be left alone."""
+  opening: tuple[int, str, str] | None = None
+  for line in MARKDOWN_LINE_RE.finditer(text):
+    content = line[0].rstrip("\r\n")
+    fence = FENCE_LINE_RE.fullmatch(content)
+    if opening is not None:
+      start, indent, delimiter = opening
+      if fence and fence[2].startswith(delimiter) and not fence[3].strip(" \t"):
+        yield start, line.end()
+        opening = None
+        continue
+      # An indented fence may be in a list. Outdented prose can end that
+      # list, so do not preserve the candidate span across it.
+      if not content.strip() or content.startswith(indent):
+        continue
+      opening = None
+    if fence and (fence[2][0] == "~" or "`" not in fence[3]):
+      opening = (line.start(), fence[1], fence[2])
+
+
+def _neutralize_prose_mentions(text: str) -> str:
+  """Neutralizes handles outside inline code spans in a prose segment."""
+  parts = []
+  prose_start = 0
+  for code in INLINE_CODE_RE.finditer(text):
+    parts.extend((
+        BARE_MENTION_RE.sub(r"`@\1`", text[prose_start:code.start()]), code[0]
+    ))
+    prose_start = code.end()
+  parts.append(BARE_MENTION_RE.sub(r"`@\1`", text[prose_start:]))
+  return "".join(parts)
+
+
 def _neutralize_bare_mentions(text: str) -> str:
   """Wraps bare @user and @org/team handles in backticks to block ping abuse."""
-  # Fenced blocks are split out first: a stray single backtick inside one
-  # (e.g. prose about shell quoting) would otherwise pair with an unrelated
-  # backtick later in the text, and everything in between, including a
-  # real bare mention, would be misclassified as inline code and skipped.
-  fenced_parts = FENCED_CODE_SPLIT_RE.split(text)
-  for idx in range(0, len(fenced_parts), 2):
-    parts = INLINE_CODE_SPLIT_RE.split(fenced_parts[idx])
-    for inner_idx in range(0, len(parts), 2):
-      parts[inner_idx] = BARE_MENTION_RE.sub(r"`@\1`", parts[inner_idx])
-    fenced_parts[idx] = "".join(parts)
-  return "".join(fenced_parts)
+  parts = []
+  prose_start = 0
+  for start, end in _fenced_code_spans(text):
+    parts.extend((_neutralize_prose_mentions(text[prose_start:start]), text[start:end]))
+    prose_start = end
+  parts.append(_neutralize_prose_mentions(text[prose_start:]))
+  return "".join(parts)
 
 
 def sanitize_comment_body(text: str) -> str:
@@ -929,6 +963,9 @@ def format_inline_comment_body(item: Mapping[str, Any]) -> str:
   text = f"**[{severity}]**: {summary}." if summary else f"**[{severity}]**."
   if fix:
     text += f" {fix}."
+  # Recheck the assembled Markdown because the severity prefix and punctuation
+  # can change how its fences render.
+  text = _neutralize_bare_mentions(text)
   suggestion = str(item.get("suggestion", "")).strip("\n")
   suggestion_lines = suggestion.splitlines() if suggestion else []
   if suggestion and len(suggestion_lines) <= 5:

@@ -372,6 +372,46 @@ def test_sanitize_comment_body_neutralizes_mention_after_stray_fence_backtick() 
   )
 
 
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
+def test_inline_code_spans_stay_within_a_paragraph(line_ending: str) -> None:
+  text = line_ending.join([
+      "The example contains a literal `",
+      "",
+      "Another paragraph starts with `",
+      "a multiline code span`.",
+  ])
+  assert [match[0] for match in review_pr.INLINE_CODE_RE.finditer(text)] == [
+      f"`{line_ending}a multiline code span`",
+  ]
+
+
+@pytest.mark.parametrize(("opening", "shorter", "closing"), [
+    ("~~~~", "~~~", "~~~~~"),
+    ("`````", "````", "``````"),
+])
+def test_sanitize_comment_body_preserves_closed_fences(
+    opening: str, shorter: str, closing: str
+) -> None:
+  example = (
+      f"{opening}text\n"
+      "example = '@placeholder'\n"
+      f"{shorter}\n"
+      "other_example = '@example-team'\n"
+      f"{closing}"
+  )
+  text = f"Send the example to @docs-team:\n\n{example}"
+  assert review_pr.sanitize_comment_body(text) == (
+      f"Send the example to `@docs-team`:\n\n{example}"
+  )
+
+
+def test_sanitize_comment_body_preserves_multi_backtick_inline_code() -> None:
+  text = "Send ``--owner='@placeholder' `sample` `` to @docs-team for review."
+  assert review_pr.sanitize_comment_body(text) == (
+      "Send ``--owner='@placeholder' `sample` `` to `@docs-team` for review."
+  )
+
+
 def test_parse_valid_right_lines_and_anchor_filtering() -> None:
   files = [{
       "filename": "scripts/example.py",
