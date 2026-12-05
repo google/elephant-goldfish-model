@@ -294,6 +294,13 @@ selected, we enforce the following rules during directory discovery:
     production and test files, the explorer scout filters out test files and
     ignores their public symbols during context scanning to prevent test
     fixtures from polluting the documented public interface.
+*   **Unrecognized Extension Selection**: After custom ignores and test-only
+    exclusions, discovery inventories each extension outside the source list
+    with counts and representative paths. The user may select extensions for
+    the current run or choose `None (keep default recognized extensions)`.
+    Selections are passed to workers and scouts as `included_extensions`; text
+    files are scoped as source, while unreadable binary contents are warned
+    about without being read.
 *   **Custom Exclusions**: The discovery loop supports custom ignore patterns.
     By default, it ignores hidden/system directories (`.git`, `.jj`, `.gemini`,
     `node_modules`). Additionally, it reads a local `.egmignore` file (if
@@ -785,6 +792,10 @@ sentinel blocks conform to EGM standards.
 ### 6.2 Integration Testing & Scenarios
 
 Automated integration test suites in `skills/egm-bootstrap/test_scenarios.yaml` evaluate:
+
+*   `bootstrap_unrecognized_extensions`: Verifies test-only paths stay out of
+    the inventory, the defaults-only option is available, and selected
+    extensions propagate to workers and scouts.
 
 *   `bootstrap_small_tree`: Verifies sequential execution for a tree with <= 5
     directories, ensuring it generates conforming Peanut and Hay READMEs,
