@@ -27,6 +27,6 @@ You approve the plan before acting on it.
 
 ## Start where you need to
 
-You can review a document you already have. You do not need to run every command in order.
+You can review a document you already have. You do not need to run every command in order. The guide shows how to [review a design doc before you share it](/guides/review-a-design-doc).
 
 For software work, [Document a codebase](/skills/egm-bootstrap) can describe an existing project. [Check for drift](/skills/egm-drift-report) can compare documents with code after implementation.
