@@ -82,7 +82,10 @@ LEADING_LABEL_PREFIX_RE = re.compile(
 BARE_MENTION_RE = re.compile(
     r"(?<![\w`])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
 )
-INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
+INLINE_CODE_RE = re.compile(
+    r"(?<!`)(`+)(?!`)(?:(?!\r?\n[ \t]*\r?\n).)*?(?<!`)\1(?!`)",
+    re.DOTALL,
+)
 MARKDOWN_LINE_RE = re.compile(r"[^\r\n]+(?:\r\n?|\n)?|\r\n?|\n")
 FENCE_LINE_RE = re.compile(r"( {0,3})(`{3,}|~{3,})([^\r\n]*)")
 HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@")
