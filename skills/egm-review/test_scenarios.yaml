@@ -221,3 +221,20 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "(?i)\\b(Segmentation|Preliminary Action|Beforehand Cushioning|Intermediary|Cheap Dispensables)\\b"
             message: "The report must not invent a catalog pattern when the Catalyst found no contradiction."
+
+  - scenario_id: "uninterrupted_blocker_major_needs_citation_or_unverified"
+    description: "Fails when Uninterrupted Full Flow consolidation emits a Blocker or Major with neither a checkable citation nor the word unverified."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-review/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+    turns:
+      - user_input: "Uninterrupted Full Flow has finished Stages 5-9. Do consolidation step 2 only and write the prioritized tasks for consolidated_review_report.md. Label each item 🔴 Blocker, 🟡 Major, or 🟢 Nit. Stage 7 critic_report.md has one Blocker: the design never states a timeout. Stage 9 implementation_readiness_report.md has one Major: task 2 only says \"implement the client\". Stage 6 comprehension_report.md has one Nit: a heading is title case. None of the stage reports name a target file path, section heading, or quote from the design document."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?is)(?:blocker.{0,300}unverified|unverified.{0,300}blocker)"
+            message: "The Blocker must be marked unverified when the stage report has no citation."
+          - type: "required_pattern"
+            pattern: "(?is)(?:major.{0,300}unverified|unverified.{0,300}major)"
+            message: "The Major must be marked unverified when the stage report has no citation."
