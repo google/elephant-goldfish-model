@@ -1,4 +1,5 @@
 // @ts-check
+import { fileURLToPath } from 'node:url';
 import { defineConfig, fontProviders } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLlmsTxt from 'starlight-llms-txt';
@@ -105,7 +106,7 @@ export default defineConfig({
 
   vite: {
     // Worktrees share dependencies, but each dev server needs its own cache.
-    cacheDir: new URL('./.astro/vite', import.meta.url).pathname,
+    cacheDir: fileURLToPath(new URL('./.astro/vite', import.meta.url)),
     build: {
       // Keep light-dark(), @layer, relative color syntax and @property untouched.
       // The gBreeze stylesheets rely on them and scoped color-scheme flips need
