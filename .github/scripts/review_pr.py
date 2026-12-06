@@ -39,6 +39,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from pr_template import validate_pr_template
+
 DEFAULT_REPO = "google/elephant-goldfish-model"
 DEFAULT_BRANCH = "main"
 DEFAULT_MODEL = "gemini-4-argon"
@@ -111,42 +113,6 @@ ROOT_SOURCE_FILES: frozenset[str] = frozenset({
     ".plugin/plugin.json",
     "pyproject.toml",
 })
-
-REQUIRED_PR_HEADINGS: tuple[str, ...] = (
-    "## Contribution Type",
-    "## Summary of Key Changes",
-    "## Human Accountability Affirmation",
-    "## Verification",
-)
-VALID_PR_TRACKS: frozenset[str] = frozenset({
-    "Bug Fix / Minor Patch",
-    "Feature / Architectural Change -- Stage 1: Design Doc PR",
-    "Feature / Architectural Change -- Stage 2: Implementation PR",
-})
-CONTRIBUTION_SECTION_RE = re.compile(
-    r"^## Contribution Type[ \t]*\r?$([\s\S]*?)(?=^##[ \t]+|\Z)",
-    re.MULTILINE,
-)
-VERIFICATION_SECTION_RE = re.compile(
-    r"^## Verification[ \t]*\r?$([\s\S]*?)(?=^##[ \t]+|\Z)",
-    re.MULTILINE,
-)
-TRACK_LINE_RE = re.compile(
-    r"^[ \t]*Track:[ \t]*(.*)$", re.MULTILINE | re.IGNORECASE
-)
-LEGACY_CHECKED_TRACK_RE = re.compile(
-    r"^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]*\*\*([^*\r\n]+)\*\*",
-    re.MULTILINE,
-)
-HUMAN_AFFIRMATION_SECTION_RE = re.compile(
-    r"^## Human Accountability Affirmation[ \t]*\r?\n"
-    r"([\s\S]*?)(?=^##[ \t]+|\Z)",
-    re.MULTILINE,
-)
-HUMAN_AFFIRMATION_RE = re.compile(
-    r"^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]+I am a human contributor\b",
-    re.MULTILINE | re.IGNORECASE | re.ASCII,
-)
 
 DEFAULT_CLAUDE_BUNDLE_GLOBS: tuple[str, ...] = (
     "plugin.json",
@@ -371,37 +337,6 @@ def classify_review_depth(files: Sequence[Mapping[str, Any]]) -> str:
   if touches_focused_paths or total_non_test_changes >= 30:
     return "focused"
   return "lite"
-
-
-def validate_pr_template(body: str) -> list[str]:
-  """Checks PR body conformance with `.github/PULL_REQUEST_TEMPLATE.md`."""
-  text = body or ""
-  problems = [
-      f"Missing section: `{heading}`"
-      for heading in REQUIRED_PR_HEADINGS
-      if heading not in text
-  ]
-  section_match = CONTRIBUTION_SECTION_RE.search(text)
-  contribution_section = section_match.group(1) if section_match else ""
-  selected_tracks = [
-      *(m.group(1).strip() for m in TRACK_LINE_RE.finditer(contribution_section)),
-      *(
-          m.group(1).strip()
-          for m in LEGACY_CHECKED_TRACK_RE.finditer(contribution_section)
-      ),
-  ]
-  if len(selected_tracks) != 1 or selected_tracks[0] not in VALID_PR_TRACKS:
-    problems.append(
-        "Select exactly one valid track under Contribution Type using Track:"
-    )
-  affirmation = HUMAN_AFFIRMATION_SECTION_RE.search(text)
-  if not affirmation or not HUMAN_AFFIRMATION_RE.search(affirmation.group(1)):
-    problems.append("Human Accountability Affirmation is not checked")
-  visible_text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-  verification = VERIFICATION_SECTION_RE.search(visible_text)
-  if verification and not verification.group(1).strip():
-    problems.append("Add check results or explain why checks were not run")
-  return problems
 
 
 def _git_blob_sha(path: pathlib.Path) -> str | None:

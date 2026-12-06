@@ -37,6 +37,8 @@ TESTS_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "tests.yml"
 CODEOWNERS_PATH = ROOT / ".github" / "CODEOWNERS"
 CONFIG_PATH = ROOT / ".gemini" / "config.yaml"
 
+# review_pr.py imports its sibling pr_template.py, as it does when run as a script.
+sys.path.insert(0, str(SCRIPT_PATH.parent))
 _SPEC = importlib.util.spec_from_file_location("egm_review_pr", SCRIPT_PATH)
 assert _SPEC and _SPEC.loader
 review_pr = importlib.util.module_from_spec(_SPEC)

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
 const { readFileSync } = require('node:fs')
 const { test } = require('node:test')
 
@@ -9,6 +10,14 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 const evaluate = new AsyncFunction('github', 'context', 'core', readFileSync(0, 'utf8'))
 const signature = '<!-- egm-scope-advisory -->'
 const legacy = 'advisory: design-doc-suggested'
+const validator = `${__dirname}/../.github/scripts/pr_template.py`
+
+// Run the shared validator the way the workflow's template job does.
+function templateResult(body) {
+  return execFileSync(process.env.PYTHON || 'python3', [validator], {
+    env: { ...process.env, PR_BODY: body, GITHUB_OUTPUT: '' }, encoding: 'utf8',
+  }).trim()
+}
 
 function fixture() {
   const state = { comments: [], labels: new Set(['ci']), changes: 101, minor: true }
@@ -57,7 +66,9 @@ function fixture() {
       '## Human Accountability Affirmation',
       state.affirmation ?? '[x] I am a human contributor',
       '## Verification',
+      state.verification ?? 'Unit tests passed.',
     ].join('\n')
+    process.env.TEMPLATE_RESULT = templateResult(state.body ?? body)
     await evaluate(github, {
       repo: { owner: 'fixture', repo: 'example' },
       payload: { action: state.action ?? 'opened', changes: state.editedFields, pull_request: {
@@ -215,9 +226,23 @@ test('filled current PR template passes without deleting track explanations', as
   state.body = readFileSync(`${__dirname}/../.github/PULL_REQUEST_TEMPLATE.md`, 'utf8')
     .replace('Track: <choose one track>', 'Track: Bug Fix / Minor Patch')
     .replace('[ ] I am a human contributor', '[x] I am a human contributor')
+  await assert.rejects(state.run(), /check results/)
+  state.body = state.body.replace('## Verification\n', '## Verification\n\nUnit tests passed.\n')
   await state.run()
   assert.ok(state.labels.has('design-needed'))
 })
+
+for (const verification of ['', '<!-- List relevant checks,\nand results. -->']) {
+  test(`reject empty Verification like triage: ${JSON.stringify(verification)}`, async () => {
+    const state = fixture()
+    state.track = 'Track: Bug Fix / Minor Patch'
+    state.verification = verification
+    await assert.rejects(state.run(), /check results/)
+    assert.ok(!state.labels.has('unaffirmed'))
+    state.verification = 'Live check not run: host unavailable.'
+    await state.run()
+  })
+}
 
 test('body edits and title-only edits validate the current description', async () => {
   const state = fixture()
