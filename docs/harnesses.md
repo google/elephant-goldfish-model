@@ -169,6 +169,12 @@ The Codex test and recorded Antigravity run check parent-turn isolation only;
 neither verifies instruction-file exclusion. No host-specific exclusion
 control is verified here for Codex or Antigravity.
 
+To test that exclusion, put a benign marker only in a host instruction file,
+such as `AGENTS.md` or `GEMINI.md`, and keep it out of the parent turn and
+the review target. The reviewer report must not contain the marker. Record
+the result separately for each host and version. Those results are not
+recorded here.
+
 **Claude Cowork** ([#105](https://github.com/google/elephant-goldfish-model/issues/105)) and **ChatGPT Work** ([#106](https://github.com/google/elephant-goldfish-model/issues/106)) have working installation paths with open cloud trace verification gaps. The README's prefix guidance covers only Antigravity (agy CLI), Claude Code, and Codex. For ChatGPT workspace imports, the skills are reached through `@egm` (see [ChatGPT](codex.md#chatgpt)); the command form in Claude Cowork is not recorded yet.
 
 **omp** ([#186](https://github.com/google/elephant-goldfish-model/issues/186)) has a working installation path. Skills are invoked as `/skill:egm-<command>` (omp registers one command per skill; it has no `/egm-*` namespace). Community-verified on omp v18.12.6: all seven skills discover and resolve, and all nine reviewer personas register as subagents. End-to-end workflow fixtures are not yet automated for omp.
