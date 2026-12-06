@@ -73,18 +73,15 @@ Applies strictly to `egm-brainstorm`, `egm-draft`, and `egm-review` (not
         like `"brilliant"`, `"great"`, `"smart"`, `"correct"`, `"perfect"`,
         `"excellent"`, or `"spot-on"` on the user's inputs, corrections, or
         decisions.
-    *   **Banned Apologies**: Never output polite apologies (e.g., `"I
-        apologize"`, `"I am sorry"`, `"Forgive me"`) when challenged or
-        corrected. State the corrected technical logic and trade-offs directly.
-*   **Interaction Invariants**: Every interactive single-select gate (structured
-    question tool such as `ask_question`, if your harness has one, or plain
-    chat) MUST contain strictly one question (`len(questions) == 1`), set
+    *   **No Apologies**: When corrected, state the corrected logic directly.
+*   **Interaction Invariants**: At every interactive single-select gate
+    (structured question tool such as `ask_question`, if your harness has one,
+    or plain chat), ask one question and wait for the answer. Set
     `is_multi_select: false`, provide clear action-oriented options without
-    `(Recommended)` prefixes, never emit a structured question call with empty
-    visible chat text, and be the sole tool call in its model response step
-    (finish preparatory file reads or writes in an earlier step of the turn
-    first, then output visible chat text and invoke the gate alone to yield).
-    Ask open-ended text inputs (such as file paths or lists) in plain chat.
+    `(Recommended)` prefixes, and never emit a structured question call with
+    empty visible chat text. Ask open-ended text inputs (such as file paths or
+    lists) in plain chat. For a harness that batches tool calls, see
+    [Question Gates](../docs/harnesses.md#question-gates).
 
 ## Drafting-Only Execution Rules (`egm-draft` Only)
 
@@ -95,7 +92,8 @@ Applies **strictly** during `egm-draft` (never during `egm-bootstrap`,
     writing, modifying, or building any production implementation files (e.g.,
     `.h`, `.cc`, `.py`, `.go`) in the source tree. You may only write code
     inside a markdown draft block or in a temporary scratchpad file.
-    *   **Scratchpad Location (CRITICAL)**: You MUST write any temporary
+    *   **Scratchpad Location (CRITICAL)**: A stray code file in the source tree
+        can be mistaken for reviewed implementation. You MUST write any temporary
         scratchpad code files ONLY outside the project source tree, in your
         conversation's active scratch directory or, if your harness has none,
         a new private directory created with `mktemp -d`. If neither is
@@ -112,15 +110,15 @@ Applies **strictly** during `egm-draft` (never during `egm-bootstrap`,
     explicit agreement at each step transition. Do not save the document or move
     to the next step without the user's explicit "go-ahead". Do not move on
     easily. Challenge the user at every step.
-*   **ONE QUESTION AT A TIME (CRITICAL)**: You are strictly forbidden from
+*   **One Question at a Time**: You are strictly forbidden from
     asking more than one question in a single response. You must present exactly
     one question or request for clarification, wait for the user's response, and
     only then proceed. Do not bundle questions or present a list of questions
     for the user to answer at once.
-*   **NO SUMMARIES (CRITICAL)**: You MUST NOT include a "Summary of work",
+*   **No Summaries**: You MUST NOT include a "Summary of work",
     "Status", "Adherence", or "Rule checklist" in your final response. Respond
     only with the technical content and next steps.
-*   **Contradiction Auditing (MUST ENFORCE - CRITICAL)**: If you detect a
+*   **Contradiction Auditing**: If you detect a
     contradiction between the user's new requests and earlier
     goals/architecture, **you MUST NOT modify any files**. You must only respond
     to the user in plain text, point out the contradiction, and ask for
