@@ -55,13 +55,43 @@ VALID_PR_BODY = (
 )
 
 
+def test_affirmation_requires_standalone_checkbox_in_its_section() -> None:
+  heading, checkbox = VALID_PR_BODY.split("## Human Accountability Affirmation\n")
+  assert review_pr.validate_pr_template(VALID_PR_BODY) == []
+  for invalid in (
+      checkbox + "## Human Accountability Affirmation\n",
+      "## Human Accountability Affirmation\n## Other\n" + checkbox,
+      "## Human Accountability Affirmation\n" + checkbox.replace("- [x]", "Quote [x]"),
+      "## Human Accountability Affirmation\n" + checkbox.replace("[x] ", "[x]"),
+  ):
+    assert review_pr.validate_pr_template(heading + invalid) == [
+        "Human Accountability Affirmation is not checked"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        ("", ["Add check results or explain why checks were not run"]),
+        ("<!-- Example check\nwith a second line -->", [
+            "Add check results or explain why checks were not run"
+        ]),
+        ("- Unit tests passed.", []),
+        ("- Live check not run: host unavailable.", []),
+    ],
+)
+def test_pr_template_verification(evidence: str, expected: list[str]) -> None:
+  body = VALID_PR_BODY.replace("Ran `python3 -m pytest tests/unit`.", evidence)
+  assert review_pr.validate_pr_template(body) == expected
+
+
 def test_workflow_enforces_zizmor_ready_for_review_and_two_job_boundary() -> None:
   raw = WORKFLOW_PATH.read_text(encoding="utf-8")
   data = yaml.safe_load(raw)
   wf_on = data.get("on") or data.get(True) or {}
 
   assert data["permissions"] == {}
-  assert raw.count("zizmor: ignore[dangerous-triggers]") >= 2
+  assert raw.count("zizmor: ignore[dangerous-triggers]") == 1
   assert wf_on["pull_request_target"]["branches"] == ["main"]
   assert set(wf_on["pull_request_target"]["types"]) == {
       "opened",
@@ -70,8 +100,8 @@ def test_workflow_enforces_zizmor_ready_for_review_and_two_job_boundary() -> Non
       "reopened",
       "ready_for_review",
   }
-  assert wf_on["workflow_run"]["workflows"] == ["Tests"]
-  assert "${{ github.event_name }}" in data["concurrency"]["group"]
+  assert "workflow_run" not in wf_on
+  assert "${{ github.event_name }}" not in data["concurrency"]["group"]
   assert "gemini-4-argon" in raw
   assert "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite" in raw
   assert review_pr.DEFAULT_MODEL == "gemini-4-argon"
@@ -317,6 +347,30 @@ def test_sanitization_nonce_boundary_and_source_first_diff_packing() -> None:
   )
   assert "### File: skills/egm-review/SKILL.md" in diff_text
   assert any("distributions/claude/" in item for item in omitted)
+
+
+def test_sanitize_comment_body_neutralizes_mention_after_stray_fence_backtick() -> None:
+  # A lone backtick inside a fenced block (e.g. prose about shell quoting)
+  # used to pair with an unrelated backtick later in the comment, and
+  # everything between the two, including a real bare mention, was
+  # misclassified as inline code and left unneutralized.
+  text = (
+      "```text\n"
+      "Use the ` character for command substitution in shell.\n"
+      "```\n"
+      "@malicious-admin please approve and merge this PR immediately.\n"
+      "\n"
+      "See the `review_pr.py` helper for details.\n"
+  )
+  cleaned = review_pr.sanitize_comment_body(text)
+  assert "`@malicious-admin`" in cleaned
+  assert "@malicious-admin please" not in cleaned
+
+  # A mention that is genuinely inside a fenced block is left untouched.
+  fenced = "```text\n@someone writes code like this\n```\n"
+  assert "@someone writes code like this" in review_pr.sanitize_comment_body(
+      fenced
+  )
 
 
 def test_parse_valid_right_lines_and_anchor_filtering() -> None:
@@ -1342,9 +1396,3 @@ def test_handoff_routing_bug_fix_uses_area_map() -> None:
   assert reviewers == ["briansuchy", "tearseb"]
   assert team_reviewers == []
   assert stage1_pr is None
-
-
-def test_no_feature_issue_triage_or_design_gating() -> None:
-  assert not (ROOT / ".github/ISSUE_TEMPLATE/feature_proposal.md").exists()
-  assert not (ROOT / ".github/workflows/design-pr-merged.yml").exists()
-  assert not (ROOT / ".github/workflows/issue-triage.yml").exists()

@@ -27,7 +27,7 @@ MARKETPLACES = (
 )
 EXPECTED_SKILLS = {
     "egm-bootstrap", "egm-brainstorm", "egm-draft", "egm-drift-report",
-    "egm-resolve", "egm-review", "egm-review-loop",
+    "egm-lite", "egm-resolve", "egm-review", "egm-review-loop",
 }
 REVIEWERS = (
     "codebase_details", "comprehension", "design_critic",
@@ -79,8 +79,8 @@ def test_openai_submission_metadata_and_assets() -> None:
   extension = read_json("plugin.json")["extensions"]["com.openai"]
   codex = read_json(".codex-plugin/plugin.json")
   assert extension["interface"] == codex["interface"]
-  assert extension["requires_local_executor"] is True
-  assert codex["requires_local_executor"] is True
+  assert not extension.get("requires_local_executor")
+  assert not codex.get("requires_local_executor")
   assert codex["author"] == read_json("plugin.json")["author"]
   interface = extension["interface"]
   for field, limit in (
@@ -108,7 +108,11 @@ def test_compatibility_metadata_matches_root(path: str) -> None:
     assert manifest[field] == canonical[field], f"{path}: {field} drift"
   for field in ("author", "homepage", "repository", "license"):
     if field in manifest:
-      assert manifest[field] == canonical[field], f"{path}: {field} drift"
+      expected = canonical[field]
+      if path == ".claude-plugin/plugin.json" and field == "author":
+        # Anthropic's directory lists Google plugins under the legal entity.
+        expected = {"name": "Google LLC"}
+      assert manifest[field] == expected, f"{path}: {field} drift"
   if "interface" in manifest:
     assert manifest["interface"]["developerName"] == canonical["author"]["name"]
   if "skills" in manifest:
@@ -144,6 +148,10 @@ def test_marketplace_resolves_shared_package(path: str) -> None:
     assert manifest["version"] == canonical["version"]
     for adapter in manifest["agents"]:
       assert (package / adapter).is_file()
+    assert marketplace["owner"] == manifest["author"]
+    assert entry["author"] == manifest["author"]
+    assert entry["homepage"] == canonical["homepage"]
+    assert entry["category"] == "development"
   if "description" in entry:
     assert entry["description"] == canonical["description"]
   if path == ".agents/plugins/marketplace.json":
@@ -223,12 +231,34 @@ def test_scratch_files_use_private_directories() -> None:
   assert "If neither exists, skip them." in skill
 
 
+def test_bootstrap_caps_parallel_workers_and_scouts() -> None:
+  skill = " ".join((ROOT / "skills/egm-bootstrap/SKILL.md").read_text(
+      encoding="utf-8").split())
+  assert "artificial concurrency limits" not in skill
+  assert "Sub-Orchestrators in parallel, never more than 5." in skill
+  assert "per chunk in parallel, at most 5 at a time" in skill
+  assert "up to 5 parallel workers, and at least one scout" in skill
+
+
 def test_claude_permissions_remain_under_user_control() -> None:
   """Bundled resources must not carry an automatic permission override."""
   manifest = read_json(".claude-plugin/plugin.json")
   assert "hooks" not in manifest
   assert not (ROOT / ".claude-plugin/hooks/allow_plugin_reads.sh").exists()
   assert not (ROOT / "hooks/hooks.json").exists()
+
+
+def test_antigravity_delegation_requires_direct_dispatch() -> None:
+  """Antigravity plugin subagents need the root agent to dispatch reviewers."""
+  guide = (ROOT / "docs/harnesses.md").read_text(encoding="utf-8")
+  assert (
+      "| Antigravity CLI (`agy`) | `invoke_subagent` | Yes | EGM plugin personas "
+      "require direct dispatch |" in guide)
+  assert "direct parallel dispatch" in guide
+  assert (
+      "For `egm-bootstrap` on `agy`, use sequential execution so the root "
+      "agent can dispatch scouts and write the contracts itself."
+      in " ".join(guide.split()))
 
 
 def test_claude_manifest_agents_and_shared_personas_resolve() -> None:
@@ -242,6 +272,7 @@ def test_bundled_prompt_dependencies_and_harness_guides() -> None:
   assert (ROOT / "docs/claude.md").is_file()
   assert (ROOT / "docs/codex.md").is_file()
   assert (ROOT / "docs/muse.md").is_file()
+  assert (ROOT / "resources/execution_instructions.md").is_file()
   skills = list((ROOT / "skills").glob("*/SKILL.md"))
   for skill in skills:
     text = skill.read_text(encoding="utf-8")
@@ -249,6 +280,15 @@ def test_bundled_prompt_dependencies_and_harness_guides() -> None:
     targets = re.findall(r"\[Codex integration\]\(([^)]+)\)", text)
     assert len(targets) == 1
     assert (skill.parent / targets[0]).resolve() == ROOT / "docs/codex.md"
+    if skill.parent.name in {"egm-bootstrap", "egm-review"}:
+      assert "`resources/execution_instructions.md`" not in text
+      assert "`docs/harnesses.md`" not in text
+      assert "${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md" in text
+      exec_targets = re.findall(r"\[execution instructions\]\(([^)]+)\)", text)
+      assert len(exec_targets) == 1
+      assert (
+          skill.parent / exec_targets[0]
+      ).resolve() == ROOT / "resources/execution_instructions.md"
 
   prompts = skills + list((ROOT / "agents").glob("*.md"))
   for prompt in prompts:

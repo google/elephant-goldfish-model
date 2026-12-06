@@ -146,6 +146,7 @@ BARE_MENTION_RE = re.compile(
     r"(?<![\w`])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
 )
 INLINE_CODE_SPLIT_RE = re.compile(r"(`[^`]+`)")
+FENCED_CODE_SPLIT_RE = re.compile(r"(```.*?```)", re.DOTALL)
 HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@")
 
 TRUSTED_REVIEW_ASSOCIATIONS: frozenset[str] = frozenset({
@@ -189,6 +190,10 @@ CONTRIBUTION_SECTION_RE = re.compile(
     r"^## Contribution Type[ \t]*\r?$([\s\S]*?)(?=^##[ \t]+|\Z)",
     re.MULTILINE,
 )
+VERIFICATION_SECTION_RE = re.compile(
+    r"^## Verification[ \t]*\r?$([\s\S]*?)(?=^##[ \t]+|\Z)",
+    re.MULTILINE,
+)
 TRACK_LINE_RE = re.compile(
     r"^[ \t]*Track:[ \t]*(.*)$", re.MULTILINE | re.IGNORECASE
 )
@@ -196,8 +201,14 @@ LEGACY_CHECKED_TRACK_RE = re.compile(
     r"^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]*\*\*([^*\r\n]+)\*\*",
     re.MULTILINE,
 )
+HUMAN_AFFIRMATION_SECTION_RE = re.compile(
+    r"^## Human Accountability Affirmation[ \t]*\r?\n"
+    r"([\s\S]*?)(?=^##[ \t]+|\Z)",
+    re.MULTILINE,
+)
 HUMAN_AFFIRMATION_RE = re.compile(
-    r"\[[xX]\]\s*I am a human contributor", re.IGNORECASE
+    r"^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]+I am a human contributor\b",
+    re.MULTILINE | re.IGNORECASE | re.ASCII,
 )
 
 DEFAULT_CLAUDE_BUNDLE_GLOBS: tuple[str, ...] = (
@@ -446,8 +457,13 @@ def validate_pr_template(body: str) -> list[str]:
     problems.append(
         "Select exactly one valid track under Contribution Type using Track:"
     )
-  if not HUMAN_AFFIRMATION_RE.search(text):
+  affirmation = HUMAN_AFFIRMATION_SECTION_RE.search(text)
+  if not affirmation or not HUMAN_AFFIRMATION_RE.search(affirmation.group(1)):
     problems.append("Human Accountability Affirmation is not checked")
+  visible_text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+  verification = VERIFICATION_SECTION_RE.search(visible_text)
+  if verification and not verification.group(1).strip():
+    problems.append("Add check results or explain why checks were not run")
   return problems
 
 
@@ -897,10 +913,17 @@ def build_diff_context(
 
 def _neutralize_bare_mentions(text: str) -> str:
   """Wraps bare @user and @org/team handles in backticks to block ping abuse."""
-  parts = INLINE_CODE_SPLIT_RE.split(text)
-  for idx in range(0, len(parts), 2):
-    parts[idx] = BARE_MENTION_RE.sub(r"`@\1`", parts[idx])
-  return "".join(parts)
+  # Fenced blocks are split out first: a stray single backtick inside one
+  # (e.g. prose about shell quoting) would otherwise pair with an unrelated
+  # backtick later in the text, and everything in between, including a
+  # real bare mention, would be misclassified as inline code and skipped.
+  fenced_parts = FENCED_CODE_SPLIT_RE.split(text)
+  for idx in range(0, len(fenced_parts), 2):
+    parts = INLINE_CODE_SPLIT_RE.split(fenced_parts[idx])
+    for inner_idx in range(0, len(parts), 2):
+      parts[inner_idx] = BARE_MENTION_RE.sub(r"`@\1`", parts[inner_idx])
+    fenced_parts[idx] = "".join(parts)
+  return "".join(fenced_parts)
 
 
 def sanitize_comment_body(text: str) -> str:

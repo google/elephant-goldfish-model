@@ -23,8 +23,6 @@ function createHarness(overrides = {}) {
   const planPath = join(dir, 'review-plan.json')
   const state = {
     reviews: overrides.existingReviews ? [...overrides.existingReviews] : [],
-    reviewsByPr: overrides.reviewsByPr || {},
-    pullsByNumber: overrides.pullsByNumber || {},
     labels: new Set(overrides.initialLabels || []),
     requestedReviewers: [],
     requestedTeams: [],
@@ -43,12 +41,9 @@ function createHarness(overrides = {}) {
   const makeClient = isPrimary => ({
     rest: {
       pulls: {
-        get: async ({ pull_number }) => {
+        get: async () => {
           if (isPrimary && state.rejectPrimary401) {
             throw Object.assign(new Error('Bad credentials'), { status: 401 })
-          }
-          if (pull_number && state.pullsByNumber[pull_number]) {
-            return { data: state.pullsByNumber[pull_number] }
           }
           return {
             data: {
@@ -58,12 +53,8 @@ function createHarness(overrides = {}) {
             },
           }
         },
-        listReviews: async ({ pull_number } = {}) => ({
-          data: [
-            ...(pull_number && state.reviewsByPr[pull_number]
-              ? state.reviewsByPr[pull_number]
-              : state.reviews),
-          ],
+        listReviews: async () => ({
+          data: [...state.reviews],
         }),
         createReview: async req => {
           if (state.rejectInline422 && req.comments && req.comments.length > 0) {
@@ -274,21 +265,14 @@ test('concurrent trigger race skips duplicate review when SHA marker already exi
   assert.ok(state.infos.some(msg => /already present/.test(msg)))
 })
 
-test('clean_handoff filters reviewers by .github/reviewers.json, Stage 1 PR reviews, and author exclusion', async () => {
+test('clean_handoff requires roster membership for all reviewers and excludes the author', async () => {
   const state = createHarness({
     prAuthor: 'briansuchy',
     reviewersConfig: {
       egm_maintainers: ['briansuchy', 'drensin', 'n3wth'],
       fallback_team: 'egm-maintainers',
-      routes: [{ name: 'site', paths: ['docs/**'], reviewers: ['n3wth'] }],
-    },
-    pullsByNumber: {
-      210: { user: { login: 'contributor' }, requested_reviewers: [] },
-    },
-    reviewsByPr: {
-      210: [
-        { user: { login: 'drensin' }, author_association: 'MEMBER', state: 'APPROVED' },
-      ],
+      routes: [{ name: 'site', paths: ['docs/**'], reviewers: ['n3wth', 'route-only-user'] }],
+      new_design_docs_reviewers: ['design-only-user'],
     },
   })
   await state.run({
@@ -298,7 +282,7 @@ test('clean_handoff filters reviewers by .github/reviewers.json, Stage 1 PR revi
     stage1_pr_number: 210,
     add_labels: ['triage: passed'],
     remove_labels: [],
-    reviewers: ['n3wth', 'drensin', 'briansuchy', 'untrusted-user'],
+    reviewers: ['n3wth', 'drensin', 'briansuchy', 'route-only-user', 'design-only-user'],
     team_reviewers: [],
     review_payload: {
       commit_id: 'abc12345',
