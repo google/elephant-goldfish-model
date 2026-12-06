@@ -227,7 +227,7 @@ test('filled current PR template passes without deleting track explanations', as
     .replace('Track: <choose one track>', 'Track: Bug Fix / Minor Patch')
     .replace('[ ] I am a human contributor', '[x] I am a human contributor')
   await assert.rejects(state.run(), /check results/)
-  state.body = state.body.replace('## Verification\n', '## Verification\n\nUnit tests passed.\n')
+  state.body = state.body.replace(/^## Verification\r?$/m, '$&\n\nUnit tests passed.')
   await state.run()
   assert.ok(state.labels.has('design-needed'))
 })
