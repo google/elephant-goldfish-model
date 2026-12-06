@@ -6,6 +6,13 @@ text.
 
 ## Install
 
+This section is the complete install reference: every host EGM supports, its
+native commands, and its known limits. The README quickstart and the
+[website install page](https://egm.dev/install) (`docs/site/install.md`) show
+only the common commands and link here. Change a command in this section
+first, then update those copies. `tests/unit/test_install_docs.py` checks that
+every quickstart command still appears in the table below.
+
 | Harness | Install |
 | --- | --- |
 | ChatGPT desktop | Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) (desktop-only listing); see [packaging](codex.md#test-a-local-package) for personal testing |
