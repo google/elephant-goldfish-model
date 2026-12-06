@@ -55,7 +55,7 @@ def install(destination: Path, interface: str = "v1") -> Path:
     # mkdir raises if the path exists, so this call owns the destination below.
     destination.mkdir(parents=True)
     try:
-        return _populate(destination)
+        return _populate(destination, interface)
     except BaseException:
         # A partial tree would block every retry as an existing destination.
         shutil.rmtree(destination, ignore_errors=True)
@@ -64,7 +64,7 @@ def install(destination: Path, interface: str = "v1") -> Path:
         raise
 
 
-def _populate(destination: Path) -> Path:
+def _populate(destination: Path, interface: str) -> Path:
     """Write the bundle, skill links, and configuration into a new destination."""
     bundle = destination / "bundle"
     bundle.mkdir()
