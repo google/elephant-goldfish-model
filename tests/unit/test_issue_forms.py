@@ -9,7 +9,6 @@ import re
 import pytest
 import yaml
 
-
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_DIR = ROOT / ".github/ISSUE_TEMPLATE"
 FORMS = {
