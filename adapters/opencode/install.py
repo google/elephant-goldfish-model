@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST_VERSION = "1.18.29"
-V2_HOST_VERSION = "2.2.6"
+V2_HOST_VERSION = "2.4.5"
 REVIEWERS = (
     "codebase_details", "comprehension", "design_critic",
     "implementation_readiness", "inventive_catalyst", "structural", "style", "zoom_out",
