@@ -7,6 +7,7 @@ const repo = 'https://github.com/google/elephant-goldfish-model';
 const pathname = Astro.url.pathname.replace(/\/$/, '') || '/';
 const guideActive = ['/guide', '/install', '/getting-started', '/workflow'].includes(pathname);
 const skillsActive = pathname === '/skills' || pathname.startsWith('/skills/');
+const guidesActive = pathname === '/guides' || pathname.startsWith('/guides/');
 interface Props { embedded?: boolean; }
 const { embedded = false } = Astro.props;
 const Tag = embedded ? 'div' : 'header';
@@ -25,6 +26,7 @@ const starLabel = stars === null ? '' : stars < 1000 ? String(stars) : `${Math.r
     <nav class="links" aria-label="Site">
       <a href="/guide" aria-current={guideActive ? (pathname === '/guide' ? 'page' : 'location') : undefined}>Guide</a>
       <a href="/skills" aria-current={skillsActive ? (pathname === '/skills' ? 'page' : 'location') : undefined}>Skills</a>
+      <a href="/guides" aria-current={guidesActive ? (pathname === '/guides' ? 'page' : 'location') : undefined}>Guides</a>
     </nav>
     <Button class="github-link" size="sm" label={`EGM on GitHub${starLabel ? `, ${starLabel} stars` : ''}`} href={repo} target="_blank">
       <svg viewBox="0 0 16 16" aria-hidden="true">
