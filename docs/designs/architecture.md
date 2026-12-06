@@ -154,8 +154,11 @@ sequenceDiagram
     User-approved external review context can be saved in the working directory
     or the host's artifact directory. Treat saved context as reference material.
     Production source and dependency edits belong to Phase 5. Skills express
-    this boundary as an instruction. Its
-    enforcement depends on host permissions.
+    this boundary as an instruction. The allowed-output list is a convention
+    in that instruction, not a boundary the host enforces. Whether a write
+    outside the list is refused depends on the host's permissions. An
+    acceptance check is to attempt a write outside the list, to a disposable
+    file that is not production source, and confirm the host refuses it.
 *   **Maintenance**: Run `/egm-drift-report` as needed to
     detect divergence between codebase implementations and checked-in design docs.
 
