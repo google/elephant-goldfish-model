@@ -5,14 +5,16 @@ SPDX-License-Identifier: Apache-2.0
 
 # Codex integration
 
-## Check capabilities before starting
+## Choose or resume a workflow
 
-The OpenAI archive contains `egm-in-chat` alongside the full EGM skills in one
-`egm` plugin. Check the current chat's tools before intake, artifact creation,
-or reviewer dispatch. Web and desktop labels do not establish capabilities.
+Start with `/egm` (or select **/egm** in the skill picker) to choose or resume
+the next workflow from the request and current artifacts. The router reads
+the selected skill from the same installation and preserves its approval gates.
+Check requirements for the active phase; supported intake or checklist work
+does not require tools needed only by a later independent review.
 
-- For document work from pasted text or uploads, use `egm-in-chat`. It needs
-  no shell or subagents and labels its critique as same-context.
+- For document work from pasted text or uploads, EGM can use `egm-in-chat` when
+  installed. It needs no shell or subagents and labels its critique as same-context.
 - Full EGM workflows require readable bundled resources and writable artifacts.
   Before any Goldfish stage, also verify a native subagent tool can start a
   fresh context, following the isolation rules below. Never simulate reviewers
@@ -20,12 +22,18 @@ or reviewer dispatch. Web and desktop labels do not establish capabilities.
 - Repository workflows additionally require access to the requested repository
   and command execution. Do not assume that installing the plugin grants either.
 
-If a required capability is absent, stop that full workflow before starting,
-name what is missing, and offer `egm-in-chat` if it is in the installed skill
-inventory. Continue with same-context document work only if the user chooses it.
-Repository-based installs that expose only the eight canonical skills must not
-claim the document skill is installed.
+Describe the task, or use an action such as `/egm draft` or `/egm review`.
+Explicitly named specialists take precedence; otherwise active workflow state
+owns its phase triggers before action arguments select another workflow.
+EGM uses relevant project context and adapts explanations to stated preferences
+and familiarity shown in the conversation. New users get a brief explanation;
+active work resumes without repeated onboarding. Guidance never changes gates.
+Existing specialist commands remain available.
 
+If a required capability is absent, stop the affected phase, name what is missing,
+and preserve any completed artifacts. Offer `egm-in-chat` if it is in the
+installed skill inventory and the task is document-only. Continue with
+same-context document work only if the user chooses it.
 ## Install and locate the plugin
 
 For the desktop app, install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357). This listing is desktop-only.
