@@ -56,3 +56,17 @@ type, and read back the title, type, and body after creation.
 * **Clear Change Summary**: In every pull request, explicitly list all key changes
   made and why. For feature proposals, define clear in-scope Goals and out-of-scope
   Non-Goals in the checked-in EGM design document (`docs/designs/<name>.md`).
+
+## Issue Intake
+
+* **Required Fields**: Each form in `.github/ISSUE_TEMPLATE/` marks the fields
+  triage needs as required. When filing through the CLI or API, use the form's
+  field labels as headings and fill each required field. Remove secrets and
+  private project data from supporting evidence.
+* **Verify Native Type**: Each form sets a native issue type (`Bug`, `Feature`,
+  `Task`). After filing through the CLI or API, read the type back. Set it when
+  authorized and report any permission failure.
+* **Request Specific Gaps**: When an issue lacks a required field, comment naming
+  the exact missing field and what would satisfy it. Do not restate the whole form.
+* **No Auto Closure**: Never close, lock, or mark an issue as not planned because
+  fields are missing or it looks like a duplicate. Maintainers decide closure.
