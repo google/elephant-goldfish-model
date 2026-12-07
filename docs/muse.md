@@ -10,8 +10,8 @@ manifest is needed. The plugin validates with all seven skills and all ten
 agent adapters supported: eight reviewers, the synthesizer, and the bootstrap
 orchestrator.
 
-The skills route Codex and Claude sessions to their guides, but not Muse
-sessions. A Muse session doesn't read this file unless you point it here.
+All eight canonical skill preambles route Muse sessions here via
+`[Muse integration](../../docs/muse.md)` (relative to each skill file).
 
 ## Install and locate the plugin
 
@@ -41,11 +41,15 @@ filesystem paths; get the installed path from the `cache=` field of
 version, or checkout location.
 
 From `<plugin>/skills/<skill>/SKILL.md`, the plugin root is three parent
-directories above the file. Resolve bundled `agents/`, `resources/`, and
-`docs/` paths against that root. Resolve `references/` against the active
-skill's directory. Resolve user documents and generated artifacts against
-the user's working directory. Never substitute similarly named files in the
-user's project for bundled personas or standards.
+directories above the file. The skill preamble link
+`[Muse integration](../../docs/muse.md)` is relative to the skill file; when
+locating the installed guide directly, resolve `docs/muse.md` against the
+plugin root (`cache=` from `muse plugins inspect egm`) so the session reads the
+bundled copy. Likewise resolve bundled `agents/`, `resources/`, and `docs/`
+paths against that root. Resolve `references/` against the active skill's
+directory. Resolve user documents and generated artifacts against the user's
+working directory. Never substitute similarly named files in the user's project
+for bundled personas or standards.
 
 Offline pre-check without installing: `muse plugins validate <path>`
 reports the plugin valid with 7 supported skills and 10 supported agents.
@@ -110,6 +114,14 @@ Link generated artifacts with absolute-path Markdown links such as
 spaces use `[design draft](</absolute/my project/design_draft.md>)`.
 Do not use `file://` links in Muse chat.
 
+Write briefs, drafts, and reports to the user's working directory. If the
+user's prompt or instructions file has a line `EGM artifact directory: <path>`,
+write them to that folder instead. Resolve a relative path against the
+working directory. If a path resolves outside the working directory, after
+following symbolic links, ask the user to confirm it before creating the
+folder or writing there. If they decline or no one can confirm, use the
+working directory and say why. Create the folder if it does not exist.
+
 ## Verification
 
 Run the offline packaging checks with `pytest tests/unit`. The end-to-end
@@ -120,5 +132,10 @@ and it ran headless with approvals simulated up front, so skill routing,
 interactive approval gates, and chat link rendering are untested; see the
 [harness test
 record](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md#harness-test-record).
+Canonical skill preambles now route Muse sessions to this guide; end-to-end
+installed-session routing and artifact-directory confirmation still await
+verification on a runnable Muse build
+([#252](https://github.com/google/elephant-goldfish-model/issues/252),
+[#519](https://github.com/google/elephant-goldfish-model/issues/519)).
 Installing or discovering the plugin alone does not establish end-to-end
 workflow support.
