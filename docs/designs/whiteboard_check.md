@@ -552,7 +552,22 @@ pytest tests/unit/test_skill_load_limits.py tests/unit/test_review_cost_docs.py 
     `## Whiteboard Check`: the line `EGM whiteboard: on` in a `text` block,
     where it is read (the prompt, or the project `CLAUDE.md` or `AGENTS.md`),
     the note that Claude Code reads a project `AGENTS.md` only when the project
-    has no `CLAUDE.md`, and a link to `../resources/whiteboard.md`.
+    has no `CLAUDE.md`, a Codex note that it reads `AGENTS.md`, and a link to
+    `../resources/whiteboard.md`.
+
+#### 7a. `AGENTS.md` (Modify)
+
+*   **Type / Scope**: Project instructions. Codex reads this file, and Claude
+    Code reads it when the project has no `CLAUDE.md`, so one entry serves
+    both hosts.
+*   **Proposed Changes**: Under `## Contribution Boundaries`, add one bullet
+    "**Whiteboard Check**": a runner who wants the optional check in every
+    review adds the line `EGM whiteboard: on` to their own prompt or project
+    instructions; see the Whiteboard Check section of `docs/harnesses.md`. The
+    bullet shows the setting inside a sentence and never as a line of its own
+    starting with `EGM whiteboard:`, because a loaded instructions file with
+    that line would turn the check on for every contributor. This repository
+    keeps the check off.
 
 #### 8. `docs/codex.md`, `docs/muse.md`, `docs/copilot.md` (Modify)
 
