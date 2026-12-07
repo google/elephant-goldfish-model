@@ -53,6 +53,33 @@ codex plugin add egm@egm
 
 Start a new session after installation. For **Claude Cowork** and **ChatGPT Work**, see the [setup guide](docs/harnesses.md).
 
+Then choose a starting point:
+
+- **You have a design document, README, or PR plan:** [review it against the code](#try-a-60-second-review-on-existing-code).
+- **You have an idea and no document yet:** [write your first design](#try-your-first-design).
+
+## Try a 60-second review on existing code
+
+Review an existing design document, README, or PR plan against the live code. You do not need to write a new specification. The commands below use the `/egm:` prefix for Antigravity (agy CLI) and Claude Code. In Codex, select the corresponding EGM skill from the skill picker. A review requires a session that can create fresh subagents; see [supported environments and verification limits](docs/harnesses.md#support-status--contributing-other-harnesses).
+
+<img src="skills/egm-review/assets/icon.svg" width="20" height="20" align="top" alt=""> **Review an existing document**
+
+```text
+/egm:egm-review docs/designs/webhooks.md
+```
+
+Use the path to your design doc, or to a PR plan saved as Markdown. Fresh reviewers check the design, its clarity, its fit with the code, and its implementation plan.
+
+The review runs in stages. Each stage writes its findings to a report file, starting with `zoom_out_report.md`, and the agent gives you the path. Read the report, then choose whether to continue to the next stage, update the document first, or pause the review.
+
+<img src="skills/egm-drift-report/assets/icon.svg" width="20" height="20" align="top" alt=""> **Check for drift**
+
+```text
+/egm:egm-drift-report docs/designs/
+```
+
+The agent compares each document in the folder with the current source code and writes the differences to a dated file named `YYYY-MM-DD_DRIFT_REPORT.md`. For each difference, you decide whether to update the document or the code.
+
 ## Try your first design
 
 Open your project in your coding agent and choose a feature that needs design decisions. This example adds webhook delivery: what should happen when a delivery fails, or the same event arrives twice?
@@ -65,7 +92,7 @@ The commands below are shown without a prefix. In Antigravity (agy CLI) and Clau
 /egm-brainstorm Add webhook delivery to this project.
 ```
 
-Discuss requirements and trade-offs with the agent. Fresh reviewers challenge the proposal, and the agent saves the agreed direction in `concepts_brief.md`.
+Discuss requirements and trade-offs with the agent. Fresh reviewers challenge the proposal, and the agent saves the agreed direction in `concepts_brief.md`. Read the brief and confirm that it matches what you agreed. Then choose to continue to the draft, keep refining the brief, or stop and keep it for later.
 
 <img src="skills/egm-draft/assets/icon.svg" width="20" height="20" align="top" alt=""> **Draft the specification**
 
@@ -73,7 +100,7 @@ Discuss requirements and trade-offs with the agent. Fresh reviewers challenge th
 /egm-draft
 ```
 
-The agent turns the brief into `design_draft.md`, pausing after each section for your feedback in chat.
+The agent turns the brief into `design_draft.md`, pausing after each section for your feedback in chat. Approve each section or ask for changes before the agent writes the next one.
 
 <img src="skills/egm-review/assets/icon.svg" width="20" height="20" align="top" alt=""> **Review the draft**
 
@@ -83,7 +110,7 @@ The agent turns the brief into `design_draft.md`, pausing after each section for
 
 Use the draft path returned by the agent.
 
-Fresh reviewers check the design, its clarity, its fit with the code, and its implementation plan. Choose which findings to address. When you approve the design, ask your coding agent to implement it.
+Fresh reviewers check the design, its clarity, its fit with the code, and its implementation plan. Each stage writes its findings to a report file and waits for you. Choose which findings to address, either with the agent or by editing the draft yourself. When you approve the design, ask your coding agent to implement it.
 
 See the [workflow guide](docs/getting_started.md) for the full process, including saving approved specifications under `docs/designs/`.
 
@@ -111,6 +138,7 @@ You can use each skill when you need it. You do not have to follow the full sequ
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-draft/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-draft/SKILL.md">Draft</a></td><td>Turn a brief or existing notes into a design document.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-resolve/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-resolve/SKILL.md">Resolve</a></td><td>Work through review findings and agree on changes.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-bootstrap/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-bootstrap/SKILL.md">Bootstrap</a></td><td>Create or update documentation for an existing codebase.</td></tr>
+    <tr valign="top"><td width="160" valign="top"><img src="skills/egm-lite/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-lite/SKILL.md">Lite</a></td><td>Fast-track small iterations, spec revisions, refactors, and bug fixes.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-review/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-review/SKILL.md">Review</a></td><td>Review a design with fresh agents across five stages.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-review-loop/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-review-loop/SKILL.md">Review&nbsp;loop</a></td><td>Run a configured group of reviewers for a specific review task.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-drift-report/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-drift-report/SKILL.md">Drift&nbsp;report</a></td><td>Compare checked-in documents with the current source code.</td></tr>
@@ -126,6 +154,8 @@ You can use each skill when you need it. You do not have to follow the full sequ
 - [Dave Rensin’s original essay](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874): the ideas behind EGM.
 
 ## Contribute
+
+New to EGM? Pick a [good first issue](https://github.com/google/elephant-goldfish-model/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
 
 See the [accessibility statement](https://github.com/google/elephant-goldfish-model/blob/main/ACCESSIBILITY.md)
 for accessibility goals, known limits, and how to report barriers.

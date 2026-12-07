@@ -52,7 +52,7 @@ its execution model based on the size of the target codebase:
 2.  **Sequential Execution (Small Trees)**: If the target has 5 or fewer
     subdirectories, the Root Orchestrator crawls and documents them sequentially
     in post-order, avoiding multi-agent coordination and startup overhead.
-3.  **Unbounded Parallel Swarm (Medium/Large Trees)**: If the target has more
+3.  **Capped Parallel Swarm (Medium/Large Trees)**: If the target has more
     than 5 subdirectories, the Root Orchestrator partitions the tree and spawns
     parallel instances of the orchestrator agent itself (using the framework's
     `self` subagent type) as Sub-Orchestrators (one per sub-tree).
@@ -61,10 +61,11 @@ its execution model based on the size of the target codebase:
         `java/`), the Root Orchestrator partitions using adaptive depth,
         descending levels of the discovery map until it splits the directories
         into balanced subtree branches.
-    *   **Unbounded Spawning upon Approval**: The Root Orchestrator removes
-        artificial concurrency limits. If the directory count is large (> 5), it
-        asks for user approval to spawn the required number of
-        Sub-Orchestrators, and then spawns all of them in parallel.
+    *   **Capped Spawning upon Approval**: The Root Orchestrator spawns at most
+        5 Sub-Orchestrators, and each runs at most 5 scouts at a time. If the
+        directory count is large (> 5), it asks for user approval to spawn the
+        required number of Sub-Orchestrators, and then spawns all of them in
+        parallel.
     *   **Direct Swarm Writing & Formatting**: Sub-Orchestrators process their
         subtrees in parallel, write or modify `README.md` files directly in
         their assigned folders, and format them using `mdformat`.
@@ -98,7 +99,7 @@ its execution model based on the size of the target codebase:
 *   **Final Correctness Check**: Perform a final verification pass on all
     modified READMEs as a correctness check before concluding work.
 *   **Safe Scaling**: Handle deep/broad directory trees via dynamic user
-    warnings, incremental BFS scoping, sub-tree partitioning, and unbounded
+    warnings, incremental BFS scoping, sub-tree partitioning, and capped
     parallel execution upon user approval.
 
 ### 1.4 Non-Goals
@@ -123,7 +124,7 @@ its execution model based on the size of the target codebase:
     1.  The Root Orchestrator maps the tree incrementally.
     2.  If directory count <= 5, it processes them sequentially.
     3.  If directory count > 5, it partitions the tree adaptively, requests user
-        approval, and spawns unbounded parallel worker instances of the
+        approval, and spawns up to 5 parallel worker instances of the
         orchestrator agent itself (`self` Sub-Orchestrators).
     4.  Sub-Orchestrators process their sub-trees bottom-up, spawning a
         `goldfish-explorer` agent for each directory node.
@@ -155,7 +156,7 @@ graph TD
     *   Implemented as a single agent configuration.
     *   The **Root Instance** coordinates the pipeline: maps the tree
         incrementally, calculates count/depth, manages safety gates, manages
-        unbounded parallel worker spawning upon user approval, documents
+        capped parallel worker spawning upon user approval, documents
         remaining intermediate directories, compiles the final root README, and
         executes the final correctness check pass.
     *   The **Worker Instances (Sub-Orchestrators)** are spawned by the Root
@@ -166,25 +167,26 @@ graph TD
 *   **`goldfish-explorer`**:
 
     *   A read-only, dynamic scout agent.
-    *   **System Prompt**: > "You are a read-only codebase explorer. Your task
-        is to analyze the source files in the target directory and return a
-        concise, factual summary. Do not write or modify any files. Return a
-        JSON object containing the directory's public symbols (interface),
-        invariants, and side effects."
-    *   **Scout File Constraints**: The scout caps total data read per directory
-        at **50,000 bytes** to prevent context window bloat. Implementation
-        and schema files (e.g. `.cc`, `.py`, `.java`, `.go`, `.rs`, `.ts`) are
-        read up to a maximum of **300 lines** per file. If a directory's size
-        exceeds the 50KB limit, files are selected for reading based on the
-        following priority list:
+    *   **System Prompt**: > "You are a read-only codebase explorer. Analyze
+        the source files you are given; do not modify any file. Return a JSON
+        object with the directory's public symbols (interface), invariants,
+        side effects, and `files_read`, listing every read as
+        `path:start-end`."
+    *   **Scout File Constraints**: There is no byte cap; every non-test file
+        is read in full. The worker bounds each scout call to about 1,500
+        lines by cutting files at top-level definitions and spawning one scout
+        per chunk. Scouts cannot list directories, so the worker hands each
+        chunk explicit paths and line ranges, and each scout reports what it
+        read as `files_read`. Within a directory, files are read in the
+        following priority order:
         1.  Interface, schema, IDL, and header files (e.g. `.h`, `.hh`, `.hpp`,
             `.proto`, `.graphql`, `.gql`, `.thrift`, `.prisma`, `.sql`
             schema/DDL definitions, interface classes) are read completely.
         2.  Module entry points (e.g., `main.*`, `index.*`, `lib.*`, `mod.*`,
-            `__init__.py`, or files matching the directory name) are read up
-            to 300 lines.
-        3.  Production source and configuration files sorted alphabetically are
-            read up to 300 lines until the byte cap is reached.
+            `__init__.py`, or files matching the directory name), then
+            production source files alphabetically, read in full.
+        3.  Templates and configuration files, up to 200 lines each (800 in
+            config-only directories).
         4.  Test files are completely ignored during context loading.
     *   **Output Schema**:
 
@@ -203,9 +205,13 @@ graph TD
             "side_effects": {
               "type": "array",
               "items": { "type": "string" }
+            },
+            "files_read": {
+              "type": "array",
+              "items": { "type": "string" }
             }
           },
-          "required": ["interface", "invariants", "side_effects"]
+          "required": ["interface", "invariants", "side_effects", "files_read"]
         }
         ```
 
@@ -257,6 +263,18 @@ following schema:
           "side_effects": { "type": "array", "items": { "type": "string" } }
         },
         "required": ["path", "summary"]
+      }
+    },
+    "incomplete": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "ranges": { "type": "array", "items": { "type": "string" } },
+          "reason": { "type": "string" }
+        },
+        "required": ["path", "ranges", "reason"]
       }
     }
   },
@@ -336,8 +354,8 @@ contracts.
 - [State mutations, network calls, disk access, locks, or external side effects]
 
 ## Verification
-- Build: `build //[package_path]...`
-- Test: `test //[package_path]...`
+- Build: `build //[package_path]/...`
+- Test: `test //[package_path]/...`
 ```
 
 #### 📄 Repository Root (Blueprint / Hay) README Template
@@ -364,7 +382,7 @@ Used for root directory nodes that coordinate child sub-trees.
 - [Shared resources, databases, or external integrations affected by this subsystem]
 
 ## System Verification
-- Run: `test //[system_path]...`
+- Run: `test //[system_path]/...`
 ```
 
 #### 📄 Intermediate Blueprint README Template
@@ -397,8 +415,9 @@ not the execution root).
 2.  **Safety Gate**: During the BFS loop, if the total running count of
     discovered directories exceeds **15**, the Root Orchestrator immediately
     pauses the discovery traversal and calls the `ask_question` tool to warn the
-    user of the large execution scope and require confirmation before proceeding
-    with further mapping or worker spawning.
+    user of the large execution scope, estimate the workers and scouts it
+    needs, and require confirmation before proceeding with further mapping or
+    worker spawning.
 3.  **Bottom-up Post-Pruning Pass**: Once the mapping traversal is complete (and
     approved), the Root Orchestrator walks the mapped tree bottom-up (from
     leaves to root). It filters out hidden, system, build-output, test-only, and
@@ -429,10 +448,11 @@ not the execution root).
         *   It spawns a parallel worker (Sub-Orchestrator) for each partition
             subtree, passing parameters `is_worker: true` and `sub_tree_root:
             <path>` to the `self` subagent invocation.
-    *   **Unbounded Spawning upon Approval**: The Root Orchestrator removes
-        artificial concurrency limits. If the directory count is large (> 5), it
-        asks for user approval to spawn the required number of
-        Sub-Orchestrators, and then spawns all of them in parallel.
+    *   **Capped Spawning upon Approval**: The Root Orchestrator spawns at most
+        5 Sub-Orchestrators, and each runs at most 5 scouts at a time. If the
+        directory count is large (> 5), it asks for user approval to spawn the
+        required number of Sub-Orchestrators, and then spawns all of them in
+        parallel.
 6.  **Conditional Branching Control**: The `egm-bootstrap` skill
     configuration (`SKILL.md`) checks these parameters at start:
     *   If `is_worker` is false/unset: Executes the Root Orchestrator role (runs
@@ -501,12 +521,16 @@ not the execution root).
             *   `enable_subagent_tools`: `false`
             *   `SystemPrompt`: As defined in Section 2.1.
         *   It then spawns the scout sequentially for the active directory.
-    *   **Child Fault Tolerance**: If a child subdirectory fails to document
-        (e.g., explorer timeout or tool error), the Sub-Orchestrator logs a
-        warning, inserts a placeholder link (e.g. `- [Subdirectory Name]: [Link
-        to child README.md] - (Details pending/documentation failed)`) in the
-        parent's directory index, and continues documentation instead of
-        aborting.
+    *   **Child Fault Tolerance**: A scout that fails, times out, or whose
+        `files_read` does not cover its assignment is re-run once. If the re-run
+        also fails, times out, or under-reports, the Sub-Orchestrator keeps every result backed by
+        `files_read`, appends `(Documentation incomplete: scout failed:
+        <uncovered path:start-end>)` to the directory's Interface, Invariants,
+        and Side Effects sections, records the directory with its uncovered
+        ranges and the reason, and continues. Workers return these records in
+        the `incomplete` array of their payload; the root prints each one with
+        a rerun command from the original `path` before terminating. A later
+        run removes a marker once its range is covered.
     *   Generates or corrects `README.md` using the appropriate template
         depending on its classification (Component Peanut or Blueprint Hay;
         Blueprint Hay nodes use the "Intermediate Blueprint template" if they
@@ -543,7 +567,9 @@ not the execution root).
     *   **Optional Drift Review**: The Root Orchestrator calls `ask_question` to
         offer running the `egm-drift-report` skill on the generated updates to
         verify consistency with the codebase.
-    *   Terminates successfully.
+    *   **Incomplete Report**: Prints each incomplete directory with its
+        uncovered `path:start-end` ranges, the reason, and the rerun command
+        from the original `path`, then stops.
 
 ### 2.6 Processing Tools
 
@@ -747,8 +773,9 @@ All changes will be housed within the open-source repository structure:
 ### 5.3 Risks & Mitigations
 
 *   **LLM Rate Limits**: Partitioning a broad repository tree could trigger too
-    many concurrent API calls. This is mitigated by requiring explicit user
-    approval before spawning unbounded parallel workers.
+    many concurrent API calls. This is mitigated by capping workers at 5,
+    capping each worker's parallel scouts at 5, and requiring explicit user
+    approval on large trees.
 *   **VCS Database Locks**: Mitigated by prohibiting workers and scouts from
     executing any VCS tracking/commit commands (`jj`/`g4`), deferring operations
     to EGM session completion.
@@ -785,7 +812,7 @@ Automated integration test suites in `skills/egm-bootstrap/test_scenarios.yaml` 
 *   `bootstrap_small_tree`: Verifies sequential execution for a tree with <= 5
     directories, ensuring it generates conforming Peanut and Hay READMEs,
     formats them, and runs a final correctness check pass.
-*   `bootstrap_parallel_tree`: Verifies unbounded parallel worker spawning upon
+*   `bootstrap_parallel_tree`: Verifies capped parallel worker spawning upon
     user approval, child context propagation, direct filesystem
     writing/modifying, formatting, and final correctness verification.
 *   `bootstrap_safety_gate`: Verifies the warning gate triggers when the mapped

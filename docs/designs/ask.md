@@ -1,11 +1,16 @@
 # EGM Ask: Read-Only Contextual Help & Next-Step Guidance
 
 *   **Author:** Smit Parmar ([@smituparmar01](https://github.com/smituparmar01))
-*   **Status:** Draft
+*   **Status:** Not planned
 *   **Date:** 2026-10-28
 *   **Issue:** [#175](https://github.com/google/elephant-goldfish-model/issues/175)
 
 --------------------------------------------------------------------------------
+
+The separate command was declined in [#298](https://github.com/google/elephant-goldfish-model/pull/298).
+Workflow guidance is retained in [What to Run Next](../getting_started.md#what-to-run-next)
+under [#492](https://github.com/google/elephant-goldfish-model/issues/492).
+The proposal below is historical; `/egm-ask` is not an available skill.
 
 ## Overview
 
@@ -266,7 +271,6 @@ when the user asks for it.
 | `scripts/pack_plugin.py` | Modify | Add `egm-ask` to the skill list. |
 | `tests/unit/test_harnesses.py` | Modify | Add `egm-ask` to `EXPECTED_SKILLS`. |
 | `tests/unit/test_packaging.py` | Modify | Add `skills/egm-ask/SKILL.md` to the expected packaged files. |
-| `distributions/claude/` | Modify | Regenerate with `scripts/pack_plugin.py`. |
 | `README.md` | Modify | List `/egm-ask` with the other commands. |
 | `docs/designs/architecture.md` | Modify | Add `egm-ask` to the Skills Layer list. |
 | `docs/designs/skill_icons.md` | Modify | Update the skill count. |

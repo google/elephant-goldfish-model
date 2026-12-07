@@ -6,9 +6,13 @@ operational guardrails.
 
 | Document | Author | Primary Component |
 | :------- | :----- | :---------------- |
+| [openspec.md](openspec.md)<br>Draft RFC for native in-place OpenSpec integration via pluggable checked-in Format Modules (`classic` and `openspec` supporting Change mode `lite`/`full` and Living-spec mode), zero new slash commands, multi-file bundle support in `egm-review` and `egm-resolve`, format-neutral `egm-style` syntax guards, and dual-format `egm-drift-report`. | [@eewing314](https://github.com/eewing314) | [`egm-brainstorm`](../../skills/egm-brainstorm/SKILL.md), [`egm-draft`](../../skills/egm-draft/SKILL.md), [`egm-review`](../../skills/egm-review/SKILL.md), [`egm-resolve`](../../skills/egm-resolve/SKILL.md), [`egm-drift-report`](../../skills/egm-drift-report/SKILL.md) (#383) |
+| [egm_router.md](egm_router.md)<br>Proposed shared entry point that selects or resumes existing workflows while preserving approval and capability boundaries. | [@n3wth](https://github.com/n3wth) | `egm` (#327) |
+| [muse_routing.md](muse_routing.md)<br>Proposed Muse session routing across skill preambles directing sessions to the harness guide. | [@AshokTechie](https://github.com/AshokTechie) | [Harness integrations](../harnesses.md) (#252) |
 | [site_documentation.md](site_documentation.md)<br>Proposed multi-page guide, skill reference, and shared site interface. | [@n3wth](https://github.com/n3wth) | Website and documentation |
+| [lite.md](lite.md)<br>Rapid ad-hoc engineering protocol enforcing a decoupled 5-phase state machine with Elephant and Goldfish persona switching for small, rapid iterations, specification revisions, code refactors, and bug fixes. | [@njeunje](https://github.com/njeunje) | [`egm-lite`](../../skills/egm-lite/SKILL.md) |
 | [triz_integration.md](triz_integration.md)<br>Draft Soviet TRIZ method integration introducing the Inventive Catalyst persona to eliminate false architectural compromises in `/egm-brainstorm` and Step 5 of `/egm-review`. | [@briansuchy](https://github.com/briansuchy) | [`egm-brainstorm`](../../skills/egm-brainstorm/SKILL.md), [`egm-review`](../../skills/egm-review/SKILL.md) (#37) |
-| [ask.md](ask.md)<br>Draft read-only command that answers questions about EGM and suggests the next skill from workspace artifacts. | [@smituparmar01](https://github.com/smituparmar01) | `egm-ask` (#175) |
+| [ask.md](ask.md)<br>Not planned. Workflow guidance is retained in the getting-started docs. | [@smituparmar01](https://github.com/smituparmar01) | Historical `egm-ask` proposal (#175) |
 | [skill_icons.md](skill_icons.md)<br>Canonical skill artwork shared by plugins, the README, and the website. | [@n3wth](https://github.com/n3wth) | Skill presentation |
 | [runtime_packaging.md](runtime_packaging.md)<br>Implemented runtime package boundaries, permissions, and validation. | [@n3wth](https://github.com/n3wth) | Runtime packaging implementation (#136) |
 | [antigravity_runtime_packaging.md](antigravity_runtime_packaging.md)<br>Draft Antigravity install paths that use the allowlisted runtime. | [@aaravkhanal](https://github.com/aaravkhanal) | Antigravity install paths (#606) |
@@ -22,5 +26,22 @@ operational guardrails.
 | [review.md](review.md)<br>Multi-stage verification protocol and automated resolution engine using isolated Goldfish reviewer personas. | [@tearseb](https://github.com/tearseb), [@briansuchy](https://github.com/briansuchy) | [`egm-review`](../../skills/egm-review/SKILL.md) |
 | [synthesizer.md](synthesizer.md)<br>Intermediate orchestration subagent to coordinate swarm fan-out, deduplicate critiques, and normalize link citations. | [@briansuchy](https://github.com/briansuchy) | [`synthesizer`](../../agents/synthesizer.md) |
 | [additional-harnesses.md](additional-harnesses.md)<br>Proposed support for Cursor, OpenCode, and Copilot CLI. Maintainer scope approval is pending. | [@n3wth](https://github.com/n3wth) | [Harness integrations](../harnesses.md) |
+| [windsurf_support.md](windsurf_support.md)<br>Proposed experimental Windsurf (Devin Desktop) workspace routing and Goldfish isolation boundary. | [@n3wth](https://github.com/n3wth) | [Harness integrations](../harnesses.md) (#376) |
+| [opencode_v2_guard.md](opencode_v2_guard.md)<br>Proposed experimental OpenCode V2 output with a guard plugin for reviewer isolation and review completion; support remains unverified. | [@Israel-Kli](https://github.com/Israel-Kli) | [Harness integrations](../harnesses.md) (#282) |
 | [multi_harness_support.md](multi_harness_support.md)<br>Proposed integration requirements and verification gates for Hermes Agent, OpenClaw, and Delta; native support remains unverified. | [@Seburan](https://github.com/Seburan), [@yathamsriram243-blip](https://github.com/yathamsriram243-blip) | [Harness Architecture](../harnesses.md) |
 | [plugin_listing_presentation.md](plugin_listing_presentation.md)<br>Proposed listing text, starter prompts, and packaged skill assets without workflow-body changes. | [@n3wth](https://github.com/n3wth) | Plugin presentation (#122) |
+| [egm_chat.md](egm_chat.md)<br>Proposed document-first skill (`egm-in-chat`) in one OpenAI plugin for ChatGPT web and desktop, with capability checks, same-context critique, and evaluation evidence. | [@n3wth](https://github.com/n3wth) | `egm-in-chat` (#414, #460) |
+
+## Declined Directions
+
+Proposals declined without an active implementation track:
+
+*   **MCP server**: Not planned (2026-12-01, [#553](https://github.com/google/elephant-goldfish-model/issues/553), [#568](https://github.com/google/elephant-goldfish-model/pull/568)). EGM does not ship or
+    require an MCP server. See
+    [Alternatives Considered](architecture.md#alternatives-considered).
+*   **Mandatory third-party CLIs and default format replacement**: Not planned
+    (2026-12-01, [#450](https://github.com/google/elephant-goldfish-model/pull/450)). Optional format integrations require design review and must
+    keep Markdown workflows working without forced CLI installs. See
+    [Alternatives Considered](architecture.md#alternatives-considered).
+*   **Separate `/egm-ask` skill**: Not planned ([#175](https://github.com/google/elephant-goldfish-model/issues/175), [#298](https://github.com/google/elephant-goldfish-model/pull/298)). See
+    [ask.md](ask.md).

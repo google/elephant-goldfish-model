@@ -18,8 +18,10 @@ import pathlib
 import re
 from typing import Set
 
-# Vendored trees whose markdown is not ours to validate.
-IGNORED_DIRS = ("node_modules",)
+import pytest
+
+# Vendored and generated trees. The test below checks site source routes.
+IGNORED_DIRS = ("node_modules", "dist")
 
 IGNORED_SCHEMES = (
     "http://",
@@ -41,7 +43,7 @@ def extract_headers(content: str) -> Set[str]:
     title = match.group(2).strip().lower()
     # Turn each space into its own hyphen, as GitHub does, so removed
     # punctuation leaves "--": "Tracks & Workflow" -> "tracks--workflow".
-    slug = re.sub(r"[^a-z0-9 -]", "", title)
+    slug = re.sub(r"[^a-z0-9 _-]", "", title)
     slug = slug.replace(" ", "-")
     slugs.add(slug)
   return slugs
@@ -52,6 +54,11 @@ def test_heading_slug_keeps_one_hyphen_per_space() -> None:
   assert extract_headers(
       "## Contribution Tracks & Workflow\n## Design Principles\n"
   ) == {"contribution-tracks--workflow", "design-principles"}
+
+
+def test_heading_slug_keeps_underscores() -> None:
+  """Verifies underscores stay in the slug, as on GitHub."""
+  assert extract_headers("## Use `foo_bar` mode") == {"use-foo_bar-mode"}
 
 
 def test_relative_markdown_links_resolve_on_disk(
@@ -68,6 +75,7 @@ def test_relative_markdown_links_resolve_on_disk(
           for part in p.relative_to(repo_root).parts
       )
   ]
+  target_headers: dict[pathlib.Path, Set[str]] = {}
 
   for md_file in markdown_files:
     content = md_file.read_text(encoding="utf-8", errors="ignore")
@@ -102,9 +110,18 @@ def test_relative_markdown_links_resolve_on_disk(
         )
         continue
 
-      # Strip fragment if target references another file with anchor
-      file_target = target.split("#")[0]
+      # Split off the fragment; it is checked against the target's headings
+      file_target, _, fragment = target.partition("#")
       if not file_target:
+        continue
+
+      if file_target.startswith("/") and repo_root / "docs/site" in md_file.parents:
+        route = file_target.removeprefix("/")
+        if not route:
+          source = repo_root / "site/src/pages/index.astro"
+        else:
+          source = repo_root / "docs/site" / f"{route}.md"
+        assert source.is_file(), f"Unknown site route '{target}' in {md_file}"
         continue
 
       resolved_path = (md_file.parent / file_target).resolve()
@@ -116,3 +133,26 @@ def test_relative_markdown_links_resolve_on_disk(
           f"Broken relative link '[{match.group(1)}]({target})' in {rel_path}: "
           f"resolved path '{resolved_path}' does not exist on disk."
       )
+      if fragment and resolved_path.is_file() and resolved_path.suffix == ".md":
+        # Parse each target once. Keep inline code: GitHub slugs include it.
+        if resolved_path not in target_headers:
+          target_content = resolved_path.read_text(encoding="utf-8", errors="ignore")
+          target_headers[resolved_path] = extract_headers(
+              re.sub(r"```[\s\S]*?```", "", target_content)
+          )
+        assert fragment.lower() in target_headers[resolved_path], (
+            f"Broken anchor '{target}' in {rel_path}: "
+            f"no matching heading in {resolved_path}"
+        )
+
+
+def test_cross_file_anchor_must_match_a_heading(tmp_path: pathlib.Path) -> None:
+  """Verifies a link to another Markdown file fails when its anchor is gone."""
+  (tmp_path / "b.md").write_text("## Present heading\n", encoding="utf-8")
+  source = tmp_path / "a.md"
+  source.write_text("[x](b.md#present-heading)\n", encoding="utf-8")
+  test_relative_markdown_links_resolve_on_disk(tmp_path)
+
+  source.write_text("[x](b.md#missing-heading)\n", encoding="utf-8")
+  with pytest.raises(AssertionError, match="Broken anchor"):
+    test_relative_markdown_links_resolve_on_disk(tmp_path)

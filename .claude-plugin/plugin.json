@@ -1,10 +1,10 @@
 {
   "name": "egm",
   "displayName": "Elephant-Goldfish Model",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Develop ideas with context and review documents with fresh eyes.",
   "author": {
-    "name": "Google"
+    "name": "Google LLC"
   },
   "homepage": "https://egm.dev",
   "repository": "https://github.com/google/elephant-goldfish-model",
