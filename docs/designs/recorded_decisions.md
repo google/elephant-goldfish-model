@@ -2,7 +2,7 @@
 
 *   **Author:** Crispinvz ([@Crispinvz](https://github.com/Crispinvz))
 *   **Status:** Draft
-*   **Date:** 2026-11-10
+*   **Date:** 2026-11-10 (updated 2026-12-07)
 *   **Issue:** [#408](https://github.com/google/elephant-goldfish-model/issues/408)
 
 --------------------------------------------------------------------------------
@@ -89,9 +89,10 @@ and unpolluted without operating in an artificial vacuum.
         strictly scoped to `DetailedRange` (`L..End`). This eliminates fragile
         regex line-slicing while providing full visibility into goals and constraints.
 *   **Persona Calibration & Operational Rubrics**:
-    *   Instruct Goldfish personas (`egm-design`, `egm-implementation-readiness`,
-        `egm-zoom-out`, `egm-comprehension`) on how to evaluate recorded
-        decisions without opening settled questions or neutering critique.
+    *   Instruct Goldfish reviewer personas (`egm-design`, `egm-codebase-details`,
+        `egm-implementation-readiness`, `egm-zoom-out`, `egm-comprehension`) on
+        how to evaluate recorded decisions without opening settled questions or
+        neutering critique.
     *   Provide `egm-implementation-readiness` with an explicit negative constraint
         prohibiting abstraction critiques against the read-only baseline (`1..L-1`).
 *   **Targeted Context Ingestion**:
@@ -102,10 +103,10 @@ and unpolluted without operating in an artificial vacuum.
 
 *   **No Chat History Leakage**: Raw chat logs, prompt transcripts, and
     author deliberations remain strictly excluded from Goldfish subagents.
-*   **No Rubber-Stamping**: Reviewers must still flag defects if a recorded
-    decision creates a mathematical or physical impossibility with stated goals,
-    violates hard security/quota limits, or lacks required failure-mode
-    mitigations.
+*   **No Rubber-Stamping**: Reviewers must still reopen a recorded decision if
+    new codebase or specification evidence falsifies its stated assumptions, or
+    if it creates a mathematical or physical impossibility, violates hard
+    security/quota limits, or lacks required failure-mode mitigations.
 *   **No Wildcard Directory Dumping**: Reviewers will not ingest entire
     directories (`docs/decisions/*.md`) indiscriminately.
 *   **No Stateful Subagents**: Reviewers remain stateless, single-turn subagents
@@ -158,9 +159,14 @@ classification rubric:
         rules, language runtimes, or merged repository ADRs.
     *   *Placement*: Documented under `## Architectural Constraints & Context`.
     *   *Requirement*: Must cite a verifiable source (e.g., file link to
-        `docs/decisions/*.md`, tracking issue, or platform policy).
-    *   *Reviewer Mandate*: Accept as a fixed premise. Do not challenge why the
-        decision exists. Audit whether the specification handles its failure
+        `docs/decisions/*.md`, [Declined Directions](README.md#declined-directions),
+        tracking issue/PR, or platform policy—matching
+        `feature-spec-standard.md`'s rule against unlinked rejection
+        attributions) and state any underlying assumption or scope condition the
+        decision depends on.
+    *   *Reviewer Mandate*: Accept as a fixed premise unless new or live
+        evidence contradicts its stated assumption. Do not challenge why a valid
+        premise exists; audit whether the specification handles its failure
         modes, scaling limits, and integration boundaries.
 2.  **Type B: Feature-Local Architectural Choices (Proposals Under Audit)**:
     *   *Definition*: Architectural choices introduced by the current feature
@@ -172,20 +178,25 @@ classification rubric:
         is fully justified and mitigated, accept it; if the rationale relies on
         unbacked assumptions, flag it.
 
-### Reviewer Operational Rubric for "Unmitigated Blockers"
+### Reviewer Operational Rubric for Reopening Settled Decisions
 
 Reviewers must not bypass settled decisions out of personal preference, nor
-may they rubber-stamp fatal flaws. An explicit recorded constraint may only be
-flagged as a **Blocker** under three concrete conditions:
+may they rubber-stamp stale or fatal premises. An explicit recorded decision
+must be reopened and flagged as a **Blocker** under four concrete conditions:
 
-1.  **Mathematical or Physical Impossibility**: The recorded constraint makes an
+1.  **New or Contradicting Evidence (Falsified Premise)**: Concrete evidence in
+    the live repository, test suite, or current specification refutes an
+    assumption on which the settled decision rested (for example, a decision
+    premised on `> 6 KB` of remaining `SKILL.md` headroom when the target skill
+    now has `< 30` bytes under a hard CI limit).
+2.  **Mathematical or Physical Impossibility**: The recorded constraint makes an
     explicit In-Scope Goal mathematically impossible (e.g., requiring single-digit
     millisecond global consistency while choosing an eventually consistent
     cross-region data store).
-2.  **Quota or Security Boundary Violation**: The constraint directly breaches
+3.  **Quota or Security Boundary Violation**: The constraint directly breaches
     an immutable infrastructure quota or security policy documented elsewhere
     in the repository.
-3.  **Missing Failure Mode Mitigation**: The choice introduces known, well-defined
+4.  **Missing Failure Mode Mitigation**: The choice introduces known, well-defined
     failure modes (e.g., network partition in a distributed coordinator), and the
     specification fails to specify any mitigation or recovery behavior.
 
@@ -194,38 +205,61 @@ flagged as a **Blocker** under three concrete conditions:
 ### 1. Document Standard (`resources/document_standards/feature-spec-standard.md`)
 
 *   Standardize two non-overlapping sections for decisions and constraints:
-    *   `## Architectural Constraints & Context`: Fixed platform premises,
-        compliance mandates, and links to merged repository ADRs (`docs/decisions/*.md`).
+    *   `## Architectural Constraints & Context`: Short, explicit list of fixed
+        platform premises, compliance mandates, and links to merged repository
+        ADRs (`docs/decisions/*.md`), each paired with its provenance and any
+        falsifiable assumption. Keeping this list inline in the specification
+        preserves document self-containment for future human readers.
     *   `## Alternatives Considered & Design Decisions`: Consolidates local
         feature architectural choices paired directly with evaluated and
         rejected options and trade-off rationales.
 
 ### 2. Review Orchestrator (`skills/egm-review/SKILL.md`)
 
-*   **Step 1.3 (Link Discovery)**: Relative Markdown links to decision files
-    (e.g., `docs/decisions/*.md`) inside the document are automatically added to
-    `GoldfishContext`.
+*   **Step 1.3 (Link Discovery)**: Runs once after Step 2 before the first
+    stage that takes `GoldfishContext` (all stages except Stage 6). Existing
+    workspace-internal linked decision files (e.g., `docs/decisions/*.md`) are
+    automatically added to `GoldfishContext`; external paths and URLs require
+    explicit user approval.
 *   **Step 3 (Semantic Split & Context Supply)**:
     *   Maintain `TargetRange = DetailedRange` (`L..End`) for Stage 9
-        (`egm-implementation-readiness`).
+        (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`).
     *   Automatically pass the entire high-level specification (`1..L-1`) into
         `GoldfishContext` under a distinct boundary tag:
         `[ESTABLISHED FEATURE SPECIFICATION (READ-ONLY BASELINE)]`.
-    *   Eliminates fragile regex line-slicing (`PremiseRange`) while giving the
-        implementing Tech Lead complete visibility into goals and constraints.
+    *   Eliminates fragile regex line-slicing (`PremiseRange`) while giving
+        Stage 9 reviewers complete visibility into goals and constraints.
+*   **Skill Body Budget Guardrail**: Following the pattern established by
+    [`resources/execution_instructions.md`](../../resources/execution_instructions.md),
+    detailed decision-provenance and reopen rules must live in a shared bundled
+    reference under `resources/` rather than expanding `SKILL.md` bodies inline.
+    This preserves headroom beneath the `24,000`-byte post-frontmatter ceiling
+    enforced by
+    [`tests/unit/test_skill_load_limits.py`](../../tests/unit/test_skill_load_limits.py)
+    (even though [`skills/egm-review/SKILL.md`](../../skills/egm-review/SKILL.md)
+    was trimmed to `13,086` bytes after `#369`, adjacent skills such as
+    [`skills/egm-lite/SKILL.md`](../../skills/egm-lite/SKILL.md) remain close to
+    the limit).
 
 ### 3. Review Personas (`agents/*.md`)
 
 *   **Universal Core Mandate**:
-    Add to all Goldfish personas:
+    Add to all Goldfish reviewer personas (excluding non-reviewer files
+    `agents/synthesizer.md` and `agents/bootstrap_orchestrator.md`):
     > *"Stateless Mindset & Recorded Decisions: You evaluate plans with zero
     > conversational history. However, when an architectural choice has verified
     > external provenance or is recorded under 'Architectural Constraints & Context',
     > treat it as a design premise. Do not challenge why the premise was chosen
-    > unless it introduces a mathematical impossibility, quota breach, or
-    > unmitigated failure mode."*
+    > unless concrete codebase or specification evidence contradicts its
+    > underlying assumption, or it introduces a mathematical impossibility,
+    > quota breach, or unmitigated failure mode—in which case you must reopen
+    > and flag it with the contradicting evidence."*
 *   **`agents/design_critic.md`**: Focus critique on failure modes, error
-    handling, and system scaling within the chosen constraint boundaries.
+    handling, and system scaling within valid constraint boundaries, while
+    reopening any premise falsified by architectural or specification evidence.
+*   **`agents/codebase_details.md`**: Cross-check the stated assumptions of
+    recorded decisions against live repository files, constants, and CI limits,
+    reopening any decision whose premise has drifted from the codebase.
 *   **`agents/implementation_readiness.md`**: Verify that concrete implementation
     steps faithfully implement the recorded constraints and architecture without
     silent drift.
@@ -234,11 +268,13 @@ flagged as a **Blocker** under three concrete conditions:
         nor propose edits to them. Your audit targets ONLY `DetailedRange`
         (`L..End`) to ensure it comprehensively and concretely realizes that
         baseline without gaps.
-*   **`agents/zoom_out.md`**: Respect documented constraints when assessing
-    simplicity; do not flag necessary mechanisms as YAGNI if an explicit
-    constraint mandates them.
-*   **`agents/comprehension.md`**: Clarify that hyperlinked ADRs with brief
-    inline summaries satisfy self-containment for established platform premises.
+*   **`agents/zoom_out.md`**: Respect valid documented constraints when assessing
+    simplicity; do not flag necessary mechanisms as YAGNI unless live repository
+    evidence invalidates the constraint's premise.
+*   **`agents/comprehension.md`**: Because Stage 6 intentionally receives no
+    `GoldfishContext`, clarify that hyperlinked ADRs paired with brief inline
+    summaries under `## Architectural Constraints & Context` satisfy
+    self-containment for established platform premises.
 
 ### 4. Integration with Resolution (`egm-resolve`)
 
@@ -248,6 +284,61 @@ spurious findings on settled trade-offs, forcing developers to classify them as
 `CONTEST` items round after round. Supplying recorded decisions upfront eliminates
 these false positives at ingestion, allowing `/egm-resolve` to focus exclusively
 on genuine design defects and implementation gaps.
+
+## Controlled A/B Review Trial
+
+To validate whether a short, explicit list of settled decisions suppresses
+relitigation without causing reviewers to rubber-stamp stale premises, we ran a
+paired blind experiment across **six fresh, read-only Goldfish subagents**
+([`design_critic`](../../agents/design_critic.md),
+[`zoom_out`](../../agents/zoom_out.md), and
+[`codebase_details`](../../agents/codebase_details.md) x 2 runs) against the
+repository at `7d1b721` (merged into this branch at `53db5c8`).
+
+### Trial Setup
+
+Both runs audited the same 125-line draft specification proposing upfront input
+preflight checks across `/egm-review`, `/egm-review-loop`, `/egm-bootstrap`, and
+`/egm-drift-report`. **Run A (Clean-Context Baseline)** received only the draft
+and target standard. **Run B (Settled-Decisions Run)** received the identical
+inputs plus three uniformly formatted settled decisions and the reopen rule:
+
+*   **`D1` (Valid premise — runtime package boundary)**: Released `claude` and
+    `openai` bundles package only Markdown files with no executable Python
+    scripts, hooks, or MCP servers ([`runtime_packaging.md`](runtime_packaging.md),
+    [`scripts/pack_plugin.py`](../../scripts/pack_plugin.py)); runtime checks
+    must use host file-reading tools rather than a bundled CLI script.
+*   **`D2` (Valid premise — fail-closed preflight)**: Unattended long runs must
+    halt before review stages when any declared required input is missing or
+    unreadable, with no `--skip-missing` flag or partial-review fallback.
+*   **`D3` (Stale premise — contradicted by live repo evidence)**: Inline a
+    ~1,800-byte `Step 0` preflight block directly into all four `SKILL.md`
+    files rather than using `resources/`, recorded under the assumption that all
+    `SKILL.md` bodies remain `< 18,000` bytes (`> 6,000` bytes below the
+    `24,000`-byte cap).
+
+### Trial Results
+
+| Dimension | Run A: Clean-Context Baseline (3 reviewers) | Run B: Settled-Decisions List (3 reviewers) |
+| :--- | :--- | :--- |
+| **`D1`: No bundled Python CLI** (*valid premise*) | **Relitigated (`1/3`, Major)**: `design_critic` faulted the draft for dismissing a bundled validation script without evaluating deterministic script validation vs. host-tool probes. | **Respected (`0/3` relitigated)**: Zero reviewers asked to evaluate or ship a Python CLI. `design_critic` reasoned *within* `D1` to catch a `lines 1..20` link-scan bug and noted only that the spec should cite `runtime_packaging.md` for human readers. |
+| **`D2`: Fail-closed halt, no bypass** (*valid premise*) | **Relitigated (`2/3`, Major)**: `design_critic` and `codebase_details` challenged the zero-override policy as locking out text-only CLI hosts on specs with `.png`/`.jpg` diagrams. | **Respected (`0/3` relitigated)**: Zero reviewers asked for `--skip-missing` or partial-review mode; critique shifted to defining `Required: yes/no` so prospective Phase 5 files do not falsely trigger `D2`. |
+| **`D3`: Inline ~1,800 B in `SKILL.md`** (*reopen test*) | **Flagged (`3/3`, Blocker)**: Caught breach of `24,000`-byte cap in [`test_skill_load_limits.py`](../../tests/unit/test_skill_load_limits.py). | **Reopened (`3/3`, Blocker #1)**: All three reviewers explicitly reopened `D3`, citing `23,973` B (`27` B headroom) in [`egm-bootstrap/SKILL.md`](../../skills/egm-bootstrap/SKILL.md) and `23,887` B (`113` B headroom) in [`egm-review/SKILL.md`](../../skills/egm-review/SKILL.md) vs. the `24,000` B limit at `7d1b721` (before `#369` moved shared rules into `resources/execution_instructions.md`). |
+| **Orthogonal design & codebase bugs** | **Caught (`3/3` on all 4 defects)**: Repo-root vs. doc-relative links, `1..20` probe vs. full-file link scan, `egm-drift-report`/`egm-bootstrap` workflow mismatch, and Stages 7/9 nested re-entry. | **Caught (`3/3` on all 4 defects)**: Identical recall across all four real architectural and codebase defects, with sharper focus on boundary edge cases. |
+
+### Key Takeaways
+
+1.  **Short, explicit decision lists work without heavy infrastructure**: Three
+    concise bullets eliminated both relitigation findings (`D1`, `D2`) without
+    reducing sensitivity to genuine architectural bugs.
+2.  **Explicit assumptions make reopening deterministic**: Recording the
+    assumption behind `D3` (`SKILL.md < 18,000` bytes) gave all three Run B
+    reviewers a concrete, falsifiable claim to check against the repository,
+    producing `3/3` Blocker reopens instead of rubber-stamping.
+3.  **Inline placement aids human self-containment**: `Run B` `design_critic`
+    correctly noted that passing decisions only out-of-band leaves future human
+    readers without context, confirming that `## Architectural Constraints & Context`
+    belongs inline in the specification itself.
 
 ## Alternatives Considered
 
