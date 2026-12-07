@@ -1,68 +1,69 @@
-# Antigravity runtime packaging
+# Antigravity runtime installation
 
 - **Author:** @aaravkhanal
-- **Status:** Proposal. Maintainer scope approval and design review pending.
-- **Date:** 2026-11-09
-- **Tracking:** #272 (Antigravity strict validation)
+- **Status:** Proposal. Scope review and design review pending.
+- **Date:** 2026-12-05
+- **Tracking:** #606 (local agent installer; Antigravity is an initial host)
+- **Related:** #272 (closed as completed on 2026-11-13)
 
 ## Problem and goals
 
-The repository root is both EGM's development checkout and the current
-Antigravity plugin source. Installing that tree copies contributor files into
-the plugin. In particular, `AGENTS.md` is repository guidance, but Antigravity
-interprets a plugin-root `AGENTS.md` as misplaced rule content; moving it to
-`rules/AGENTS.md` would load EGM contributor instructions in users' workspaces.
-The top-level manifest logo was added by #336. The root checkout still includes
-contributor instructions, so strict validation of the full checkout remains a
-separate concern from validating a distributable runtime.
+EGM's repository root is both the development checkout and a plugin source.
+Installing that tree directly exposes contributor files to Antigravity. In
+particular, Antigravity treats the root `AGENTS.md` as misplaced plugin rule
+content. Moving it into `rules/` would instead load repository contributor
+instructions in users' workspaces.
 
-The repository already has an allowlisted runtime package. On Antigravity CLI
-1.4.12, installing a fresh `pack_plugin.py --target openai` output in a scratch
-home registered every packaged skill and agent. The installed tree matched the
-generated tree byte for byte. Strict validation reported only the logo hint on
-both trees; adding a top-level `logo` to a copy of `plugin.json` cleared that
-hint. A later Antigravity CLI 1.5.1 check on a disposable runtime with that logo
-passed strict validation and registered all packaged skills and agents. On
-2026-11-09, Antigravity CLI 1.5.3 validated a fresh OpenAI runtime built from
-current `main` with `agy plugin validate --strict` and installed it from the
-generated directory. Validation passed on both the generated and installed
-trees; the install registered 7 skills and 10 agents. The scratch plugin was
-uninstalled after verification. The repository root still warns about
-`AGENTS.md`, as reported in #272. App logo rendering remains unverified.
+Issue #272 is complete: the reporter and maintainer accepted strict validation
+of the generated and installed runtime as the criterion, and confirmed that the
+existing allowlisted runtime passes it. The remaining question is how every
+Antigravity installation path selects that runtime. The README and harness guide
+still direct CLI users to the repository root. The App and IDE guides also tell
+the agent to install the repository URL, which can select the same unfiltered
+root. Their manual instructions copy a fixed file list that duplicates the
+allowlist maintained by `scripts/pack_plugin.py`.
 
-Use the existing allowlisted OpenAI runtime output as the Antigravity install
-source and update all documented Antigravity install paths to use the generated
-output. Keep the root `AGENTS.md` available to contributors and out of
-installed plugins.
+The release process now publishes `egm-openai-<version>.zip`. On 2026-12-05,
+the v0.2.0 archive checksum matched the GitHub release digest and
+`agy plugin validate --strict` passed on the archive. The CLI does not install
+a zip or a release asset URL directly: `agy plugin install <zip>` requires a
+directory, and the release URL is interpreted as a GitHub repository path. After
+extracting the archive, installing its directory succeeded in an isolated home,
+and strict validation passed on the installed runtime. The local CLI binary did
+not expose a semantic version through its documented commands, so this confirms
+the behavior of the tested build, not compatibility with a named supported CLI
+release. The implementation gate below requires repeating the check with a
+recorded host version. This makes the published archive a usable input for the
+documented paths, with extraction required for the CLI.
 
-Strict validation applies to the generated runtime and installed plugin. The
-development checkout itself is not a distributable runtime and is not required
-to pass strict validation while it contains contributor files. This adjusts
-the root-check expectation in #272; maintainers must confirm this scope before
-implementation. Do not describe #272 as fully fixed until the generated
-runtime validates and the documented install paths use it.
+Use the existing allowlisted OpenAI runtime for all Antigravity install paths.
+Keep contributor guidance in the development checkout and out of installed
+plugins. Document the archive extraction step where required, and stop directing
+the App and IDE agent-assisted path to the unfiltered repository URL.
 
 ## Scope
 
 Goals:
 
-- Reuse `scripts/pack_plugin.py --target openai` and its existing allowlist.
-  Do not add a separate Antigravity target or duplicate runtime inventory.
-- Verify that the top-level `logo` field added by #336 points to the bundled
-  `assets/icon.svg` and remains compatible with both existing package targets.
-  Test that the packager rejects a missing or unbundled top-level logo path.
-- Update every Antigravity install guide: the CLI command in `README.md` and
-  `docs/harnesses.md`; the Antigravity App and IDE manual copy steps in
-  `docs/harnesses.md`; and the generated copy at
-  `distributions/claude/README.md` and
-  `distributions/claude/docs/harnesses.md`.
-- Build the OpenAI runtime, validate that generated directory with
-  `agy plugin validate --strict`, and install that directory rather than the
-  unfiltered repository root.
-- Test metadata and asset references, runtime contents and exclusions,
-  generated distribution freshness, and existing OpenAI/Claude package behavior.
-- Record native `agy` validation and installation results with the exact CLI
-  version. Keep native verification outstanding if the CLI is unavailable.
+- Reuse `scripts/pack_plugin.py --target openai` and its existing allowlist. Do
+  not add another Antigravity target or duplicate the runtime inventory.
+- Update the Antigravity CLI instructions in `README.md` and
+  `docs/harnesses.md` to use the published OpenAI runtime archive, extracted to
+  a directory before `agy plugin install`.
+- Update the App and IDE agent-assisted instructions so asking `/plugin` to
+  install the repository root is no longer presented as a supported install
+  path. Provide a supported path to the allowlisted runtime.
+- Update the App and IDE manual instructions to copy the extracted runtime
+  contents rather than a separately maintained list of repository files.
+- Keep the top-level logo reference valid and bundled in both runtime targets.
+  Validate it in `scripts/pack_plugin.py` so missing or unbundled paths fail the
+  build.
+- Verify current release archive contents and strict validation, installation
+  from the extracted directory, generated metadata references, and existing
+  OpenAI/Claude package behavior.
+- Record native Antigravity version and installation evidence. If native
+  verification is unavailable, state that clearly and do not claim the install
+  paths are verified.
 
 Non-goals:
 
@@ -71,91 +72,88 @@ Non-goals:
 - Adding an Antigravity-specific target, manifest fork, skill fork, or persona
   fork to the packager.
 - Adding hooks, MCP servers, or permission changes.
-- Claiming full Antigravity support from package validation alone. The existing
-  end-to-end workflow and isolation gates still apply.
-- Publishing an Antigravity Marketplace listing or generated release artifact.
+- Claiming full Antigravity workflow or reviewer-isolation support from package
+  validation alone.
+- Publishing a new marketplace listing or a new release artifact format.
 - Changing skill or persona contents, or changing Claude/OpenAI support claims.
 
 ## Package and manifest contract
 
-Use the existing `--target openai` package as the allowlisted Antigravity
-runtime. Its generated output excludes root contributor instructions and
-other development-only files while preserving shared skills, agents,
-resources, guides, assets, and license files. Keep the current package layout
-and output naming; do not add a third target or independently maintained file
-inventory for Antigravity.
+Use the existing `--target openai` output as the allowlisted Antigravity runtime.
+It excludes root contributor instructions and other development-only files
+while preserving shared skills, agents, resources, guides, assets, and license
+files. Keep the current package layout and output naming; do not add another
+target or independently maintained file inventory.
 
-The root `plugin.json` already has a top-level logo from #336, pointing to
-`assets/icon.svg`, which the shared allowlist includes. Keep host-specific
-`extensions.com.openai.interface` metadata intact. Extend
-`scripts/pack_plugin.py` to validate the top-level logo reference for both
-package targets, so missing or unbundled logo paths fail the build. Test the
-root and packaged manifest references alongside existing host manifest
-checks. Regenerate `distributions/claude` from the packager after guide
-changes; do not edit generated files independently.
+The root `plugin.json` has a top-level `logo` from #336 pointing to
+`assets/icon.svg`. Keep host-specific `extensions.com.openai.interface`
+metadata intact. Validate the top-level logo reference for both package targets
+so missing or unbundled logo paths fail the build. The current release archive
+must include the logo path and pass strict validation.
+
+Release archives are generated by `scripts/prepare_release.py` from the
+packager. There are no checked-in `distributions/claude/` guide copies on
+current `main`; update canonical documentation and verify generated release
+archives instead of editing or regenerating a checked-in Claude distribution.
 
 ## Installation and validation
 
-The Antigravity CLI flow builds the existing OpenAI runtime from a checkout,
-validates the generated `egm-openai/` directory with
-`agy plugin validate --strict`, then installs that directory with
-`agy plugin install`. The README and harness guide must no longer direct CLI
-users to install the unfiltered repository root.
+The published OpenAI archive avoids requiring users to build from a checkout.
+For the Antigravity CLI, download and extract the latest
+`egm-openai-<version>.zip`, then run `agy plugin install` on the extracted
+plugin directory. Do not give the ZIP or its GitHub release URL to
+`agy plugin install`; both are rejected by the current CLI behavior verified
+above. Keep the direct repository-root install command out of the CLI guide.
 
-For the Antigravity App and IDE, document copying the generated runtime's
-contents into `~/.gemini/config/plugins/egm/` instead of copying the full
-checkout. State that building requires a local checkout and Python. Do not
-imply that a generated directory is available directly from the GitHub
-repository until a separate release path exists.
+For the Antigravity App and IDEs, both `/plugin` agent-assisted installation and
+manual copying must select the allowlisted runtime. The current agent-assisted
+prompt points to the GitHub repository root. Replace it with an instruction
+that obtains the published OpenAI archive and installs or copies its extracted
+runtime, rather than asking the agent to install the repository URL. The manual
+path should likewise use the extracted archive contents, not a hand-maintained
+list of source directories.
 
-This changes the README's one-command GitHub install into a local clone, build,
-validation, and install sequence. A later generated branch or release could
-restore a one-command URL install. Keep that publication path out of this
-proposal; the existing
-[Claude release branch design](claude_release_branch_distribution.md) is a
-reference for a separate design.
-
-The generated directory and installed plugin must contain the same runtime
-files and metadata. Inspect the installed plugin identity and discovered
-skills after installation. Root validation may continue to report contributor
-files by design; do not claim it passes strict validation.
+The generated runtime and installed plugin must contain the same runtime files
+and metadata. Validate the archive and installed directory with
+`agy plugin validate --strict`. Test both CLI installation and the documented
+App/IDE paths on a recorded supported host version. Root checkout validation
+may continue to report contributor files by design; do not claim that the
+checkout itself passes strict validation.
 
 ## Alternatives
 
 | Option | Decision |
 | --- | --- |
-| Move contributor `AGENTS.md` to `rules/AGENTS.md` | Reject. It would turn repository contribution policy into an always-on rule for plugin users. |
+| Move contributor `AGENTS.md` to `rules/AGENTS.md` | Reject. It would turn repository contribution policy into an always-on user rule. |
 | Remove or rename the root contributor instructions | Reject unless maintainers explicitly decide how contributors will receive the same guidance. |
-| Add a third Antigravity package target | Not needed if the existing OpenAI runtime output validates and installs correctly. Reconsider only if native install testing finds a host-specific package requirement. |
-| Add only a top-level logo and keep installing the full checkout | Insufficient. The logo is already present after #336, while root `AGENTS.md` still triggers strict validation. |
-| Reuse the existing OpenAI runtime output | Preferred. It uses the tested allowlist, avoids duplicate packaging logic, and keeps contributor files out of the installed plugin. Until a release path exists, CLI users clone and build locally instead of installing from one URL. |
-| Publish the generated runtime to a branch or release and keep `agy plugin install <URL>` | Defer. It preserves the one-command install but needs a publication path like the [Claude release branch design](claude_release_branch_distribution.md). |
+| Add a third Antigravity package target | Not needed. The existing OpenAI runtime is allowlisted and passes strict validation. |
+| Keep telling CLI and App/IDE users to install the repository root | Reject. It selects the unfiltered development checkout. |
+| Install the release ZIP or release URL directly with `agy plugin install` | Not supported by the tested CLI. Extract the archive and install its directory. |
+| Use the current release archive for CLI, App, and IDE paths | Preferred. It reuses the published allowlisted runtime and avoids parallel file lists. |
+| Publish a generated branch for direct directory installation | Defer. The release archive is already published; a generated branch would need a separate justification. |
 
 ## Implementation and acceptance gates
 
 This proposal changes no manifests, packaging code, installation instructions,
-generated distributions, or support claims. After maintainers approve the
-scope and this design is reviewed and merged, a separate implementation PR
-may:
+release artifacts, or support claims. After maintainers align the scope with
+open issue #606 and the design is reviewed, an implementation PR may:
 
-1. Verify that the top-level logo from #336 is included in both generated
-   packages, and add packager validation for missing or unbundled logo paths.
-2. Update the README, `docs/harnesses.md`, and generated
-   `distributions/claude/README.md` and
-   `distributions/claude/docs/harnesses.md` for CLI, App, and IDE installation.
-3. Regenerate the Claude distribution and test freshness, links, package
-   contents, metadata references, logo-path rejection, and existing host
-   manifests.
-4. Run `agy plugin validate --strict` and install the generated OpenAI runtime
-   using a recorded CLI version. Prototype validation and installation passed
-   on `agy` 1.5.3 on 2026-11-09; repeat both against the implementation PR's
-   final output and verify the logo renders in the App. If native tests cannot
-   run, mark them not run and do not claim #272 is fully resolved.
+1. Verify the top-level logo is included in both runtime packages and reject a
+   missing or unbundled logo path in the packager.
+2. Update the README and `docs/harnesses.md` for the Antigravity CLI, App, and
+   IDE installation paths. Explicitly cover the `/plugin` agent-assisted path
+   so it does not continue to install the GitHub repository root.
+3. Verify the published release ZIP, extracted runtime directory, installed
+   plugin files, strict validation, links, metadata references, logo-path
+   rejection, and existing host manifests.
+4. Record the Antigravity host and version used for CLI installation and App/IDE
+   checks. If a path cannot be tested, mark it not run and do not claim it is
+   verified.
 5. Run the required Antigravity brainstorm, draft, and review workflows before
    changing support status.
 
-The maintainer must confirm the revised acceptance criterion for #272: strict
-validation of the generated/installed runtime is required; strict validation
-of the development checkout root is not. If that criterion is not accepted,
-pause implementation and record the maintainer-selected approach instead of
-changing contributor instructions implicitly.
+The install-path work belongs under an open, aligned issue. #606 is the current
+candidate because it tracks a one-command installer and lists Antigravity CLI
+as an initial host. Maintainers should confirm that it also covers the existing
+App/IDE installation-path migration before implementation; if not, track that
+migration in a separate issue rather than reopening completed issue #272.
