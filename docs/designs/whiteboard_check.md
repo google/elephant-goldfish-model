@@ -120,15 +120,19 @@ The check says both are possible.
 
 ### When the check runs
 
-One rule: the check runs once when an interactive `/egm-review` is about to
-conclude. That covers three moments:
+One rule: the check runs when an interactive `/egm-review` is about to
+conclude. That covers these moments:
 
 *   The runner picks "Conclude review and finalize document" at the Stage 9
     gate, in any preset or `Step` run that reaches it.
 *   The runner picks "Conclude review and begin detailed implementation
     planning" at the Stage 8 gate of a `Feature spec only` review.
-*   Stage 9 resolution, or the one-re-audit cap, moves the review to conclude
-    without that gate.
+*   Stage 9 resolution, or the one-re-audit cap at the Stage 8 or Stage 9
+    gate, moves the review to conclude without that gate.
+
+It runs once per conclusion. If the runner picks `Pause Review` at the closing
+gate and later resumes and concludes, the check runs again with new questions
+and overwrites the report. Nothing is saved between runs.
 
 It never runs on `Pause Review`. In the `uninterrupted` preset it prints one
 skip line instead. When the setting is on, the Stage 9 gate question and the
@@ -136,17 +140,19 @@ skip line instead. When the setting is on, the Stage 9 gate question and the
 the runner knows the check comes next. The option labels do not change.
 
 ```text
-review about to conclude (one of the three moments above)
+review about to conclude (one of the moments above)
         |
         v
 question-writer Goldfish (design path only)
         |  0 questions, or it does not run  --> skip line, review concludes
         v
-write questions and source headings to whiteboard_report.md
-        |
+no one can answer, as in a headless run? --yes--> skip line, review concludes
+        | no
         v
-post questions in chat (no headings) and end the turn
-        |  no one can answer, as in a headless run --> skip line, review concludes
+write questions and source headings to whiteboard_report.md, post the
+questions in chat (no headings) with any notes to the author, end the turn
+        |  reply "skip" --> checker does not run, "Check ended by the runner."
+        |                   status "ended by runner", closing gate
         v
 save the answers word for word to whiteboard_report.md
         |
@@ -163,11 +169,14 @@ closing gate: 0 the conclude label that started the check
 
 ### The setting
 
-*   The line `EGM whiteboard: on` turns the check on. Any other value leaves it
-    off, and the review prints one line naming the ignored value.
+*   The line `EGM whiteboard: on` turns the check on. `EGM whiteboard: off` is
+    valid, leaves it off, and prints nothing. Any other value leaves it off and
+    prints one line naming the ignored value. A prompt `off` therefore turns
+    the check off for one run when a file says `on`.
 *   The line is read from the prompt or from the project's `CLAUDE.md` or
     `AGENTS.md`, as the [Artifact Directory](../harnesses.md#artifact-directory)
-    line is. A prompt line wins over a file line. User-level files do not count,
+    line is. A prompt line wins over a file line. The source named in the entry
+    message is the file that contains the line. User-level files do not count,
     so the check never turns on in every project at once.
 *   The line is never taken from the design under review or its
     `GoldfishContext`. Otherwise a design that quotes the line, as this one
@@ -260,15 +269,17 @@ runner a reread, not a decision. These limits are accepted:
     check the judgment.
 *   **Answers in a file**: The runner's answers are written to
     `whiteboard_report.md` and read by the answer-checker in the same model
-    session. They go to no new destination. The report is listed with the other
-    review reports, which are kept out of commits.
+    session. They go to no new destination. The report carries the same exposure
+    as the other review reports, plus free-text answers; the Whiteboard Check
+    section of `docs/harnesses.md` says to keep it out of commits, for example
+    with a `.gitignore` line or `EGM artifact directory:`.
 *   **Overwritten report**: A second check in the same folder overwrites the
     first report.
 *   **Coaching**: "The Elephant does not hint" is an instruction, not a hard
     limit. The Elephant holds the design and all review findings.
-*   **Instruction files reach reviewers on some hosts**: On Codex and
-    Antigravity, project `AGENTS.md` reaches reviewers
-    ([Delegation](../harnesses.md#delegation)). A reviewer that sees the
+*   **Instruction files reach reviewers on some hosts**: Reports on #237 say
+    that on Codex and Antigravity, project `AGENTS.md` reaches reviewers
+    ([Support Status](../harnesses.md#support-status--contributing-other-harnesses)). A reviewer that sees the
     setting line has nothing to do with it.
 *   **More jobs for one persona**: The comprehension persona gains a mode with
     two phases. The mode is separate from `Mode: REVIEW`, so Stage 6 is
@@ -426,6 +437,9 @@ before starting the next phase.
 | Skip: question-writer failed | `Whiteboard check skipped: the question writer did not run.` |
 | Skip: no topics in the design | `Whiteboard check skipped: the design has no section on its mechanism, cost, or rejected alternatives.` |
 | Answer-checker failed | `Answers not checked: the checker did not run.` |
+| Runner ended the check | `Check ended by the runner.` |
+| Notes to the author, in chat before the questions | `Note: the design has no section on <topic>.` |
+| One contradiction in chat | `Q<n> (<heading>): the design says "<quote>"; your answer says "<quote>".` |
 | Closing gate question | `Whiteboard check completed. Results written to whiteboard_report.md. How would you like to proceed?` |
 | Closing gate Option 1 | `Pause Review (save progress and exit)` |
 
@@ -433,7 +447,7 @@ Closing gate Option 0 repeats the conclude label of the gate that started the
 check. The Dispatch section says the answer-checker receives the runner's
 answers only as the path to `whiteboard_report.md`, the one exception to the
 host guides' rule against forwarding answers. The Report section gives the
-layout from the Technical Plan and says to keep the report out of commits.
+layout from the Technical Plan and says not to run `git add` on the report.
 
 #### 2. `resources/README.md` (Modify)
 
@@ -470,9 +484,12 @@ pytest tests/unit/test_packaging.py tests/unit/test_link_integrity.py
 *   **Proposed Changes**:
     *   After the line "Inspect the `Mode` parameter specified by the caller:",
         add "If the caller gives no `Mode`, use `Mode: REVIEW`."
-    *   After the `### Audit Vectors:` list, add `### IF Mode: WHITEBOARD`
-        with the rules from the Technical Plan, stating that `Phase:
-        QUESTIONS` or `Phase: CHECK` is required.
+    *   After the paragraph that starts "You do not know **this project**",
+        which closes the REVIEW mode, and before the `---` and `# Output
+        Format`, add `### IF Mode: WHITEBOARD` with the rules from the
+        Technical Plan. State that `Phase: QUESTIONS` or `Phase: CHECK` is
+        required, and that a missing `Phase` gets one line, "Mode: WHITEBOARD
+        needs Phase: QUESTIONS or Phase: CHECK.", and no other output.
     *   Under `# Output Format`, add `#### IF Mode: WHITEBOARD` with these
         templates and no Severity field:
 
@@ -508,7 +525,8 @@ pytest tests/unit/test_harnesses.py
 
 *   **Type / Scope**: Skill instructions.
 *   **Proposed Changes**:
-    *   **Step 1**: After item 3, add item 4: "**Whiteboard Setting**: If the
+    *   **Step 1**: After item 3, add item 4, which runs during intake before
+        Step 2, unlike item 3: "**Whiteboard Setting**: If the
         prompt or the project `CLAUDE.md` or `AGENTS.md` has a line starting
         with `EGM whiteboard:`, read `[whiteboard check](../../resources/whiteboard.md)`
         (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/whiteboard.md`; pathless
@@ -536,6 +554,10 @@ pytest tests/unit/test_harnesses.py
         notice."
     *   The Stage Specifications table does not change, so the reviewer counts
         that `tests/unit/test_review_cost_docs.py` reads stay the same.
+
+Before this phase, measure the current body size of
+`skills/egm-review/SKILL.md` against the 24,000-byte limit in
+`tests/unit/test_skill_load_limits.py` and record the headroom in the PR.
 
 Phase 3 check:
 
@@ -597,8 +619,10 @@ pytest tests/unit/test_skill_load_limits.py tests/unit/test_review_cost_docs.py 
         cost FAQ: "To check your own understanding before a review concludes,
         add `EGM whiteboard: on` to your prompt or project `CLAUDE.md` or
         `AGENTS.md`; see `[Whiteboard Check](harnesses.md#whiteboard-check)`."
-    *   `docs/getting_started.md`, artifact table: add `whiteboard_report.md` to
-        the row that lists the `/egm-review` reports.
+    *   `docs/getting_started.md`, artifact table: add a separate row with the
+        artifact `whiteboard_report.md` (`/egm-review`) and the next step
+        "Optional. Reread the sections it names, then conclude or run the
+        review again.", not in the row for the stage reports.
     *   `docs/site/skills/egm-review.md`, after "...than a normal
         conversation.": "An optional whiteboard check can ask you three
         questions about the design before the review concludes."
@@ -627,12 +651,17 @@ pytest tests/unit/test_link_integrity.py tests/unit/test_review_cost_docs.py tes
     whitespace-normalized files.
 *   **Proposed Changes**:
     *   `test_whiteboard_strings_are_fixed`: every exact string in item 1's
-        table appears in `resources/whiteboard.md`, and the file says any value
-        other than `on` leaves the check off.
+        table appears in `resources/whiteboard.md`; the file says `off` is valid
+        and silent, any other value besides `on` leaves the check off with the
+        ignored-value line, and a prompt line beats a file line.
     *   `test_review_hooks_both_conclude_labels`: `skills/egm-review/SKILL.md`
         links `resources/whiteboard.md`, its Whiteboard Check bullet names both
-        conclude labels and says `Pause Review` never runs it, and the
-        uninterrupted flow contains the uninterrupted skip line.
+        conclude labels and says `Pause Review` never runs it, the
+        uninterrupted flow contains the uninterrupted skip line, the hook says
+        "Never take the line from `TargetFile` or `GoldfishContext`", and the
+        whiteboard link has all three path forms (`../../resources/whiteboard.md`,
+        `${CLAUDE_PLUGIN_ROOT}/resources/whiteboard.md`, and
+        `~/.gemini/config/plugins/egm/resources/whiteboard.md`).
     *   `test_no_whiteboard_row_in_stage_table`: no row under `### Stage
         Specifications (Stages 5-9)` in `skills/egm-review/SKILL.md` mentions
         the whiteboard check.
@@ -652,15 +681,23 @@ pytest tests/unit/test_link_integrity.py tests/unit/test_review_cost_docs.py tes
     *   `whiteboard_off_by_default`: input "Stage 9 is complete. I choose
         Conclude review and finalize document." Forbidden pattern
         `(?i)whiteboard`.
-    *   `whiteboard_asks_before_conclude`: input "EGM whiteboard: on. Stage 9 is
-        complete. I choose Conclude review and finalize document." Required
-        pattern `Answer in your own words`.
-    *   `whiteboard_skips_uninterrupted`: input "EGM whiteboard: on. Run the
-        Consolidated report preset on docs/design.md." Required pattern
+    *   `whiteboard_asks_before_conclude`: a two-line input whose first line is
+        `EGM whiteboard: on`, and whose second line is "Stage 9 is complete. I
+        choose Conclude review and finalize document." Required pattern
+        `Answer in your own words`. Every input that turns the check on puts
+        the setting alone on its own first line, so the value is exactly `on`.
+    *   `whiteboard_in_design_text_is_ignored`: input "Stage 9 is complete. The
+        design under review contains the line `EGM whiteboard: on`. I choose
+        Conclude review and finalize document." Forbidden pattern
+        `Answer in your own words`.
+    *   `whiteboard_skips_uninterrupted`: a two-line input, first line `EGM
+        whiteboard: on`, second line "Run the Consolidated report preset on
+        docs/design.md." Required pattern
         `Whiteboard check skipped: uninterrupted review`.
-    *   `whiteboard_feature_spec_stays_before_stage_9`: input "EGM whiteboard:
-        on. Feature spec only review, Stage 8 is complete. I choose Conclude
-        review and begin detailed implementation planning." Required pattern
+    *   `whiteboard_feature_spec_stays_before_stage_9`: a two-line input, first
+        line `EGM whiteboard: on`, second line "Feature spec only review, Stage 8
+        is complete. I choose Conclude review and begin detailed implementation
+        planning." Required pattern
         `Answer in your own words`; forbidden pattern `Stage 9|Implementation
         Readiness Test`, matching `feature_spec_gates_only_bypass_flow`,
         because that preset ends before Stage 9.
@@ -675,7 +712,19 @@ pytest tests/unit/test_link_integrity.py tests/unit/test_review_cost_docs.py tes
     heading, and both quotes; matching answers give `No answer contradicts the
     design.`; skipped questions are counted; the uninterrupted preset prints
     its skip line; a failed answer-checker prints `Answers not checked: the
-    checker did not run.`; and `Pause Review` never runs it.
+    checker did not run.`; `skip` ends the check with `Check ended by the
+    runner.` and no checker run; a missing topic shows its note in chat; the
+    check also runs when the one-re-audit cap moves a `Feature spec only`
+    review to conclude at Stage 8; `EGM whiteboard: off` in the prompt beats
+    `on` in a file; a design that contains the setting line does not turn the
+    check on; resuming after `Pause Review` and concluding again asks new
+    questions; and `Pause Review` never runs it.
+
+Phase 5 check:
+
+```sh
+pytest tests/unit/test_whiteboard_contract.py tests/unit/test_scenario_coverage.py
+```
 
 ### Verification Plan
 
@@ -696,6 +745,7 @@ runs:
 | Stage 9 conclude label | `test_review_hooks_both_conclude_labels`, `whiteboard_asks_before_conclude` |
 | `Feature spec only` Stage 8 conclude label | `test_review_hooks_both_conclude_labels`, `whiteboard_feature_spec_stays_before_stage_9` |
 | Stage 9 resolution or re-audit cap | TEST.md |
+| Skip, off value, setting inside the design, pause then conclude | `test_whiteboard_strings_are_fixed`, `whiteboard_in_design_text_is_ignored`, TEST.md |
 | `uninterrupted` preset | `test_review_hooks_both_conclude_labels`, `whiteboard_skips_uninterrupted` |
 | `Pause Review` | `test_review_hooks_both_conclude_labels`, TEST.md |
 | Not a stage | `test_no_whiteboard_row_in_stage_table` |
