@@ -5,6 +5,7 @@
 - **Date:** 2026-12-05
 - **Tracking:** #606 (local agent installer; Antigravity is an initial host)
 - **Related:** #272 (closed as completed on 2026-11-13)
+- **Install guide coordination:** #643 / PR #648
 
 ## Problem and goals
 
@@ -55,6 +56,10 @@ Goals:
   path. Provide a supported path to the allowlisted runtime.
 - Update the App and IDE manual instructions to copy the extracted runtime
   contents rather than a separately maintained list of repository files.
+- Coordinate the documentation edits with #643 / PR #648, which is making the
+  harness guide the canonical install reference. This proposal changes the
+  Antigravity source and path; it does not duplicate the guide-consolidation
+  work.
 - Keep the top-level logo reference valid and bundled in both runtime targets.
   Validate it in `scripts/pack_plugin.py` so missing or unbundled paths fail the
   build.
@@ -136,7 +141,8 @@ checkout itself passes strict validation.
 
 This proposal changes no manifests, packaging code, installation instructions,
 release artifacts, or support claims. After maintainers align the scope with
-open issue #606 and the design is reviewed, an implementation PR may:
+open issue #606 and coordinate with the install-guide work in #643 / PR #648,
+an implementation PR may:
 
 1. Verify the top-level logo is included in both runtime packages and reject a
    missing or unbundled logo path in the packager.
