@@ -848,6 +848,105 @@ def build_diff_context(
   return "\n".join(sections), omitted
 
 
+def build_artifact_coverage_report(
+    files: Sequence[Mapping[str, Any]],
+    *,
+    head_sha: str,
+    omitted_files: Sequence[str] = (),
+    stop_reason: str = "",
+    error: str = "",
+) -> dict[str, Any]:
+  """Records artifact-only coverage. An omitted patch is never a clean review."""
+  omitted = [str(note).strip() for note in omitted_files if str(note).strip()]
+  omitted_paths = {note.split(" (", 1)[0].strip() for note in omitted}
+  reviewed: list[str] = []
+  for item in files:
+    name = str(item.get("filename") or "").strip()
+    if name and name not in omitted_paths and name not in reviewed:
+      reviewed.append(name)
+  reason = str(stop_reason)
+  if str(error).strip():
+    status = "failed"
+  elif reason.startswith("SKIP") or reason in {"skip", "NO_MATCHING_OPEN_PR"}:
+    status = "skipped"
+  elif omitted or not reviewed:
+    status = "incomplete"
+  else:
+    status = "completed"
+  return {
+      "artifact_only": True,
+      "head_sha": head_sha,
+      "status": status,
+      "counts_as_clean_review": status == "completed",
+      "reviewed_files": reviewed,
+      "omitted": omitted,
+      "stop_reason": stop_reason,
+      "error": error,
+  }
+
+
+def match_pinned_findings(
+    previous: Sequence[Mapping[str, Any]],
+    current: Sequence[Mapping[str, Any]],
+    *,
+    current_coverage: Mapping[str, Any],
+) -> dict[str, Any]:
+  """Matches findings across heads. An uncertain pair stays unresolved."""
+  def identity(finding: Mapping[str, Any]) -> tuple[str, str, str] | None:
+    path = str(finding.get("path") or "").strip()
+    summary = " ".join(str(finding.get("summary") or "").lower().split()).rstrip(".")
+    evidence = str(finding.get("evidence_sha") or "").strip()
+    if not path or not summary or not evidence:
+      return None
+    digest = hashlib.sha256(f"{path}\n{summary}".encode()).hexdigest()[:12]
+    return f"f-{digest}", path, evidence
+
+  def index(findings: Sequence[Mapping[str, Any]]):
+    pinned: dict[str, tuple[str, str]] = {}
+    loose: list[Mapping[str, Any]] = []
+    paths: set[str] = set()
+    for item in findings:
+      path = str(item.get("path") or "").strip()
+      if path:
+        paths.add(path)
+      ident = identity(item)
+      if ident is None:
+        loose.append(item)
+      else:
+        pinned.setdefault(ident[0], (ident[1], ident[2]))
+    return pinned, loose, paths
+
+  old, old_loose, _old_paths = index(previous)
+  new, new_loose, new_paths = index(current)
+  reviewed = set(current_coverage.get("reviewed_files") or ())
+  complete = current_coverage.get("status") == "completed" and current_coverage.get("counts_as_clean_review") is True
+  persisted: list[dict[str, str]] = []
+  resolved: list[dict[str, str]] = []
+  unresolved: list[dict[str, str]] = []
+  for finding_id, (path, evidence) in old.items():
+    if finding_id in new:
+      persisted.append({
+          "finding_id": finding_id,
+          "path": path,
+          "previous_evidence_sha": evidence,
+          "current_evidence_sha": new[finding_id][1],
+      })
+    elif complete and path in reviewed and path not in new_paths:
+      resolved.append(
+          {"finding_id": finding_id, "path": path, "evidence_sha": evidence}
+      )
+    else:
+      unresolved.append(
+          {"finding_id": finding_id, "path": path, "reason": "uncertain"}
+      )
+  unresolved.extend({
+      "finding_id": "",
+      "path": str(item.get("path") or "").strip(),
+      "reason": "unpinned",
+  } for item in (*old_loose, *new_loose))
+  return {"persisted": persisted, "resolved": resolved, "unresolved": unresolved}
+
+
 def _neutralize_bare_mentions(text: str) -> str:
   """Wraps bare @user and @org/team handles in backticks to block ping abuse."""
   # Fenced blocks are split out first: a stray single backtick inside one
