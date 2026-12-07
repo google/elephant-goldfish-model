@@ -79,8 +79,8 @@ def test_openai_submission_metadata_and_assets() -> None:
   extension = read_json("plugin.json")["extensions"]["com.openai"]
   codex = read_json(".codex-plugin/plugin.json")
   assert extension["interface"] == codex["interface"]
-  assert extension["requires_local_executor"] is True
-  assert codex["requires_local_executor"] is True
+  assert not extension.get("requires_local_executor")
+  assert not codex.get("requires_local_executor")
   assert codex["author"] == read_json("plugin.json")["author"]
   interface = extension["interface"]
   for field, limit in (
@@ -248,6 +248,19 @@ def test_claude_permissions_remain_under_user_control() -> None:
   assert not (ROOT / "hooks/hooks.json").exists()
 
 
+def test_antigravity_delegation_requires_direct_dispatch() -> None:
+  """Antigravity plugin subagents need the root agent to dispatch reviewers."""
+  guide = (ROOT / "docs/harnesses.md").read_text(encoding="utf-8")
+  assert (
+      "| Antigravity CLI (`agy`) | `invoke_subagent` | Yes | EGM plugin personas "
+      "require direct dispatch |" in guide)
+  assert "direct parallel dispatch" in guide
+  assert (
+      "For `egm-bootstrap` on `agy`, use sequential execution so the root "
+      "agent can dispatch scouts and write the contracts itself."
+      in " ".join(guide.split()))
+
+
 def test_claude_manifest_agents_and_shared_personas_resolve() -> None:
   paths = read_json(".claude-plugin/plugin.json")["agents"]
   assert all((ROOT / path).is_file() for path in paths)
@@ -259,6 +272,7 @@ def test_bundled_prompt_dependencies_and_harness_guides() -> None:
   assert (ROOT / "docs/claude.md").is_file()
   assert (ROOT / "docs/codex.md").is_file()
   assert (ROOT / "docs/muse.md").is_file()
+  assert (ROOT / "resources/execution_instructions.md").is_file()
   skills = list((ROOT / "skills").glob("*/SKILL.md"))
   for skill in skills:
     text = skill.read_text(encoding="utf-8")
@@ -266,6 +280,15 @@ def test_bundled_prompt_dependencies_and_harness_guides() -> None:
     targets = re.findall(r"\[Codex integration\]\(([^)]+)\)", text)
     assert len(targets) == 1
     assert (skill.parent / targets[0]).resolve() == ROOT / "docs/codex.md"
+    if skill.parent.name in {"egm-bootstrap", "egm-review"}:
+      assert "`resources/execution_instructions.md`" not in text
+      assert "`docs/harnesses.md`" not in text
+      assert "${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md" in text
+      exec_targets = re.findall(r"\[execution instructions\]\(([^)]+)\)", text)
+      assert len(exec_targets) == 1
+      assert (
+          skill.parent / exec_targets[0]
+      ).resolve() == ROOT / "resources/execution_instructions.md"
 
   prompts = skills + list((ROOT / "agents").glob("*.md"))
   for prompt in prompts:
