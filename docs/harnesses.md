@@ -146,8 +146,8 @@ approval.
 
 The
 [harness test record](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md#harness-test-record)
-lists each recorded run and links to its full report. Each row gives the
-install, brainstorm, draft, review, parent-turn isolation, and
+lists each recorded run. The full reports are in the PR descriptions. Each
+row gives the install, brainstorm, draft, review, parent-turn isolation, and
 instruction-file exclusion results in separate columns, and the record defines
 values such as `Not tested` and `Unverified`. The summary below explains those
 rows and does not replace them. It also covers harnesses whose evidence is in
