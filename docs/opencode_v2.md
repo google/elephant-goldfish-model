@@ -24,7 +24,7 @@ npm install --prefix /absolute/opencode-v2 @opencode/cli@2.4.5
 Require version `2.4.5` before launch.
 Inspect the generated `opencode.json` and `installation.json` before use.
 `installation.json` records package identity, the host version, the SHA-256 of `opencode.json`, and hashes of every bundled and plugin file.
-The configuration contains nine commands, eight reviewers, the `egm` primary agent, and the `egm-guard` plugin.
+The configuration contains eight commands, eight reviewers, the `egm` primary agent, and the `egm-guard` plugin.
 
 Start OpenCode from the project directory with the candidate configuration:
 
@@ -84,7 +84,7 @@ For each dispatch from `egm`, the guard:
 - removes `sessionID` and `background`;
 - replaces the result with an `EGM: incomplete review` notice unless the persona and every listed file were read in full, judged by the line ranges OpenCode reports for each read, and the reviewer ended with review text.
 - on OpenCode 2.3.0 and later, where the dispatch returns while the reviewer runs, makes that check when the reviewer's `<background-result>` reaches `egm`;
-- rejects `write` and `edit` calls from `egm` while the latest dispatch of any reviewer in the session is still running or incomplete.
+- rejects `write` and `edit` calls from `egm` while any reviewer dispatch in the session is still running or incomplete. If a reviewer also fails on retry, report it in the conversation because the guard blocks writing a `Failed Reviewers` entry in that session.
 
 For each reviewer request, the guard keeps the reviewer's own system prompt and the date and environment sources, drops every other instruction source (global, project, and nested `AGENTS.md`, configured instructions, MCP and skill guidance) and every synthetic message, and limits tools to `read` and `glob`.
 It checks reviewer reads on the resolved file, so symlinks to `.env` files or out of the project and the bundle are denied, even when project configuration or session rules allow more.
@@ -94,7 +94,7 @@ A `glob` path outside the project and the bundle is rejected.
 For `egm` itself, the generated rules ask before reading `.env` files or leaving the project. When a path inside the project resolves through a symlink to either, the guard asks as well.
 
 Reviewers deny `grep`: its permission resource is the search pattern, so read rules cannot apply to it.
-The primary agent asks before writes and shell commands, allows `question`, and allows only `egm` and `egm-*` skills.
+The primary agent asks before writes and shell commands, allows `question`, and allows only `egm-*` skills.
 
 ## Verification limits
 
@@ -113,6 +113,7 @@ Run the offline checks and the scripted native probe, which uses a local mock pr
 
 ```sh
 pytest tests/unit/test_opencode_adapter.py
+node --test tests/unit/opencode_v2_dispatch.test.mjs
 python tests/integration/opencode_v2_native_probe.py \
   --source . --opencode /absolute/opencode-v2/node_modules/.bin/opencode --output /tmp/egm-opencode-v2-probe
 ```
@@ -121,7 +122,7 @@ Choose an output path that does not exist. A passing probe does not establish li
 
 ## Interface sources
 
-Reviewed on 2026-11-09 against OpenCode 2.4.5:
+Reference material for the OpenCode 2.4.5 interface:
 
 - [Configuration and precedence](https://opencode.ai/docs/config/)
 - [Agents](https://opencode.ai/docs/agents/)

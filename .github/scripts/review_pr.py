@@ -79,11 +79,11 @@ LEADING_LABEL_PREFIX_RE = re.compile(
     r")(?:\*\*)?\s*:\s*",
     re.IGNORECASE,
 )
+WORD_JOINER = "\u2060"
 BARE_MENTION_RE = re.compile(
-    r"(?<![\w`])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
+    r"(?<![A-Za-z0-9_])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
 )
-INLINE_CODE_SPLIT_RE = re.compile(r"(`[^`]+`)")
-FENCED_CODE_SPLIT_RE = re.compile(r"(```.*?```)", re.DOTALL)
+BACKTICK_RUN_RE = re.compile(r"`+")
 HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@")
 
 TRUSTED_REVIEW_ASSOCIATIONS: frozenset[str] = frozenset({
@@ -849,18 +849,8 @@ def build_diff_context(
 
 
 def _neutralize_bare_mentions(text: str) -> str:
-  """Wraps bare @user and @org/team handles in backticks to block ping abuse."""
-  # Fenced blocks are split out first: a stray single backtick inside one
-  # (e.g. prose about shell quoting) would otherwise pair with an unrelated
-  # backtick later in the text, and everything in between, including a
-  # real bare mention, would be misclassified as inline code and skipped.
-  fenced_parts = FENCED_CODE_SPLIT_RE.split(text)
-  for idx in range(0, len(fenced_parts), 2):
-    parts = INLINE_CODE_SPLIT_RE.split(fenced_parts[idx])
-    for inner_idx in range(0, len(parts), 2):
-      parts[inner_idx] = BARE_MENTION_RE.sub(r"`@\1`", parts[inner_idx])
-    fenced_parts[idx] = "".join(parts)
-  return "".join(fenced_parts)
+  """Inserts U+2060 after @ handles to prevent GitHub mentions."""
+  return BARE_MENTION_RE.sub(rf"@{WORD_JOINER}\1", text)
 
 
 def sanitize_comment_body(text: str) -> str:
@@ -932,7 +922,12 @@ def format_inline_comment_body(item: Mapping[str, Any]) -> str:
   suggestion = str(item.get("suggestion", "")).strip("\n")
   suggestion_lines = suggestion.splitlines() if suggestion else []
   if suggestion and len(suggestion_lines) <= 5:
-    text += f"\n\n```suggestion\n{suggestion}\n```"
+    longest_backticks = max(
+        (len(match.group(0)) for match in BACKTICK_RUN_RE.finditer(suggestion)),
+        default=0,
+    )
+    fence = "`" * max(3, longest_backticks + 1)
+    text += f"\n\n{fence}suggestion\n{suggestion}\n{fence}"
   return text
 
 
@@ -940,7 +935,7 @@ def _format_fallback_bullet(
     path: str, line_num: int, comment_body: str
 ) -> str:
   """Formats an unanchored finding for the top-level review summary Markdown."""
-  body_no_suggestion = re.sub(r"```suggestion\b", "```", comment_body)
+  body_no_suggestion = re.sub(r"(`{3,})suggestion\b", r"\1", comment_body)
   lines = body_no_suggestion.splitlines()
   indented = "\n".join(
       line if idx == 0 else f"  {line}" for idx, line in enumerate(lines)
