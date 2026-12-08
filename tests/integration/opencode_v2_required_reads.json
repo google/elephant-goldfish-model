@@ -1,0 +1,31 @@
+{
+  "brainstorm": {
+    "egm-design": ["agents/design_critic.md"],
+    "egm-codebase-details": ["agents/codebase_details.md"],
+    "egm-zoom-out": ["agents/zoom_out.md"],
+    "egm-comprehension": ["agents/comprehension.md"],
+    "egm-implementation-readiness": ["agents/implementation_readiness.md"],
+    "egm-structural": ["agents/structural.md"],
+    "egm-inventive-catalyst": ["agents/inventive_catalyst.md"]
+  },
+  "5": {
+    "egm-zoom-out": ["agents/zoom_out.md","resources/document_standards/zoom-out-standard.md"],
+    "egm-inventive-catalyst": ["agents/inventive_catalyst.md"]
+  },
+  "6": {
+    "egm-comprehension": ["agents/comprehension.md"]
+  },
+  "7": {
+    "egm-design": ["agents/design_critic.md","resources/document_standards/feature-spec-standard.md"],
+    "egm-structural": ["agents/structural.md","resources/document_standards/feature-spec-standard.md"],
+    "egm-style": ["agents/style.md"]
+  },
+  "8": {
+    "egm-zoom-out": ["agents/zoom_out.md","resources/document_standards/zoom-out-standard.md"]
+  },
+  "9": {
+    "egm-implementation-readiness": ["agents/implementation_readiness.md","resources/document_standards/implementation-readiness-standard.md"],
+    "egm-codebase-details": ["agents/codebase_details.md","resources/document_standards/implementation-readiness-standard.md"],
+    "egm-style": ["agents/style.md"]
+  }
+}
