@@ -3,10 +3,8 @@
 You are assisting development in the EGM repository.
 
 Before opening an issue or posting GitHub feedback, follow the
-[contributor guidance](CONTRIBUTING.md#issues-and-review-comments).
-When filing through the CLI or API, use the matching
-[issue template](.github/ISSUE_TEMPLATE), explicitly set its native issue
-type, and read back the title, type, and body after creation.
+[contributor guidance](CONTRIBUTING.md#issues-and-review-comments) and the
+[issue intake rules](#issue-intake) below.
 
 ## Contribution Boundaries
 
@@ -59,13 +57,14 @@ type, and read back the title, type, and body after creation.
 
 ## Issue Intake
 
-* **Required Fields**: Each form in `.github/ISSUE_TEMPLATE/` marks the fields
-  triage needs as required. When filing through the CLI or API, use the form's
-  field labels as headings and fill each required field. Remove secrets and
-  private project data from supporting evidence.
+* **Required Fields**: Each form in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE)
+  marks the fields triage needs as required. When filing through the CLI or API,
+  use the matching form's field labels as headings and fill each required field.
+  Remove secrets and private project data from supporting evidence.
 * **Verify Native Type**: Each form sets a native issue type (`Bug`, `Feature`,
-  `Task`). After filing through the CLI or API, read the type back. Set it when
-  authorized and report any permission failure.
+  `Task`). Explicitly set the matching native issue type when filing through the
+  CLI or API, then read the title, type, and body back after creation. Report
+  any permission failure if you cannot set the type.
 * **Request Specific Gaps**: When an issue lacks a required field, comment naming
   the exact missing field and what would satisfy it. Do not restate the whole form.
 * **No Auto Closure**: Never close, lock, or mark an issue as not planned because

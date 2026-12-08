@@ -33,6 +33,7 @@ DOCS_LINKING_TEMPLATES = (
     "ACCESSIBILITY.md",
     "docs/getting_started.md",
 )
+IGNORED_DIRS = {".git", ".astro", ".venv", "node_modules", "dist", "__pycache__"}
 
 
 def form(name: str) -> dict:
@@ -45,7 +46,7 @@ def fields(name: str) -> list:
 
 def test_only_yaml_forms_and_chooser_config_exist() -> None:
   assert {p.name for p in TEMPLATE_DIR.iterdir()} == set(FORMS) | {"config.yml"}
-  assert yaml.safe_load((TEMPLATE_DIR / "config.yml").read_text())[
+  assert yaml.safe_load((TEMPLATE_DIR / "config.yml").read_text(encoding="utf-8"))[
       "blank_issues_enabled"] is False
 
 
@@ -55,11 +56,15 @@ def test_forms_keep_native_type_and_required_core_fields(
   data = form(name)
   assert data["name"] and data["description"]
   assert data["type"] == issue_type
-  for item in fields(name):
+  form_fields = fields(name)
+  assert len(form_fields) >= 3
+  ids = [item["id"] for item in form_fields]
+  assert len(ids) == len(set(ids)), f"{name}: duplicate field ids"
+  for item in form_fields:
     assert item["type"] == "textarea"
     assert item["id"] and item["attributes"]["label"]
     assert isinstance(item["validations"]["required"], bool)
-  assert all(item["validations"]["required"] for item in fields(name)[:3])
+  assert all(item["validations"]["required"] for item in form_fields[:3])
 
 
 def test_bug_evidence_is_optional_and_sanitized() -> None:
@@ -79,7 +84,20 @@ def test_feature_inquiry_keeps_design_gates() -> None:
 @pytest.mark.parametrize("doc", DOCS_LINKING_TEMPLATES)
 def test_docs_link_to_existing_forms(doc: str) -> None:
   text = (ROOT / doc).read_text(encoding="utf-8")
-  referenced = set(re.findall(r"template=([\w.]+)", text))
-  referenced |= set(re.findall(r"ISSUE_TEMPLATE/([\w.]+)", text))
+  referenced = set(re.findall(r"template=([\w.-]*[\w-])", text))
+  referenced |= set(re.findall(r"ISSUE_TEMPLATE/([\w.-]*[\w-])", text))
   assert referenced, f"{doc} should link to an issue form"
   assert referenced <= set(FORMS), referenced
+
+
+def test_all_markdown_docs_use_existing_forms() -> None:
+  for path in sorted(ROOT.rglob("*.md")):
+    if any(part in IGNORED_DIRS for part in path.relative_to(ROOT).parts):
+      continue
+    text = path.read_text(encoding="utf-8")
+    referenced = set(re.findall(r"template=([\w.-]*[\w-])", text))
+    referenced |= set(re.findall(r"ISSUE_TEMPLATE/([\w.-]*[\w-])", text))
+    assert referenced <= set(FORMS), (
+        f"{path.relative_to(ROOT)} references unknown issue templates: "
+        f"{sorted(referenced - set(FORMS))}"
+    )
