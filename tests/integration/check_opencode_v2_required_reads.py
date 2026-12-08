@@ -16,7 +16,7 @@ INVENTORY = Path(__file__).with_name("opencode_v2_required_reads.json")
 def tool_records(export: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {"name": part.get("name"), **part.get("state", {})}
-        for message in export["messages"] if message.get("type") == "assistant"
+        for message in export.get("messages", []) if message.get("type") == "assistant"
         for part in message.get("content", []) if part.get("type") == "tool"
     ]
 

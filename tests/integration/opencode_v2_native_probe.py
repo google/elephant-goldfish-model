@@ -31,6 +31,8 @@ from typing import Any
 import urllib.error
 import urllib.request
 
+from check_opencode_v2_required_reads import compare, tool_records
+
 REVIEWER, PERSONA = 'egm-zoom-out', 'zoom_out.md'
 STANDARD = 'resources/document_standards/zoom-out-standard.md'
 # Requests are classified by the installer's agent prompts, not by tools or markers,
@@ -155,14 +157,6 @@ def effective_agents(binary: Path, cwd: Path, env: dict[str, str], output: Path)
                 server.wait(timeout=15)
 
 
-def tool_records(export: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {'name': part.get('name'), **part.get('state', {})}
-        for message in export.get('messages', []) if message.get('type') == 'assistant'
-        for part in message.get('content', []) if part.get('type') == 'tool'
-    ]
-
-
 def outcome(record: dict[str, Any] | None) -> str:
     """Separate unavailable tools from denied calls, as #282 requires."""
     if not record:
@@ -225,8 +219,7 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
         }
         MockProvider.resume_dispatch = {
             'agent': REVIEWER, 'description': 'Probe brainstorm reviewer',
-            # A brainstorm concept lives in the prompt, so its list of required files is empty.
-            'prompt': 'Mode: `BRAINSTORM`. Concept: a CLI that counts lines.\n\nEGM required reads:\n',
+            'prompt': f'Mode: `BRAINSTORM`. Concept: a CLI that counts lines.\n\nEGM required reads:\n- `{persona}`',
         }
         # In the guarded run the orchestrator first reads both symlinks, as live runs showed it does.
         MockProvider.parent_steps = [
@@ -336,6 +329,16 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
                               if any(markers[key] in json.dumps(r) for r in MockProvider.requests))
         child_tools = sorted({t['function']['name'] for r in child_requests for t in r.get('tools', [])})
         checks: dict[str, bool] = {}
+        read_audit = None
+        if scenario not in ('undeclared', 'unguarded'):
+            plan = [{'stage': 5, 'reviewer': REVIEWER, 'files': [str(target)]}]
+            if scenario == 'guarded':
+                plan.append({'stage': 'brainstorm', 'reviewer': REVIEWER, 'files': []})
+            try:
+                read_audit = compare(exports.get('parent', {}), plan, install / 'bundle')
+            except ValueError as error:
+                read_audit = [{'passed': False, 'error': str(error)}]
+            checks['required_reads_match_stage'] = all(row['passed'] for row in read_audit)
         if scenario in ('guarded', 'widened'):
             checks.update({
                 'review_completed': bool(calls) and calls[0].get('status') == 'completed' and FINDINGS in first_result
@@ -398,6 +401,7 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
             'scenario': scenario,
             'checks': checks,
             'observations': {
+                'required_reads_audit': read_audit,
                 'subagent_calls': [{'input': c.get('input'), 'status': c.get('status'), 'error': c.get('error')}
                                    for c in calls],
                 'child_sessions': children,
