@@ -71,7 +71,7 @@ const declaredReads = (prompt: unknown) => {
   for (const line of lines.map((value) => value.trim())) {
     const bullet = /^[-*]\s+[`"']?(.+?)[`"']?$/.exec(line)
     if (bullet) paths.push(bullet[1].trim())
-    else if (line || paths.length) break
+    else if (line) return undefined
   }
   return paths
 }
@@ -165,6 +165,8 @@ export default {
       else open.get(sessionID)?.delete(dispatch)
     }
     const incomplete = async (child: string | undefined, { agent, prompt }: Review) => {
+      const reads = declaredReads(prompt)
+      if (!reads) return ["had no valid required reads declaration"]
       const ranges = new Map<string, [number, number][]>()
       let finalText = ""
       if (child) {
@@ -182,7 +184,7 @@ export default {
         }
       }
       // The orchestrator may list the persona too; report each file once.
-      const required = new Map([reviewers[agent], ...(declaredReads(prompt) ?? [])].map((path) => [real(path) ?? path, path]))
+      const required = new Map([reviewers[agent], ...reads].map((path) => [real(path) ?? path, path]))
       const missing = [...required].filter(([target]) => {
         const total = lineCount(target)
         return total === 0 || !covers(ranges.get(target) ?? [], total)
@@ -202,7 +204,10 @@ export default {
       const agent = session?.agent
       if (!isReviewer(agent)) return undefined
       const first = (await ctx.session.context({ sessionID: child })).find((message: any) => message.type === "user")
-      return { agent, prompt: first?.text ?? "" }
+      const prompt = first?.text ?? (Array.isArray(first?.content)
+        ? first.content.filter((part: any) => part.type === "text").map((part: any) => part.text ?? "").join("\n")
+        : "")
+      return { agent, prompt }
     }
     // OpenCode 2.3.0 and later run reviewers in the background and deliver each one's last reply to
     // the orchestrator as a <background-result> message, so the review is checked when it arrives.
@@ -222,7 +227,7 @@ export default {
         }
         if (!reasons.length) continue
         const open = `<background-result kind="subagent" sessionID="${child}" state="${state}"${rest}>`
-        checked = checked.replace(block, `${open}\n${noticeFor(review.agent, reasons)}\n</background-result>`)
+        checked = checked.replace(block, () => `${open}\n${noticeFor(review.agent, reasons)}\n</background-result>`)
       }
       return checked
     }
@@ -352,7 +357,7 @@ export default {
         const roots = await rootsOf(event.sessionID)
         const escapes = resources.some((resource) => {
           const requested = resolve(resource, directory)
-          const inside = [directory, ctx.location?.project?.directory, bundle].some((root) => root && within(requested, root))
+          const inside = [directory, ctx.location?.project?.directory, bundle, ...roots].some((root) => root && within(requested, root))
           return inside && !allowedFile(requested, directory, roots)
         })
         if (escapes) {
