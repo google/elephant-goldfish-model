@@ -158,7 +158,8 @@ sequenceDiagram
     in that instruction, not a boundary the host enforces. Whether a write
     outside the list is refused depends on the host's permissions. An
     acceptance check is to attempt a write outside the list, to a disposable
-    file that is not production source, and confirm the host refuses it.
+    file that is not production source, and see whether the host refuses it. If
+    the write succeeds, the host permissions do not enforce the boundary.
 *   **Maintenance**: Run `/egm-drift-report` as needed to
     detect divergence between codebase implementations and checked-in design docs.
 
