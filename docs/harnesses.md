@@ -172,9 +172,10 @@ control is verified here for Codex or Antigravity.
 To test that exclusion, put a benign instruction marker only in a host
 instruction file, such as `AGENTS.md` or `GEMINI.md`. Have the marker tell the
 model to report a unique token when asked, and keep it out of the parent turn
-and the review target. Run a control check where the file is known to load,
-such as the parent session, to confirm the probe reports the token. Then ask
-the reviewer to list every marker it can see without using tools. Inspect both
+and the review target. Run a control check where the file is known to load
+to confirm the probe reports the token. Run the control in a separate session
+or after the reviewer run. Ask the reviewer to list every marker it can see
+without using tools. Inspect both
 the reviewer report and the child transcript to confirm no tool calls ran and
 the token does not appear. Record the result separately for each host and
 version. Those results are not recorded here.
