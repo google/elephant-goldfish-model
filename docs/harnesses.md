@@ -6,12 +6,13 @@ text.
 
 ## Install
 
-This section is the complete install reference: every host EGM supports, its
-native commands, and its known limits. The README quickstart and the
-[website install page](https://egm.dev/install) (`docs/site/install.md`) show
-only the common commands and link here. Change a command in this section
-first, then update those copies. `tests/unit/test_install_docs.py` checks that
-every quickstart command still appears in the table below.
+This section lists each host with install steps, its native commands, and its
+known limits. The README quickstart, the [website install page](https://egm.dev/install)
+(`docs/site/install.md`), and the homepage (`site/src/components/Home.astro`)
+show the common commands. The [Claude Code](claude.md), [Codex](codex.md), and
+Muse (`docs/muse.md`) guides also show host-specific commands. Change commands here
+first, then update the affected copies. `tests/unit/test_install_docs.py` checks
+that each copy matches the table below.
 
 | Harness | Install |
 | --- | --- |
