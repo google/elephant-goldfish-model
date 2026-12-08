@@ -4,6 +4,10 @@
 *   **Status:** Current
 *   **Date:** 2026-06-29
 
+The [current bootstrap skill](../../skills/egm-bootstrap/SKILL.md) writes
+formatted Markdown directly and records verification commands for the reader.
+Its execution constraints supersede the formatter steps in this design.
+
 --------------------------------------------------------------------------------
 
 ## 1. Overview & Problem Statement
