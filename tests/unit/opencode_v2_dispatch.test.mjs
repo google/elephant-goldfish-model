@@ -12,7 +12,7 @@ const bundle = fileURLToPath(new URL("../../", import.meta.url))
 const standard = fileURLToPath(new URL("../../resources/document_standards/feature-spec-standard.md", import.meta.url))
 const lines = readFileSync(persona, "utf8").trimEnd().split("\n").length
 
-async function fixture() {
+async function fixture(savedMessage) {
   const tool = {}, session = {}
   const options = { primary: "egm", bundle, reviewers: { reviewer: persona }, agents: { reviewer: {} } }
   await guard.setup({
@@ -21,8 +21,10 @@ async function fixture() {
     agent: { transform() {} }, permission: { hook() {} },
     tool: { hook(name, fn) { tool[name] = fn } },
     session: {
-      hook(name, fn) { session[name] = fn }, get: async () => ({}),
-      context: async () => [{ type: "assistant", content: [
+      hook(name, fn) { session[name] = fn },
+      get: async () => savedMessage ? { agent: "reviewer" } : {},
+      context: async () => [...(savedMessage ? [{ type: "user", ...savedMessage }] : []), {
+        type: "assistant", content: [
         { type: "text", text: "Review complete" },
         { type: "tool", name: "read", state: { status: "completed", input: { path: persona },
           content: [{ type: "text", text: `Read file ${persona}, lines 1-${lines}` }] } },
@@ -45,6 +47,21 @@ async function fixture() {
     write: (name) => tool["execute.before"]({ ...parent, tool: name }),
   }
 }
+
+for (const [name, savedMessage] of [
+  ["native text", { text: "EGM required reads:" }],
+  ["text parts", { content: [{ type: "text", text: "EGM required reads:" }] }],
+]) {
+  test(`a restored reviewer prompt supports ${name}`, async () => {
+    const guard = await fixture(savedMessage)
+    assert.match(await guard.finish("restored"), /\nreview\n/)
+  })
+}
+
+test("a restored review without a required-read declaration is incomplete", async () => {
+  const guard = await fixture({ text: "Review the document." })
+  assert.match(await guard.finish("restored"), /no valid required reads declaration/)
+})
 
 test("each declared file is required even when bullets are separated by a blank line", async () => {
   const guard = await fixture()
