@@ -77,6 +77,10 @@ def test_install_preserves_resources_and_native_contract(tmp_path: Path) -> None
         ("*", "allow"), ("*.env", "ask"), ("*.env.*", "ask"), ("*.env.example", "allow"),
     ]
     assert set(primary["permission"]["task"]) == {"*", *set(config["agent"]) - {"egm"}}
+    skill_rules = primary["permission"]["skill"]
+    assert v1_read_effect(skill_rules, "other") == "deny"
+    for key in config["command"]:
+        assert v1_read_effect(skill_rules, key) == "allow", key
     assert "Omit task_id" in primary["prompt"]
     assert "foreground completion" in primary["prompt"]
 

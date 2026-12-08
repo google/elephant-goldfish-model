@@ -105,7 +105,7 @@ def _populate(destination: Path) -> Path:
             "*": "ask",
             "read": {"*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow"},
             "glob": "allow", "grep": "allow",
-            "skill": {"*": "deny", "egm-*": "allow"},
+            "skill": {"*": "deny", "egm": "allow", "egm-*": "allow"},
             "task": {"*": "deny", **{key: "allow" for key in agents}},
             "external_directory": {"*": "ask", f"{bundle}/**": "allow"},
         },
