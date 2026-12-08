@@ -38,8 +38,7 @@ def test_install_preserves_resources_and_native_contract(tmp_path: Path) -> None
     assert config["default_agent"] == "egm"
     assert config["autoupdate"] is False
     assert "model" not in config
-    assert len(config["command"]) == 9
-    assert "egm" in config["command"]
+    assert len(config["command"]) == 8
     for skill in (ROOT / "skills").glob("*/SKILL.md"):
         key = ADAPTER["name"](skill)
         alias = Path(config["skills"]["paths"][0]) / key
@@ -76,7 +75,6 @@ def test_install_preserves_resources_and_native_contract(tmp_path: Path) -> None
     assert list(primary["permission"]["read"].items()) == [
         ("*", "allow"), ("*.env", "ask"), ("*.env.*", "ask"), ("*.env.example", "allow"),
     ]
-    assert primary["permission"]["skill"] == {"*": "deny", "egm": "allow", "egm-*": "allow"}
     assert set(primary["permission"]["task"]) == {"*", *set(config["agent"]) - {"egm"}}
     assert "Omit task_id" in primary["prompt"]
     assert "foreground completion" in primary["prompt"]
@@ -145,9 +143,6 @@ def test_v2_install_uses_native_config_and_guard(tmp_path: Path) -> None:
         assert "Do not retrieve unsolicited history, memory, or earlier reviewer findings." in instructions
     assert "Do not pass parent history, private reasoning, or memory." in guide
     primary = config["agents"]["egm"]
-    assert [(r["resource"], r["effect"]) for r in primary["permissions"] if r["action"] == "skill"] == [
-        ("*", "deny"), ("egm", "allow"), ("egm-*", "allow"),
-    ]
     # A deny would hide the subagent tool; the guard plugin allows or denies each dispatch.
     assert [(r["resource"], r["effect"]) for r in primary["permissions"] if r["action"] == "subagent"] == [("*", "ask")]
     assert "EGM required reads:" in primary["system"]

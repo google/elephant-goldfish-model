@@ -23,7 +23,7 @@ REVIEWERS = (
 def name(path: Path) -> str:
     """Read the canonical name without a runtime YAML dependency."""
     header = path.read_text(encoding="utf-8").split("---", 2)[1]
-    match = re.search(r"^name: (egm(?:-[a-z-]+)?)$", header, re.MULTILINE)
+    match = re.search(r"^name: (egm-[a-z-]+)$", header, re.MULTILINE)
     if not match:
         raise ValueError(f"Missing canonical name: {path}")
     return match[1]
@@ -166,7 +166,7 @@ def v1_config(bundle, skills, commands, personas, context, reviewer_prompt, stag
             "*": "ask",
             "read": {"*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow"},
             "glob": "allow", "grep": "allow",
-            "skill": {"*": "deny", "egm": "allow", "egm-*": "allow"},
+            "skill": {"*": "deny", "egm-*": "allow"},
             "task": {"*": "deny", **{key: "allow" for key in agents}},
             "external_directory": {"*": "ask", f"{bundle}/**": "allow"},
         },
@@ -222,7 +222,7 @@ def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_pro
             ("read", "*", "allow"), ("read", "*.env", "ask"), ("read", "*.env.*", "ask"),
             ("read", "*.env.example", "allow"),
             ("glob", "*", "allow"), ("grep", "*", "allow"), ("question", "*", "allow"),
-            ("skill", "*", "deny"), ("skill", "egm", "allow"), ("skill", "egm-*", "allow"),
+            ("skill", "*", "deny"), ("skill", "egm-*", "allow"),
             # A deny would hide the subagent tool from the orchestrator. The guard plugin allows the
             # dispatches it has checked and denies the rest.
             ("subagent", "*", "ask"),
