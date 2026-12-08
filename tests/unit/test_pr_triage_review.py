@@ -292,11 +292,13 @@ def test_evaluate_sweep_gate_uses_author_association_dynamically() -> None:
 
 def test_sanitization_nonce_boundary_and_source_first_diff_packing() -> None:
   # Strips duplicate [High]: prefixes, BLUF labels, and neutralizes @mentions
-  # while keeping emails and backticked mentions intact.
+  # with U+2060 while keeping email addresses intact.
   cleaned = review_pr.sanitize_comment_body(
       "[High]: BLUF: Ping @google/egm-maintainers and `@alice` or ops@example.com"
   )
-  assert cleaned == "Ping `@google/egm-maintainers` and `@alice` or ops@example.com"
+  assert cleaned == (
+      "Ping @\u2060google/egm-maintainers and `@\u2060alice` or ops@example.com"
+  )
 
   formatted = review_pr.format_inline_comment_body({
       "severity": "Major",
@@ -350,9 +352,7 @@ def test_sanitization_nonce_boundary_and_source_first_diff_packing() -> None:
 
 def test_sanitize_comment_body_neutralizes_mention_after_stray_fence_backtick() -> None:
   # A lone backtick inside a fenced block (e.g. prose about shell quoting)
-  # used to pair with an unrelated backtick later in the comment, and
-  # everything between the two, including a real bare mention, was
-  # misclassified as inline code and left unneutralized.
+  # must not let a subsequent @mention survive unneutralized.
   text = (
       "```text\n"
       "Use the ` character for command substitution in shell.\n"
@@ -362,27 +362,14 @@ def test_sanitize_comment_body_neutralizes_mention_after_stray_fence_backtick() 
       "See the `review_pr.py` helper for details.\n"
   )
   cleaned = review_pr.sanitize_comment_body(text)
-  assert "`@malicious-admin`" in cleaned
-  assert "@malicious-admin please" not in cleaned
+  assert "@\u2060malicious-admin" in cleaned
+  assert "@malicious-admin" not in cleaned
 
-  # A mention that is genuinely inside a fenced block is left untouched.
+  # Mentions inside fenced blocks also get U+2060 without inserting backticks.
   fenced = "```text\n@someone writes code like this\n```\n"
-  assert "@someone writes code like this" in review_pr.sanitize_comment_body(
-      fenced
-  )
-
-
-@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
-def test_inline_code_spans_stay_within_a_paragraph(line_ending: str) -> None:
-  text = line_ending.join([
-      "The example contains a literal `",
-      "",
-      "Another paragraph starts with `",
-      "a multiline code span`.",
-  ])
-  assert [match[0] for match in review_pr.INLINE_CODE_RE.finditer(text)] == [
-      f"`{line_ending}a multiline code span`",
-  ]
+  cleaned_fenced = review_pr.sanitize_comment_body(fenced)
+  assert "@\u2060someone writes code like this" in cleaned_fenced
+  assert "`@" not in cleaned_fenced
 
 
 @pytest.mark.parametrize(("opening", "shorter", "closing"), [
@@ -392,24 +379,129 @@ def test_inline_code_spans_stay_within_a_paragraph(line_ending: str) -> None:
 def test_sanitize_comment_body_preserves_closed_fences(
     opening: str, shorter: str, closing: str
 ) -> None:
-  example = (
+  text = (
+      "Send the example to @docs-team:\n\n"
       f"{opening}text\n"
       "example = '@placeholder'\n"
       f"{shorter}\n"
       "other_example = '@example-team'\n"
       f"{closing}"
   )
-  text = f"Send the example to @docs-team:\n\n{example}"
   assert review_pr.sanitize_comment_body(text) == (
-      f"Send the example to `@docs-team`:\n\n{example}"
+      "Send the example to @\u2060docs-team:\n\n"
+      f"{opening}text\n"
+      "example = '@\u2060placeholder'\n"
+      f"{shorter}\n"
+      "other_example = '@\u2060example-team'\n"
+      f"{closing}"
   )
 
 
 def test_sanitize_comment_body_preserves_multi_backtick_inline_code() -> None:
   text = "Send ``--owner='@placeholder' `sample` `` to @docs-team for review."
   assert review_pr.sanitize_comment_body(text) == (
-      "Send ``--owner='@placeholder' `sample` `` to `@docs-team` for review."
+      "Send ``--owner='@\u2060placeholder' `sample` `` to @\u2060docs-team for review."
   )
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (
+            "indented_tilde_fence",
+            "Intro\n  ~~~\nx\n~~~\n@octocat\n~~~\nend",
+        ),
+        (
+            "indented_backtick_fence",
+            "Intro\n  ```\nx\n```\n@octocat\n```\nend",
+        ),
+        (
+            "tilde_fence_in_html_block",
+            "Intro\n<div>\n~~~\n@octocat\n~~~\n</div>",
+        ),
+        (
+            "backtick_fence_in_html_block",
+            "Intro\n<div>\n```\n@octocat\n```\n</div>",
+        ),
+        (
+            "html_block_paragraph_break",
+            "`\n@octocat\n<div>\n````\n- a\n``` `x`",
+        ),
+        (
+            "code_span_across_heading",
+            "`\n@octocat\n# Heading\n`",
+        ),
+        (
+            "code_span_across_list_item",
+            "`\n@octocat\n- item\n`",
+        ),
+        (
+            "code_span_across_thematic_break",
+            "`\n@octocat\n---\n`",
+        ),
+        (
+            "code_span_across_blockquote",
+            "`\n@octocat\n> quote\n`",
+        ),
+        (
+            "lone_cr_paragraph_break",
+            "`\r\r@octocat\r\r`",
+        ),
+        (
+            "escaped_backtick",
+            r"\` @octocat `",
+        ),
+        (
+            "backtick_in_html_attribute",
+            '<a title="`">@octocat`</a>',
+        ),
+        (
+            "accented_letter_before_at",
+            "café@octocat",
+        ),
+    ],
+)
+def test_sanitize_comment_body_neutralizes_markdown_mention_bypasses(
+    name: str, text: str
+) -> None:
+  del name
+  cleaned = review_pr.sanitize_comment_body(text)
+  assert "@\u2060octocat" in cleaned
+  assert "@octocat" not in cleaned
+
+
+def test_format_inline_comment_body_expands_suggestion_fence_for_backticks() -> None:
+  plain = review_pr.format_inline_comment_body({
+      "severity": "Major",
+      "summary": "Use helper",
+      "fix": "Call helper",
+      "suggestion": "value = `a`",
+  })
+  assert "\n\n```suggestion\nvalue = `a`\n```" in plain
+
+  fenced = review_pr.format_inline_comment_body({
+      "severity": "Major",
+      "summary": "Fix doc example",
+      "fix": "Close fence",
+      "suggestion": "```text\n@octocat\n```",
+  })
+  assert "\n\n````suggestion\n```text\n@octocat\n```\n````" in fenced
+
+  payload = review_pr.build_review_payload(
+      "abc1234",
+      [{
+          "severity": "Major",
+          "path": "README.md",
+          "line": 999,
+          "summary": "Fix doc example",
+          "fix": "Close fence",
+          "suggestion": "```text\n@octocat\n```",
+      }],
+      valid_right_lines={"README.md": {1}},
+      changed_paths={"README.md"},
+  )
+  assert "````suggestion" not in payload["body"]
+  assert "  ````\n  ```text\n  @octocat\n  ```\n  ````" in payload["body"]
 
 
 def test_parse_valid_right_lines_and_anchor_filtering() -> None:

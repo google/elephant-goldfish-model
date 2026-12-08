@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 import fnmatch
 import hashlib
@@ -79,15 +79,11 @@ LEADING_LABEL_PREFIX_RE = re.compile(
     r")(?:\*\*)?\s*:\s*",
     re.IGNORECASE,
 )
+WORD_JOINER = "\u2060"
 BARE_MENTION_RE = re.compile(
-    r"(?<![\w`])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
+    r"(?<![A-Za-z0-9_])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
 )
-INLINE_CODE_RE = re.compile(
-    r"(?<!`)(`+)(?!`)(?:(?!\r?\n[ \t]*\r?\n).)*?(?<!`)\1(?!`)",
-    re.DOTALL,
-)
-MARKDOWN_LINE_RE = re.compile(r"[^\r\n]+(?:\r\n?|\n)?|\r\n?|\n")
-FENCE_LINE_RE = re.compile(r"( {0,3})(`{3,}|~{3,})([^\r\n]*)")
+BACKTICK_RUN_RE = re.compile(r"`+")
 HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@")
 
 TRUSTED_REVIEW_ASSOCIATIONS: frozenset[str] = frozenset({
@@ -852,49 +848,9 @@ def build_diff_context(
   return "\n".join(sections), omitted
 
 
-def _fenced_code_spans(text: str) -> Iterator[tuple[int, int]]:
-  """Yields closed Markdown fence spans whose content can be left alone."""
-  opening: tuple[int, str, str] | None = None
-  for line in MARKDOWN_LINE_RE.finditer(text):
-    content = line[0].rstrip("\r\n")
-    fence = FENCE_LINE_RE.fullmatch(content)
-    if opening is not None:
-      start, indent, delimiter = opening
-      if fence and fence[2].startswith(delimiter) and not fence[3].strip(" \t"):
-        yield start, line.end()
-        opening = None
-        continue
-      # An indented fence may be in a list. Outdented prose can end that
-      # list, so do not preserve the candidate span across it.
-      if not content.strip() or content.startswith(indent):
-        continue
-      opening = None
-    if fence and (fence[2][0] == "~" or "`" not in fence[3]):
-      opening = (line.start(), fence[1], fence[2])
-
-
-def _neutralize_prose_mentions(text: str) -> str:
-  """Neutralizes handles outside inline code spans in a prose segment."""
-  parts = []
-  prose_start = 0
-  for code in INLINE_CODE_RE.finditer(text):
-    parts.extend((
-        BARE_MENTION_RE.sub(r"`@\1`", text[prose_start:code.start()]), code[0]
-    ))
-    prose_start = code.end()
-  parts.append(BARE_MENTION_RE.sub(r"`@\1`", text[prose_start:]))
-  return "".join(parts)
-
-
 def _neutralize_bare_mentions(text: str) -> str:
-  """Wraps bare @user and @org/team handles in backticks to block ping abuse."""
-  parts = []
-  prose_start = 0
-  for start, end in _fenced_code_spans(text):
-    parts.extend((_neutralize_prose_mentions(text[prose_start:start]), text[start:end]))
-    prose_start = end
-  parts.append(_neutralize_prose_mentions(text[prose_start:]))
-  return "".join(parts)
+  """Inserts U+2060 after @ handles to prevent GitHub mentions."""
+  return BARE_MENTION_RE.sub(rf"@{WORD_JOINER}\1", text)
 
 
 def sanitize_comment_body(text: str) -> str:
@@ -963,13 +919,15 @@ def format_inline_comment_body(item: Mapping[str, Any]) -> str:
   text = f"**[{severity}]**: {summary}." if summary else f"**[{severity}]**."
   if fix:
     text += f" {fix}."
-  # Recheck the assembled Markdown because the severity prefix and punctuation
-  # can change how its fences render.
-  text = _neutralize_bare_mentions(text)
   suggestion = str(item.get("suggestion", "")).strip("\n")
   suggestion_lines = suggestion.splitlines() if suggestion else []
   if suggestion and len(suggestion_lines) <= 5:
-    text += f"\n\n```suggestion\n{suggestion}\n```"
+    longest_backticks = max(
+        (len(match.group(0)) for match in BACKTICK_RUN_RE.finditer(suggestion)),
+        default=0,
+    )
+    fence = "`" * max(3, longest_backticks + 1)
+    text += f"\n\n{fence}suggestion\n{suggestion}\n{fence}"
   return text
 
 
@@ -977,7 +935,7 @@ def _format_fallback_bullet(
     path: str, line_num: int, comment_body: str
 ) -> str:
   """Formats an unanchored finding for the top-level review summary Markdown."""
-  body_no_suggestion = re.sub(r"```suggestion\b", "```", comment_body)
+  body_no_suggestion = re.sub(r"(`{3,})suggestion\b", r"\1", comment_body)
   lines = body_no_suggestion.splitlines()
   indented = "\n".join(
       line if idx == 0 else f"  {line}" for idx, line in enumerate(lines)
