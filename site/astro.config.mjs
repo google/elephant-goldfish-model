@@ -32,6 +32,7 @@ export default defineConfig({
     title: 'Elephant-Goldfish Model',
     description: 'Develop ideas with context and review documents with fresh eyes.',
     favicon: '/favicon.svg',
+    disable404Route: true,
     credits: false,
     expressiveCode: { defaultProps: { frame: 'none' }, styleOverrides: { borderRadius: '8px', borderColor: 'var(--md-sys-color-outline-variant)', codeBackground: 'var(--md-sys-color-surface-container-low)', frames: { shadowColor: 'transparent' } } },
     customCss: ['./src/styles/docs.css'],
