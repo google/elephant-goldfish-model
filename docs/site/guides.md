@@ -1,5 +1,5 @@
 ---
-title: Guides
+title: How-to guides
 description: Find the guide that answers your question.
 ---
 

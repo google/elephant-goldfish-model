@@ -64,7 +64,7 @@ export default defineConfig({
         { label: 'Document a codebase', slug: 'skills/egm-bootstrap' },
         { label: 'Check for drift', slug: 'skills/egm-drift-report' },
       ] },
-      { label: 'Guides', items: [
+      { label: 'How-to', items: [
         { label: 'Overview', slug: 'guides' },
         { label: 'Review a design doc', slug: 'guides/review-a-design-doc' },
       ] },

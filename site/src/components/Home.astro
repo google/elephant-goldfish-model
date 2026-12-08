@@ -12,8 +12,8 @@ const findings = [
 ];
 const startingPoints = [
   { title: 'Develop an idea', text: 'Work through the questions and write a brief.', href: '/getting-started' },
-  { title: 'Review a document', text: 'Choose reviewers and standards for a plan you already have.', href: '/skills/egm-review-loop' },
   { title: 'Review a design doc', text: 'Get a fresh AI review before you share it.', href: '/guides/review-a-design-doc' },
+  { title: 'Review another type of document', text: 'Choose reviewers and standards for a plan you already have.', href: '/skills/egm-review-loop' },
   { title: 'Check for drift', text: 'Compare software documentation with the current code.', href: '/skills/egm-drift-report' },
 ];
 const applications = [
@@ -58,7 +58,7 @@ const applications = [
     <h2>Where to start</h2>
     <p>Bring a class project, a design brief, a delivery plan, or a software design. Write down the goal, constraints, and decisions a reviewer needs to understand.</p>
     <a href="/guide">Read the guide</a>
-    <a href="/guides">Browse the guides</a>
+    <a href="/guides">Browse how-to guides</a>
   </div>
   <nav aria-label="Choose a starting point">
     {startingPoints.map(item => <a href={item.href}><div><h3>{item.title}</h3><p>{item.text}</p></div><Symbol name="arrow_forward" /></a>)}

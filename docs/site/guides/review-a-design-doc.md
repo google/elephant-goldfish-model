@@ -3,7 +3,7 @@ title: Review a design doc with AI before you share it
 description: Get a fresh AI review of a design doc or plan before you share it. Reviewers start from zero and report what is missing or unclear.
 ---
 
-## Which AI tools can review a design doc before I share it?
+## What can review a design doc before I share it?
 
 EGM is an open-source plugin for AI assistants. You develop a plan with an assistant that knows the background. Reviewers that do not see the conversation then read the plan and report what is missing or unclear.
 
@@ -76,32 +76,6 @@ EGM does that by starting fresh reviewers from zero. They report what is missing
 
 EGM is an open-source plugin that runs in Claude Code. It also runs in ChatGPT and Codex desktop, Codex CLI, Claude Cowork, and Antigravity.
 
-Claude Code:
-
-```sh
-claude plugin marketplace add google/elephant-goldfish-model
-claude plugin install egm@egm
-```
-
-Codex CLI:
-
-```sh
-codex plugin marketplace add google/elephant-goldfish-model
-codex plugin add egm@egm
-```
-
-Antigravity:
-
-```sh
-agy plugin install https://github.com/google/elephant-goldfish-model
-```
-
-Start a new session after installation.
-
-Claude Cowork: open the plugin panel and add the marketplace `google/elephant-goldfish-model`.
-
-ChatGPT and Codex desktop: open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
-
-Then review a plan or spec with `/egm-review`, followed by the path to your document. Review support differs between applications. Read the [install guide](/install) or [view the source](https://github.com/google/elephant-goldfish-model).
+Follow the [install guide](/install) for the commands, setup steps, and current application limits. Start a new session after installation, then review a plan or spec with `/egm-review` followed by the path to your document. You can also [view the source](https://github.com/google/elephant-goldfish-model).
 
 The license is Apache 2.0. This is not an officially supported Google product.

@@ -26,7 +26,7 @@ const starLabel = stars === null ? '' : stars < 1000 ? String(stars) : `${Math.r
     <nav class="links" aria-label="Site">
       <a href="/guide" aria-current={guideActive ? (pathname === '/guide' ? 'page' : 'location') : undefined}>Guide</a>
       <a href="/skills" aria-current={skillsActive ? (pathname === '/skills' ? 'page' : 'location') : undefined}>Skills</a>
-      <a href="/guides" aria-current={guidesActive ? (pathname === '/guides' ? 'page' : 'location') : undefined}>Guides</a>
+      <a href="/guides" aria-current={guidesActive ? (pathname === '/guides' ? 'page' : 'location') : undefined}>How-to</a>
     </nav>
     <Button class="github-link" size="sm" label={`EGM on GitHub${starLabel ? `, ${starLabel} stars` : ''}`} href={repo} target="_blank">
       <svg viewBox="0 0 16 16" aria-hidden="true">
