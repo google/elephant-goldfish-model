@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "subtree_index": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "summary": { "type": "string" },
+          "interface": { "type": "array", "items": { "type": "string" } },
+          "invariants": { "type": "array", "items": { "type": "string" } },
+          "side_effects": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["path", "summary"]
+      }
+    },
+    "incomplete": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "ranges": { "type": "array", "items": { "type": "string" } },
+          "reason": { "type": "string" }
+        },
+        "required": ["path", "ranges", "reason"]
+      }
+    }
+  },
+  "required": ["subtree_index"]
+}

@@ -1,0 +1,48 @@
+{
+  "name": "opencode-egm",
+  "version": "0.3.0",
+  "description": "OpenCode V2 plugin adapter for the Elephant-Goldfish Model (EGM), vendored from google/elephant-goldfish-model skills/agents/resources for OpenCode.",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "egm",
+    "elephant-goldfish-model",
+    "elephant-goldfish",
+    "ai-agents",
+    "coding-agents",
+    "spec-driven-development",
+    "design-review",
+    "code-review",
+    "llm",
+    "egm-lite"
+  ],
+  "author": "almazid-shisir",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/almazid-shisir/opencode-egm.git"
+  },
+  "homepage": "https://github.com/almazid-shisir/opencode-egm#readme",
+  "bugs": {
+    "url": "https://github.com/almazid-shisir/opencode-egm/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --experimental-strip-types tests/unit/opencode_plugin_harness.mjs .",
+    "validate": "node scripts/validate-bundle.mjs"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "@types/node": "^22.0.0"
+  }
+}
