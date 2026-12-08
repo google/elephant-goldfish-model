@@ -9,7 +9,8 @@
 
 Add a clean, human-only link to `https://egm.dev/install` on unsupported-harness stop paths.
 Keep normal workflow execution and generated artifacts free of external links.
-Enforce a no-fetch and zero-tracking-parameter invariant across all bundled plugin files with unit tests.
+Test that each fallback link has a no-fetch instruction and that `skills/`,
+`openai/skills/`, `agents/`, and `resources/` contain no `utm_*` parameters.
 
 ## The Problem
 
@@ -36,6 +37,8 @@ Query parameters such as `utm_*` in open-source skill text erode user trust and 
 - Add `egm.dev` links to normal workflow steps, chat footers, or generated Markdown artifacts.
 - Fork skill prose per harness or ask models to synthesize dynamic query parameters.
 - Change `egm.dev` website pages, analytics configuration, or plugin manifests.
+- Change the no-subagent branches in `egm-lite`. Its pre-implementation
+  fallback and final review stop are part of a separate engineering workflow.
 
 ## Critical User Journeys
 
