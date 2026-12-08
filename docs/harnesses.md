@@ -155,6 +155,15 @@ approval.
 
 ## Support Status & Contributing Other Harnesses
 
+The
+[harness test record](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md#harness-test-record)
+lists each recorded run. The full reports are in the PR descriptions. Each
+row gives the install, brainstorm, draft, review, parent-turn isolation, and
+instruction-file exclusion results in separate columns, and the record defines
+values such as `Not tested` and `Unverified`. The summary below explains those
+rows and does not replace them. It also covers harnesses whose evidence is in
+an issue or a design doc instead of a row.
+
 **Antigravity CLI**, **Claude Code**, and **Codex** pass automated installation
 and end-to-end workflow fixtures. Reviewer isolation evidence is narrower:
 parent-turn isolation and host-instruction exclusion are separate results.
