@@ -48,6 +48,11 @@ async function fixture(savedMessage, directory = process.cwd()) {
       return message.content
     },
     write: (name) => tool["execute.before"]({ ...parent, tool: name }),
+    // Start both hooks before awaiting either, matching parallel tool calls in one turn.
+    parallel(id, prompt = "EGM required reads:", writeTool = "write") {
+      const dispatch = tool["execute.before"]({ ...parent, id, tool: "subagent", input: { agent: "reviewer", prompt } })
+      return [dispatch, tool["execute.before"]({ ...parent, tool: writeTool })]
+    },
     async readPermission(path) {
       const event = { ...parent, action: "read", effect: "allow", resources: [path] }
       await permission.evaluate(event)
@@ -123,4 +128,28 @@ test("a sibling's success does not clear an incomplete review; a later retry can
   await guard.finish("a", "failed")
   await guard.finish("retry")
   await guard.write("write")
+})
+
+for (const writeTool of ["write", "edit"]) {
+  test(`a parallel ${writeTool} in the same turn is held while a dispatch validates`, async () => {
+    const guard = await fixture()
+    const [dispatch, write] = guard.parallel("a", "EGM required reads:", writeTool)
+    await assert.rejects(write, /reviewer is running/)
+    await dispatch
+  })
+}
+
+test("a rejected parallel dispatch cleans up its tentative hold without clearing earlier failures", async () => {
+  const guard = await fixture()
+  const [dispatch, write] = guard.parallel("a", "EGM required reads:\n- /nonexistent/egm-required.md")
+  await assert.rejects(write, /reviewer is running/)
+  await assert.rejects(dispatch, /required read is missing/)
+  await guard.write("write")
+
+  await guard.start("b")
+  await guard.finish("b", "failed")
+  const [failedRetry, blockedWrite] = guard.parallel("retry", "EGM required reads:\n- /nonexistent/egm-required.md")
+  await assert.rejects(blockedWrite, /reviewer is running/)
+  await assert.rejects(failedRetry, /required read is missing/)
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
 })

@@ -280,26 +280,33 @@ export default {
             "the stage requires the reviewer to read (target, standards, supplied reports); leave the list empty if there are none.",
         )
       }
-      // Fail before the reviewer runs rather than report an incomplete review afterwards.
-      const directory = await directoryOf(event.sessionID)
-      const roots = await rootsOf(event.sessionID)
-      for (const path of reads) {
-        if (!real(path) || !reviewerMayRead(path, directory, roots) || lineCount(path) === 0) {
-          throw new Error(`EGM: required read is missing, empty, an AGENTS.md file, or outside the project and the EGM bundle: ${path}`)
+      // A model can send the dispatch and a write as parallel calls in one turn, so hold writes
+      // before the first await below gives a parallel write hook a chance to run.
+      if (!live.has(event.sessionID)) live.set(event.sessionID, new Map())
+      if (!open.has(event.sessionID)) open.set(event.sessionID, new Set())
+      const pending = open.get(event.sessionID)!
+      const dispatch: Dispatch = { agent: event.input.agent, state: "running" }
+      pending.add(dispatch)
+      try {
+        // Fail before the reviewer runs rather than report an incomplete review afterwards.
+        const directory = await directoryOf(event.sessionID)
+        const roots = await rootsOf(event.sessionID)
+        for (const path of reads) {
+          if (!real(path) || !reviewerMayRead(path, directory, roots) || lineCount(path) === 0) {
+            throw new Error(`EGM: required read is missing, empty, an AGENTS.md file, or outside the project and the EGM bundle: ${path}`)
+          }
         }
+      } catch (error) {
+        pending.delete(dispatch)
+        throw error
       }
       // Every review is a fresh child: never resume a reviewer session.
       const { sessionID: _session, background: _background, ...input } = event.input
       event.input = input
-      if (!live.has(event.sessionID)) live.set(event.sessionID, new Map())
-      if (!open.has(event.sessionID)) open.set(event.sessionID, new Set())
-      const pending = open.get(event.sessionID)!
       // A retry replaces failures already known when it starts, never a sibling still in flight.
       for (const prior of pending) {
-        if (prior.agent === input.agent && prior.state === "incomplete") pending.delete(prior)
+        if (prior !== dispatch && prior.agent === input.agent && prior.state === "incomplete") pending.delete(prior)
       }
-      const dispatch: Dispatch = { agent: input.agent, state: "running" }
-      pending.add(dispatch)
       live.get(event.sessionID)!.set(event.id, dispatch)
     })
 
