@@ -166,7 +166,7 @@ def v1_config(bundle, skills, commands, personas, context, reviewer_prompt, stag
             "*": "ask",
             "read": {"*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow"},
             "glob": "allow", "grep": "allow",
-            "skill": {"*": "deny", "egm-*": "allow"},
+            "skill": {"*": "deny", "egm": "allow", "egm-*": "allow"},
             "task": {"*": "deny", **{key: "allow" for key in agents}},
             "external_directory": {"*": "ask", f"{bundle}/**": "allow"},
         },
@@ -222,7 +222,7 @@ def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_pro
             ("read", "*", "allow"), ("read", "*.env", "ask"), ("read", "*.env.*", "ask"),
             ("read", "*.env.example", "allow"),
             ("glob", "*", "allow"), ("grep", "*", "allow"), ("question", "*", "allow"),
-            ("skill", "*", "deny"), ("skill", "egm-*", "allow"),
+            ("skill", "*", "deny"), ("skill", "egm", "allow"), ("skill", "egm-*", "allow"),
             # A deny would hide the subagent tool from the orchestrator. The guard plugin allows the
             # dispatches it has checked and denies the rest.
             ("subagent", "*", "ask"),
