@@ -93,6 +93,10 @@ for (const [oldPath, target] of redirects) {
   const html = await readFile(new URL(`../dist/${oldPath}/index.html`, import.meta.url), 'utf8');
   assert.ok(html.includes(`content="0;url=/${target}"`), `${oldPath}: redirect target`);
 }
+const notFound = await readFile(new URL('../dist/404.html', import.meta.url), 'utf8');
+assert.match(notFound, /<h1\b[^>]*>Page not found<\/h1>/);
+assert.match(notFound, /Return to the home page/);
+assert.match(notFound, /Cookies management controls/);
 const full = await readFile(new URL('../dist/llms-full.txt', import.meta.url), 'utf8');
 assert.ok(full.includes('egm-review-loop'));
 assert.ok(full.includes('Getting started'));
