@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import re
 
-
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / "tests/integration/opencode_v2_required_reads.json"
 

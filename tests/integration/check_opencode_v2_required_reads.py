@@ -9,7 +9,6 @@ from pathlib import Path
 import re
 from typing import Any
 
-
 INVENTORY = Path(__file__).with_name("opencode_v2_required_reads.json")
 
 
