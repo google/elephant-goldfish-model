@@ -8,11 +8,13 @@ import test from "node:test"
 import guard from "../../adapters/opencode/plugin/index.ts"
 
 const persona = fileURLToPath(new URL("../../agents/style.md", import.meta.url))
+const bundle = fileURLToPath(new URL("../../", import.meta.url))
+const standard = fileURLToPath(new URL("../../resources/document_standards/feature-spec-standard.md", import.meta.url))
 const lines = readFileSync(persona, "utf8").trimEnd().split("\n").length
 
 async function fixture() {
   const tool = {}, session = {}
-  const options = { primary: "egm", bundle: process.cwd(), reviewers: { reviewer: persona }, agents: { reviewer: {} } }
+  const options = { primary: "egm", bundle, reviewers: { reviewer: persona }, agents: { reviewer: {} } }
   await guard.setup({
     options,
     location: { directory: process.cwd() },
@@ -29,8 +31,8 @@ async function fixture() {
   })
   const parent = { agent: "egm", sessionID: "parent" }
   return {
-    async start(id) {
-      const event = { ...parent, id, tool: "subagent", input: { agent: "reviewer", prompt: "EGM required reads:" } }
+    async start(id, prompt = "EGM required reads:") {
+      const event = { ...parent, id, tool: "subagent", input: { agent: "reviewer", prompt } }
       await tool["execute.before"](event)
       await tool["execute.after"]({ ...event, status: "completed", result: { metadata: { sessionID: `ses_${id}`, status: "running" } } })
     },
@@ -43,6 +45,20 @@ async function fixture() {
     write: (name) => tool["execute.before"]({ ...parent, tool: name }),
   }
 }
+
+test("each declared file is required even when bullets are separated by a blank line", async () => {
+  const guard = await fixture()
+  await guard.start("review", `EGM required reads:\n- ${persona}\n\n- ${standard}`)
+  const result = await guard.finish("review")
+  assert.match(result, /EGM: incomplete review/)
+  assert.ok(result.includes(standard))
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
+})
+
+test("required reads are declared as a bulleted list", async () => {
+  const guard = await fixture()
+  await assert.rejects(guard.start("numbered", `EGM required reads:\n1. ${persona}`), /absolute path/)
+})
 
 for (const [first, last] of [["a", "b"], ["b", "a"]]) {
   test(`overlapping reviews, ${first} completes first`, async () => {
