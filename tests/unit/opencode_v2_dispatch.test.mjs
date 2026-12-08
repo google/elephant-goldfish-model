@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import guard from "../../adapters/opencode/plugin/index.ts"
@@ -12,13 +14,14 @@ const bundle = fileURLToPath(new URL("../../", import.meta.url))
 const standard = fileURLToPath(new URL("../../resources/document_standards/feature-spec-standard.md", import.meta.url))
 const lines = readFileSync(persona, "utf8").trimEnd().split("\n").length
 
-async function fixture(savedMessage) {
-  const tool = {}, session = {}
+async function fixture(savedMessage, directory = process.cwd()) {
+  const tool = {}, session = {}, permission = {}
   const options = { primary: "egm", bundle, reviewers: { reviewer: persona }, agents: { reviewer: {} } }
   await guard.setup({
     options,
-    location: { directory: process.cwd() },
-    agent: { transform() {} }, permission: { hook() {} },
+    location: { directory },
+    agent: { transform() {} },
+    permission: { hook(name, fn) { permission[name] = fn } },
     tool: { hook(name, fn) { tool[name] = fn } },
     session: {
       hook(name, fn) { session[name] = fn },
@@ -45,8 +48,27 @@ async function fixture(savedMessage) {
       return message.content
     },
     write: (name) => tool["execute.before"]({ ...parent, tool: name }),
+    async readPermission(path) {
+      const event = { ...parent, action: "read", effect: "allow", resources: [path] }
+      await permission.evaluate(event)
+      return event.effect
+    },
   }
 }
+
+test("the project path and its alias allow reads of the same ordinary file", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "egm-dispatch-"))
+  const alias = `${directory}-alias`
+  t.after(() => {
+    rmSync(alias, { force: true })
+    rmSync(directory, { recursive: true, force: true })
+  })
+  writeFileSync(join(directory, "design.md"), "# Design\n")
+  symlinkSync(directory, alias, "junction")
+  const [direct, aliased] = await Promise.all([fixture(undefined, directory), fixture(undefined, alias)])
+  assert.equal(await direct.readPermission(join(alias, "design.md")), "allow")
+  assert.equal(await aliased.readPermission(join(directory, "design.md")), "allow")
+})
 
 for (const [name, savedMessage] of [
   ["native text", { text: "EGM required reads:" }],
