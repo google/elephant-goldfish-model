@@ -67,7 +67,7 @@ for (const output of [rendered.code, exported]) {
   assert.ok(!output.includes('blob/main/site/public/favicon.svg'));
 }
 
-const pages = ['install', 'guide', 'getting-started', 'workflow', 'skills', 'skills/egm', 'skills/egm-bootstrap', 'skills/egm-brainstorm', 'skills/egm-draft', 'skills/egm-drift-report', 'skills/egm-lite', 'skills/egm-resolve', 'skills/egm-review', 'skills/egm-review-loop'];
+const pages = ['install', 'guide', 'getting-started', 'workflow', 'skills', 'skills/egm', 'skills/egm-bootstrap', 'skills/egm-brainstorm', 'skills/egm-draft', 'skills/egm-drift-report', 'skills/egm-lite', 'skills/egm-resolve', 'skills/egm-review', 'skills/egm-review-loop', 'guides', 'guides/review-a-design-doc'];
 const skillNames = (await readdir(new URL('../../skills/', import.meta.url), { withFileTypes: true }))
   .filter(entry => entry.isDirectory()).map(entry => entry.name);
 for (const name of skillNames) {
@@ -87,6 +87,8 @@ for (const page of pages) {
   }
 }
 for (const file of ['llms.txt', 'llms-full.txt', 'llms-small.txt', 'pagefind/pagefind.js']) await access(new URL(`../dist/${file}`, import.meta.url));
+const sitemap = await readFile(new URL('../dist/sitemap.xml', import.meta.url), 'utf8');
+for (const page of pages) assert.ok(sitemap.includes(`<loc>https://egm.dev/${page}</loc>`), `${page}: listed in sitemap.xml`);
 const redirects = [['docs', 'guide'], ['docs/getting-started', 'getting-started'], ['docs/workflow', 'workflow'], ['docs/skills', 'skills'],
   ...pages.filter(page => page.startsWith('skills/')).map(page => [`docs/${page}`, page])];
 for (const [oldPath, target] of redirects) {
@@ -96,4 +98,4 @@ for (const [oldPath, target] of redirects) {
 const full = await readFile(new URL('../dist/llms-full.txt', import.meta.url), 'utf8');
 assert.ok(full.includes('egm-review-loop'));
 assert.ok(full.includes('Getting started'));
-console.log('Documentation routes, Markdown exports, repository links, llms.txt and search index passed.');
+console.log('Documentation routes, Markdown exports, repository links, sitemap.xml, llms.txt and search index passed.');

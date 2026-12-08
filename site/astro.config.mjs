@@ -4,7 +4,20 @@ import starlight from '@astrojs/starlight';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { remarkRepositoryLinks } from './src/lib/repository-markdown.mjs';
 import { unified } from '@astrojs/markdown-remark';
+import { copyFile, readdir } from 'node:fs/promises';
 
+// GitHub Pages cannot redirect, so publish the generated sitemap at /sitemap.xml too.
+/** @type {import('astro').AstroIntegration} */
+const sitemapXml = {
+  name: 'sitemap-xml',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      const files = (await readdir(dir)).filter(file => /^sitemap-\d+\.xml$/.test(file));
+      if (files.length !== 1) throw new Error(`sitemap.xml: expected one sitemap-0.xml in dist, found ${files.length ? files.join(', ') : 'none'}`);
+      await copyFile(new URL(files[0], dir), new URL('sitemap.xml', dir));
+    },
+  },
+};
 
 // Static landing site for https://egm.dev, deployed to GitHub Pages.
 // Analytics and Cookie Notification Bar load only on canonical egm.dev when
@@ -52,11 +65,15 @@ export default defineConfig({
         { label: 'Document a codebase', slug: 'skills/egm-bootstrap' },
         { label: 'Check for drift', slug: 'skills/egm-drift-report' },
       ] },
+      { label: 'How-to', items: [
+        { label: 'Overview', slug: 'guides' },
+        { label: 'Review a design doc', slug: 'guides/review-a-design-doc' },
+      ] },
     ],
     plugins: [starlightLlmsTxt({
       details: 'The default draft and review workflow targets software designs. For other documents, configure reviewers and standards with /egm-review-loop. Humans check the findings and approve changes.',
     })],
-  })],
+  }), sitemapXml],
 
   markdown: { processor: unified({ remarkPlugins: [remarkRepositoryLinks] }) },
 
