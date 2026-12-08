@@ -36,7 +36,9 @@ async function fixture() {
     },
     async finish(id, state = "completed") {
       const content = `<background-result kind="subagent" sessionID="ses_${id}" state="${state}">\nreview\n</background-result>`
-      await session.context({ ...parent, messages: [{ role: "user", content }] })
+      const message = { role: "user", content }
+      await session.context({ ...parent, messages: [message] })
+      return message.content
     },
     write: (name) => tool["execute.before"]({ ...parent, tool: name }),
   }
@@ -59,8 +61,8 @@ test("a sibling's success does not clear an incomplete review; a later retry can
   const guard = await fixture()
   await guard.start("a")
   await guard.start("b")
-  await guard.finish("a", "failed")
-  await guard.finish("b")
+  assert.match(await guard.finish("a", "failed"), /EGM: incomplete review/)
+  assert.match(await guard.finish("b"), /\nreview\n/)
   await assert.rejects(guard.write("write"), /reviewer is incomplete/)
   await guard.start("retry")
   await guard.finish("a", "failed")

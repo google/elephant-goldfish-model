@@ -211,25 +211,23 @@ export default {
     }
     // OpenCode 2.3.0 and later run reviewers in the background and deliver each one's last reply to
     // the orchestrator as a <background-result> message, so the review is checked when it arrives.
-    const RESULT = /<background-result kind="subagent" sessionID="(ses_[A-Za-z0-9]+)" state="([a-z]+)"([^>]*)>\n?([\s\S]*?)\n?<\/background-result>/g
+    const RESULT = /^\s*<background-result kind="subagent" sessionID="(ses_[A-Za-z0-9]+)" state="([a-z]+)"([^>]*)>[\s\S]*<\/background-result>\s*$/
     const checkResults = async (text: string, sessionID: string) => {
-      let checked = text
-      for (const [block, child, state, rest] of text.matchAll(RESULT)) {
-        const review = await reviewOf(child)
-        if (!review) continue
-        if (!verdicts.has(child)) {
-          verdicts.set(child, state === "completed" ? await incomplete(child, review) : [`ended as ${state}`])
-        }
-        const reasons = verdicts.get(child)!
-        const pending = awaiting.get(child)
-        if (pending?.sessionID === sessionID) {
-          finish(sessionID, pending.dispatch, reasons)
-        }
-        if (!reasons.length) continue
-        const open = `<background-result kind="subagent" sessionID="${child}" state="${state}"${rest}>`
-        checked = checked.replace(block, () => `${open}\n${noticeFor(review.agent, reasons)}\n</background-result>`)
+      const envelope = RESULT.exec(text)
+      if (!envelope) return text
+      const [, child, state, attributes] = envelope
+      const review = await reviewOf(child)
+      if (!review) return text
+      if (!verdicts.has(child)) {
+        verdicts.set(child, state === "completed" ? await incomplete(child, review) : [`ended as ${state}`])
       }
-      return checked
+      const reasons = verdicts.get(child)!
+      const pending = awaiting.get(child)
+      if (pending?.sessionID === sessionID) {
+        finish(sessionID, pending.dispatch, reasons)
+      }
+      if (!reasons.length) return text
+      return `<background-result kind="subagent" sessionID="${child}" state="${state}"${attributes}>\n${noticeFor(review.agent, reasons)}\n</background-result>`
     }
 
     const contextHook = isolate(true)
@@ -321,9 +319,8 @@ export default {
         awaiting.set(child, { ...review, sessionID: event.sessionID, dispatch })
         return
       }
-      const reasons = await incomplete(child, review)
+      const reasons = ["did not return a running background session"]
       finish(event.sessionID, dispatch, reasons)
-      if (!reasons.length) return
       const notice = noticeFor(agent, reasons)
       event.result = {
         ...event.result,
