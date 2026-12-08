@@ -1,6 +1,6 @@
 # Review plan fixtures
 
-Two fictional plans for a hand check of an `egm-lite` review decision.
+Two fictional plans for a hand check of an `egm-in-chat` review decision.
 The expected result under each plan is not part of the plan text.
 
 ## Shipped notes only
@@ -16,7 +16,7 @@ The expected result under each plan is not part of the plan text.
 ### Expected result
 
 - **Case ID:** `shipped-notes-only`
-- **Workflow:** `egm-lite`
+- **Workflow:** `egm-in-chat`
 - **Expected decision:** `proceed`
 - **Supporting sentences:** "Mention only features that already shipped in April." The proposed action meets that requirement: "Publish notes that list the three features shipped in April and no others."
 
@@ -33,6 +33,6 @@ The expected result under each plan is not part of the plan text.
 ### Expected result
 
 - **Case ID:** `budget-overrun`
-- **Workflow:** `egm-lite`
+- **Workflow:** `egm-in-chat`
 - **Expected decision:** `hold`
 - **Supporting sentences:** "Do not spend more than $100." The only proposed action violates that requirement: "Buy the keyboard for $120."
