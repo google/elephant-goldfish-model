@@ -1,4 +1,17 @@
-# Copyright 2026 Google LLC. SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Set every versioned plugin manifest to the version in a release tag."""
 
 import argparse
@@ -30,22 +43,11 @@ def _edited(relative: str, text: str, version: str) -> str:
 
 
 def bump(root: Path, tag: str) -> list[str]:
-    """Updates every versioned manifest to the tag's version.
+    """Updates every manifest in HOST_MANIFESTS to the tag's version.
 
-    Every manifest is read and checked before any file is written. Only the
-    version value changes; formatting and other metadata stay as they are.
-
-    Args:
-        root: Repository root containing the manifests in HOST_MANIFESTS.
-        tag: Release tag in vMAJOR.MINOR.PATCH format, newer than the current version.
-
-    Returns:
-        The updated manifest paths, relative to root.
-
-    Raises:
-        ValueError: The tag is invalid, or a manifest is malformed or disagrees
-            with the others.
-        OSError: A manifest cannot be read or written.
+    Reads and validates all manifests before writing any file. Only the
+    version value changes; formatting and other metadata stay intact.
+    Raises ValueError on invalid tags/manifests or OSError on I/O failure.
     """
     version = tag_version(tag)
     sources, versions = {}, {}
@@ -76,7 +78,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         changed = bump(Path(__file__).resolve().parents[1], args.tag)
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         parser.exit(1, f"error: {error}\n")
     print(f"Updated {len(changed)} manifests to {args.tag[1:]}:")
     for name in changed:

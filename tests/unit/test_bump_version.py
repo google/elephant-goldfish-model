@@ -1,10 +1,25 @@
-# Copyright 2026 Google LLC. SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """One-command version bumps across every versioned manifest."""
 
 import json
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -112,3 +127,14 @@ def test_reject_missing_manifest(bump: dict, tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         bump["bump"](tmp_path, "v0.3.0")
     assert {name: (tmp_path / name).read_text() for name in before} == before
+
+
+def test_cli_exits_nonzero_on_invalid_tag() -> None:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/bump_version.py"), "--tag", "0.3.0"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "error: Tag must" in result.stderr
