@@ -120,6 +120,25 @@ python tests/integration/opencode_v2_native_probe.py \
 
 Choose an output path that does not exist. A passing probe does not establish live model behavior, interactive approval gates, or full workflows.
 
+For live evidence, export the orchestrator session and prepare a JSON array
+with one entry per dispatch in export order. Each entry names the canonical
+`stage` (`brainstorm` or `5` through `9`), the expected `reviewer`, and
+`files` containing the absolute paths of the target and any supplied reports.
+Derive the plan from the workflow and run inputs before inspecting the export.
+For example, a Stage 7 plan can contain this entry:
+
+```json
+[{"stage": 7, "reviewer": "egm-design", "files": ["/project/design.md"]}]
+```
+
+```sh
+python3 tests/integration/check_opencode_v2_required_reads.py \
+  session-parent.json dispatch-plan.json --bundle /absolute/candidate/bundle
+```
+
+The command reports each dispatch's declared paths, missing paths, and extra
+paths. It exits with a failure if any dispatch does not match the plan.
+
 ## Interface sources
 
 Reference material for the OpenCode 2.4.5 interface:
