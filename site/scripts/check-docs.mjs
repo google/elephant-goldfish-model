@@ -107,6 +107,11 @@ function assertKnownRoutes(content, sourceName) {
     assert.ok(pages.includes(route), `${sourceName}: unavailable documentation route ${target}`);
   }
 }
+assert.throws(
+  () => assertKnownRoutes('[Broken](/skills/nonexistent-route)', 'fixture.md'),
+  /fixture\.md: unavailable documentation route \/skills\/nonexistent-route/,
+  'an unavailable documentation route fails check:docs',
+);
 
 for (const name of skillNames) {
   const page = await readFile(new URL(`../../docs/site/skills/${name}.md`, import.meta.url), 'utf8');
