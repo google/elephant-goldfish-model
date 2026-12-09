@@ -498,6 +498,8 @@ def test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(
   )
   assert missing_key["action"] == "skip"
   assert missing_key["reason"] == "SKIP_MISSING_GEMINI_API_KEY"
+  assert missing_key["coverage"]["status"] == "skipped"
+  assert missing_key["coverage"]["reviewed_files"] == []
 
   pr_payload = {
       "number": 501,
@@ -564,6 +566,8 @@ def test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(
   )
   assert len(clean_calls) == 1
   assert clean_plan["action"] == "clean_handoff"
+  assert clean_plan["coverage"]["status"] == "completed"
+  assert clean_plan["coverage"]["counts_as_clean_review"] is True
   assert clean_plan["add_labels"] == ["triage: passed"]
   assert clean_plan["team_reviewers"] == ["egm-maintainers"]
 
@@ -627,6 +631,8 @@ def test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(
   )
   assert surviving_calls == 2
   assert findings_plan["action"] == "post_findings"
+  assert findings_plan["coverage"]["counts_as_clean_review"] is False
+  assert findings_plan["continuity"]["new"]
   assert findings_plan["remove_labels"] == ["triage: passed"]
   assert findings_plan["team_reviewers"] == []
   assert len(findings_plan["review_payload"]["comments"]) == 1
@@ -1144,16 +1150,68 @@ def _coverage_files(patch: str | None) -> list[dict[str, object]]:
   }]
 
 
+def test_plan_records_missing_patch_without_changing_live_handoff(
+    tmp_path: pathlib.Path, monkeypatch
+) -> None:
+  """A missing patch is recorded as incomplete while the posted action stays a handoff."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "bbb2222"},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: ((pr_payload, {}) if url.endswith("/pulls/501") else ({}, {})),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{"filename": "scripts/check.py", "status": "modified", "changes": 2, "patch": None}]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+      previous_findings=[{
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+          "evidence_sha": "aaa1111",
+      }],
+  )
+  assert plan["action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "incomplete"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["continuity"]["resolved"] == []
+  assert plan["continuity"]["unresolved"][0]["reason"] == "uncertain"
+
+
 def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
   """A complete diff is completed coverage. A missing patch is never a clean review."""
   complete_files = _coverage_files("@@ -1 +1,2 @@\n+x = 1\n")
-  complete_diff, complete_omitted = review_pr.build_diff_context(complete_files)
   complete = review_pr.build_artifact_coverage_report(
       complete_files,
       head_sha="abc12345",
-      omitted_files=complete_omitted,
   )
-  assert complete_diff.strip()
   assert complete["artifact_only"] is True
   assert complete["head_sha"] == "abc12345"
   assert complete["status"] == "completed"
@@ -1161,58 +1219,80 @@ def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
   assert complete["omitted"] == []
   assert complete["counts_as_clean_review"] is True
 
-  missing_files = _coverage_files(None)
-  missing_diff, missing_omitted = review_pr.build_diff_context(missing_files)
   missing = review_pr.build_artifact_coverage_report(
-      missing_files,
+      _coverage_files(None),
       head_sha="abc12345",
-      omitted_files=missing_omitted,
   )
-  assert not missing_diff.strip()
   assert missing["status"] == "incomplete"
   assert missing["reviewed_files"] == []
   assert missing["counts_as_clean_review"] is False
   assert missing["omitted"] == [
-      "scripts/check.py (modified, 2 changes, no text patch)"
+      {"path": "scripts/check.py", "reason": "no text patch"}
   ]
 
-  partial_files = [
-      *_coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
-      {
-          "filename": "scripts/other.py",
-          "status": "modified",
-          "additions": 4,
-          "deletions": 0,
-          "changes": 4,
-          "patch": None,
-      },
-  ]
-  _partial_diff, partial_omitted = review_pr.build_diff_context(partial_files)
-  partial = review_pr.build_artifact_coverage_report(
-      partial_files,
+  named = review_pr.build_artifact_coverage_report(
+      [{"filename": "docs/a (draft).md", "patch": "@@ -1 +1 @@\n+x\n"}],
       head_sha="abc12345",
-      omitted_files=partial_omitted,
+  )
+  assert named["reviewed_files"] == ["docs/a (draft).md"]
+  assert named["status"] == "completed"
+
+  partial = review_pr.build_artifact_coverage_report(
+      [
+          *_coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
+          {"filename": "scripts/other.py", "patch": None},
+      ],
+      head_sha="abc12345",
   )
   assert partial["status"] == "incomplete"
   assert partial["counts_as_clean_review"] is False
   assert partial["reviewed_files"] == ["scripts/check.py"]
-  assert any("scripts/other.py" in note for note in partial["omitted"])
+  assert partial["omitted"] == [
+      {"path": "scripts/other.py", "reason": "no text patch"}
+  ]
+
+  ignored = review_pr.build_artifact_coverage_report(
+      [
+          *_coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
+          {"filename": "site/package-lock.json", "patch": None},
+      ],
+      head_sha="abc12345",
+      ignore_patterns=["**/package-lock.json"],
+  )
+  assert ignored["status"] == "completed"
+  assert ignored["reviewed_files"] == ["scripts/check.py"]
+  assert ignored["ignored"] == [
+      {"path": "site/package-lock.json", "reason": "ignore_patterns"}
+  ]
+  assert ignored["omitted"] == []
+
+  with_finding = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      findings=[{
+          "severity": "Major",
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+      }],
+  )
+  assert with_finding["status"] == "completed"
+  assert with_finding["counts_as_clean_review"] is False
 
   skipped = review_pr.build_artifact_coverage_report(
       complete_files,
       head_sha="abc12345",
-      omitted_files=[],
       stop_reason="SKIP_DRAFT",
   )
   failed = review_pr.build_artifact_coverage_report(
       complete_files,
       head_sha="abc12345",
-      omitted_files=[],
       error="model request failed",
   )
   assert skipped["status"] == "skipped"
+  assert skipped["reviewed_files"] == []
   assert skipped["counts_as_clean_review"] is False
   assert failed["status"] == "failed"
+  assert failed["reviewed_files"] == []
   assert failed["counts_as_clean_review"] is False
   no_pr = review_pr.build_artifact_coverage_report(
       [],
@@ -1220,6 +1300,7 @@ def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
       stop_reason="NO_MATCHING_OPEN_PR",
   )
   assert no_pr["status"] == "skipped"
+  assert no_pr["reviewed_files"] == []
 
 
 def test_pinned_findings_match_across_heads_and_leave_uncertain_unresolved() -> None:
@@ -1237,7 +1318,6 @@ def test_pinned_findings_match_across_heads_and_leave_uncertain_unresolved() -> 
   reviewed = review_pr.build_artifact_coverage_report(
       _coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
       head_sha="bbb2222",
-      omitted_files=[],
   )
   persisted = review_pr.match_pinned_findings(
       previous,
@@ -1276,11 +1356,12 @@ def test_pinned_findings_match_across_heads_and_leave_uncertain_unresolved() -> 
       "path": "scripts/check.py",
       "reason": "uncertain",
   }]
+  assert reworded["new"][0]["path"] == "scripts/check.py"
+  assert reworded["new"][0]["evidence_sha"] == "bbb2222"
 
   missing_coverage = review_pr.build_artifact_coverage_report(
       _coverage_files(None),
       head_sha="bbb2222",
-      omitted_files=["scripts/check.py (modified, 2 changes, no text patch)"],
   )
   hidden_by_missing_patch = review_pr.match_pinned_findings(
       previous,
@@ -1301,7 +1382,33 @@ def test_pinned_findings_match_across_heads_and_leave_uncertain_unresolved() -> 
       "finding_id": persisted["persisted"][0]["finding_id"],
       "path": "scripts/check.py",
       "evidence_sha": "aaa1111",
+      "head_sha": "bbb2222",
   }]
+  assert resolved["new"] == []
+
+  same_head = review_pr.build_artifact_coverage_report(
+      _coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
+      head_sha="aaa1111",
+  )
+  not_distinct = review_pr.match_pinned_findings(
+      previous,
+      [],
+      current_coverage=same_head,
+  )
+  assert not_distinct["resolved"] == []
+  assert not_distinct["unresolved"][0]["reason"] == "uncertain"
+
+  wrong_pin = review_pr.match_pinned_findings(
+      previous,
+      [{
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+          "evidence_sha": "ccc3333",
+      }],
+      current_coverage=reviewed,
+  )
+  assert wrong_pin["persisted"] == []
+  assert wrong_pin["new"] == []
 
   unpinned = review_pr.match_pinned_findings(
       [{"path": "scripts/check.py", "summary": "Unused assignment returns wrong constant"}],
