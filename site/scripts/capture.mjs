@@ -18,7 +18,7 @@
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
@@ -29,7 +29,7 @@ const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
 // Serves dist/ so the built page's absolute /_astro/* asset paths resolve.
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  const file = join(dist, path.endsWith('/') ? `${path}index.html` : path);
+  const file = join(dist, path.endsWith(sep) ? `${path}index.html` : path);
   try {
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
@@ -48,7 +48,10 @@ async function capture({ url, out, width, height, scheme = 'light', fullPage = f
   const page = await browser.newPage();
   await page.setViewport({ width, height, deviceScaleFactor: scale });
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
-  await page.goto(url, { waitUntil: 'networkidle0' });
+  const response = await page.goto(url, { waitUntil: 'networkidle0' });
+  if (response && !response.ok()) {
+    throw new Error(`Cannot capture ${url}: HTTP ${response.status()}`);
+  }
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(site, out), fullPage });
   await page.close();
