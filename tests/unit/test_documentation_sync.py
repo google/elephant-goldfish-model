@@ -17,9 +17,8 @@
 from pathlib import Path
 import re
 
-
 ROOT = Path(__file__).resolve().parents[2]
-COMMAND = re.compile(r"/(?:egm:)?(egm-[a-z0-9-]+)\b")
+COMMAND = re.compile(r"(?<![\w./:-])/(?:egm:)?(egm-[a-z0-9-]+)\b")
 
 
 def shipped_skills() -> set[str]:
@@ -47,3 +46,11 @@ def test_documented_commands_name_shipped_skills() -> None:
     commands = set(COMMAND.findall(document.read_text(encoding="utf-8")))
     unknown = commands - names
     assert not unknown, f"{document.relative_to(ROOT)}: unknown commands {unknown}"
+
+
+def test_command_regex_ignores_urls_and_paths() -> None:
+  sample = (
+      "Use `/egm-review`, `/egm:egm-brainstorm`, and (/egm-lite), "
+      "not https://github.com/n3wth/egm-dashboard or /skills/egm-removed."
+  )
+  assert COMMAND.findall(sample) == ["egm-review", "egm-brainstorm", "egm-lite"]
