@@ -4,6 +4,10 @@
 *   **Status:** Current
 *   **Date:** 2026-06-29
 
+The [current bootstrap skill](../../skills/egm-bootstrap/SKILL.md) writes
+formatted Markdown directly and records verification commands for the reader.
+Its execution constraints supersede the formatter steps in this design.
+
 --------------------------------------------------------------------------------
 
 ## 1. Overview & Problem Statement
@@ -174,30 +178,26 @@ graph TD
 
     *   A read-only, dynamic scout agent.
     *   **System Prompt**: > "You are a read-only codebase explorer. Analyze
-        source files in the target directory and return a JSON object matching
-        `{"interface": string[], "invariants": string[], "side_effects": string[]}`.
-        Do not write files. Never infer RPC methods, routes, status enums, or
-        invariants from file or directory names alone; cite exact
-        `[file:symbol_or_flag]` for every entry, and output `["None"]` if no
-        explicit invariants or side effects exist in code."
-    *   **Scout Reading & Chunking**: There is no per-directory or per-file byte
-        cap. Top-level definitions are listed first, and every non-test file is
-        read in full in chunks of ~**1,500 lines** cut at top-level definitions
-        (never mid-body; small files share a chunk). One `goldfish-explorer`
-        scout is spawned per chunk in parallel, at most 5 at a time (queueing
-        the rest), with each chunk receiving the file's imports and top-level
-        definitions to judge visibility, and their JSON outputs merged. Read
-        order:
-        1.  Contracts, schemas, and build manifests (`.h`, `.hh`, `.hpp`,
-            `.proto`, `.graphql`, `.gql`, `.thrift`, `.prisma`, `.sql` DDL,
-            interfaces; extracting exact DDL tables and exported targets).
-        2.  Entry points (`main.*`, `index.*`, `lib.*`, `mod.*`, `__init__.py`,
-            or files matching the directory name) followed by source/query files
-            alphabetically.
-        3.  Templates and configs <= 200 lines each (800 in config-only dirs),
-            excluding `.css`/`.scss`.
-        4.  Test files (`*_test.*`, `*Test.*`, `test_*.*`, `*.spec.*`) are
-            ignored everywhere.
+        the source files you are given; do not modify any file. Return a JSON
+        object with the directory's public symbols (interface), invariants,
+        side effects, and `files_read`, listing every read as
+        `path:start-end`."
+    *   **Scout File Constraints**: There is no byte cap; every non-test file
+        is read in full. The worker bounds each scout call to about 1,500
+        lines by cutting files at top-level definitions and spawning one scout
+        per chunk. Scouts cannot list directories, so the worker hands each
+        chunk explicit paths and line ranges, and each scout reports what it
+        read as `files_read`. Within a directory, files are read in the
+        following priority order:
+        1.  Interface, schema, IDL, and header files (e.g. `.h`, `.hh`, `.hpp`,
+            `.proto`, `.graphql`, `.gql`, `.thrift`, `.prisma`, `.sql`
+            schema/DDL definitions, interface classes) are read completely.
+        2.  Module entry points (e.g., `main.*`, `index.*`, `lib.*`, `mod.*`,
+            `__init__.py`, or files matching the directory name), then
+            production source files alphabetically, read in full.
+        3.  Templates and configuration files, up to 200 lines each (800 in
+            config-only directories).
+        4.  Test files are completely ignored during context loading.
     *   **Output Schema**:
 
         ```json
@@ -215,9 +215,13 @@ graph TD
             "side_effects": {
               "type": "array",
               "items": { "type": "string" }
+            },
+            "files_read": {
+              "type": "array",
+              "items": { "type": "string" }
             }
           },
-          "required": ["interface", "invariants", "side_effects"]
+          "required": ["interface", "invariants", "side_effects", "files_read"]
         }
         ```
 
@@ -269,6 +273,18 @@ following schema:
           "side_effects": { "type": "array", "items": { "type": "string" } }
         },
         "required": ["path", "summary"]
+      }
+    },
+    "incomplete": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "ranges": { "type": "array", "items": { "type": "string" } },
+          "reason": { "type": "string" }
+        },
+        "required": ["path", "ranges", "reason"]
       }
     }
   },
@@ -513,12 +529,16 @@ not the execution root).
         `enable_subagent_tools: false`) with the system prompt defined in
         Section 2.1, then spawns scouts for the active directory (up to 5
         chunks in parallel).
-    *   **Child Fault Tolerance**: If a child subdirectory fails to document
-        (e.g., explorer timeout or tool error), the Sub-Orchestrator logs a
-        warning, inserts a placeholder link (e.g. `- [Subdirectory Name]: [Link
-        to child README.md] - (Details pending/documentation failed)`) in the
-        parent's directory index, and continues documentation instead of
-        aborting.
+    *   **Child Fault Tolerance**: A scout that fails, times out, or whose
+        `files_read` does not cover its assignment is re-run once. If the re-run
+        also fails, times out, or under-reports, the Sub-Orchestrator keeps every result backed by
+        `files_read`, appends `(Documentation incomplete: scout failed:
+        <uncovered path:start-end>)` to the directory's Interface, Invariants,
+        and Side Effects sections, records the directory with its uncovered
+        ranges and the reason, and continues. Workers return these records in
+        the `incomplete` array of their payload; the root prints each one with
+        a rerun command from the original `path` before terminating. A later
+        run removes a marker once its range is covered.
     *   Generates or corrects `README.md` using the appropriate template
         depending on its classification (Component Peanut or Blueprint Hay;
         Blueprint Hay nodes use the "Intermediate Blueprint template" if they
@@ -555,7 +575,9 @@ not the execution root).
     *   **Optional Drift Review**: The Root Orchestrator calls `ask_question` to
         offer running the `egm-drift-report` skill on the generated updates to
         verify consistency with the codebase.
-    *   Terminates successfully.
+    *   **Incomplete Report**: Prints each incomplete directory with its
+        uncovered `path:start-end` ranges, the reason, and the rerun command
+        from the original `path`, then stops.
 
 ### 2.6 Processing Tools
 

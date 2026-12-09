@@ -15,10 +15,10 @@
 name: Check PR scope
 
 on:
-  # zizmor: ignore[dangerous-triggers] - Only inspects PR metadata/diff stats and posts advisory comment; never checks out or executes untrusted code.
+  # zizmor: ignore[dangerous-triggers] - Only inspects PR metadata/diff stats and posts advisory comment; checks out the trusted default branch only and never checks out or executes PR head code.
   pull_request_target:
     branches: [main]
-    types: [opened, edited, synchronize]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -27,8 +27,32 @@ concurrency:
 permissions: {}
 
 jobs:
+  template:
+    name: "Validate PR Template"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # Required to check out the shared validator from the default branch
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: "Checkout trusted default branch"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      # Same deterministic rules as PR triage (.github/scripts/review_pr.py).
+      - name: "Check PR description against the template"
+        id: check
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 .github/scripts/pr_template.py
+
   scope-advisory:
     name: "Evaluate PR Scope and Template"
+    needs: template
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -37,22 +61,14 @@ jobs:
     steps:
       - name: "Analyze PR Scope and Track"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TEMPLATE_RESULT: ${{ needs.template.outputs.result }}
         with:
           script: |
             const pr = context.payload.pull_request;
-            const body = pr.body || "";
-            const contributionType = body.split(/^## Contribution Type[ \t]*\r?$/m)[1]?.split(/^##[ \t]+/m)[0] || "";
-            const selectedTracks = [
-              ...Array.from(contributionType.matchAll(/^[ \t]*Track:[ \t]*(.*)$/gmi), match => match[1].trim()),
-              ...Array.from(contributionType.matchAll(/^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]*\*\*([^*\r\n]+)\*\*/gm), match => match[1].trim())
-            ];
-            const validTracks = [
-              "Bug Fix / Minor Patch",
-              "Feature / Architectural Change -- Stage 1: Design Doc PR",
-              "Feature / Architectural Change -- Stage 2: Implementation PR"
-            ];
-            const hasValidTrack = selectedTracks.length === 1 && validTracks.includes(selectedTracks[0]);
-            const isBugFix = hasValidTrack && selectedTracks[0] === validTracks[0];
+            // Template result from the shared validator (.github/scripts/pr_template.py).
+            const template = JSON.parse(process.env.TEMPLATE_RESULT);
+            const isBugFix = template.track === "Bug Fix / Minor Patch";
 
             // Fetch changed files (paginated, capped at 3 pages / 300 files)
             let pageCount = 0;
@@ -163,22 +179,18 @@ jobs:
             // Template conformance: the description must be the filled-in
             // .github/PULL_REQUEST_TEMPLATE.md. PRs created with `gh pr create --body`
             // or the API skip the template, so this catches them. Bot PRs are exempt.
-            const requiredHeadings = [
-              "## Contribution Type",
-              "## Summary of Key Changes",
-              "## Human Accountability Affirmation",
-              "## Verification"
-            ];
-            const problems = requiredHeadings
-              .filter(heading => !body.includes(heading))
-              .map(heading => `Missing section: \`${heading}\``);
-            if (!hasValidTrack) {
-              problems.push("Select exactly one valid track under **Contribution Type**, using Track: or one legacy checked track");
-            }
-            if (!/\[[xX]\]\s*I am a human contributor/i.test(body)) {
-              problems.push("**Human Accountability Affirmation** is not checked");
-            }
+            const problems = template.problems;
+            const hasAffirmation = template.affirmed;
             const isBot = pr.user?.type === "Bot";
+            const affirmationLabel = "unaffirmed";
+            const issue = { ...context.repo, issue_number: pr.number };
+            if (!isBot && !hasAffirmation) {
+              await github.rest.issues.addLabels({ ...issue, labels: [affirmationLabel] });
+            } else {
+              await github.rest.issues.removeLabel({ ...issue, name: affirmationLabel }).catch(error => {
+                if (error.status !== 404) throw error;
+              });
+            }
             if (problems.length > 0 && !isBot) {
               core.setFailed("PR description does not match .github/PULL_REQUEST_TEMPLATE.md:\n" + problems.join("\n"));
             }

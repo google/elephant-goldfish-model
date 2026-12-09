@@ -85,7 +85,7 @@ the side-panel artifact directory or local workspace:
 *   `## Overview`
 *   `## Analysis`
 *   `## Goals vs. Non-Goals`
-*   `## Alternatives Weighed`
+*   `## Alternatives Weighed` (each option rejected during ideation, with the reason the author rejected it)
 *   `## Key Decisions & Staging for Next Steps`
 
 ### 4. Step 4: Iterative Refinement & Handoff

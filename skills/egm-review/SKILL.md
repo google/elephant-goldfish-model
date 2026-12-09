@@ -7,11 +7,14 @@ description: >-
   process to perform design document reviews. Executes five review phases:
   Initial Zoom Out Review, Comprehension Review, Design Critique, Intermediate
   Zoom Out Review, and Implementation Readiness.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Review, Validation & Automated Remediation
 
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
 Reviews and validates a design document through specialized reviewer personas.
@@ -79,7 +82,7 @@ On direct dispatch, map standard shortnames to `resources/document_standards/<na
 ### Subflow: Uninterrupted Full Flow
 
 1. Execute Stages 5 -> 6 -> 7 -> 8 -> 9 in sequence without interactive checkpoint pauses, writing each individual stage report file.
-2. Collect findings across all 5 stage reports, consolidate into prioritized tasks (🔴 Blocker, 🟡 Major, 🟢 Nit), and build a Traceability Matrix mapping raw findings to consolidated action items.
+2. Collect findings across all 5 stage reports, consolidate into prioritized tasks (🔴 Blocker, 🟡 Major, 🟢 Nit), and build a Traceability Matrix mapping raw findings to consolidated action items. Every Blocker and every Major must include a checkable citation (target file path plus a section heading or a short quote from the target) or the explicit status word unverified. If a stage finding cites only line numbers, find the heading or quote in the target before treating it as verified. A Nit may omit a citation.
 3. Write `consolidated_review_report.md` via your file-writing tool and notify the user with its path.
 
 ### Interactive Checkpoint Gates & Pause/Resume Protocol

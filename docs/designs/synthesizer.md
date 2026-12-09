@@ -12,7 +12,7 @@ The **EGM Synthesizer Persona** (`synthesizer`) is an intermediate
 orchestration layer, responsible for starting multiple subagents and
 deduplicating feedback across them. It is used to consolidate feedback across
 the various subagents started by EGM skills and prevent context window bloat in
-runtimes that support nested subagents (e.g., Antigravity).
+runtimes that support nested subagents (e.g., Claude Code).
 
 ## The Problem
 
@@ -39,16 +39,16 @@ sequenceDiagram
     autonumber
     participant Elephant as Root Elephant Context
     participant Synth as Synthesizer Persona (Intermediate Orchestrator)
-    participant Swarm as Goldfish Swarm (Parallel Subagents, optionally A/B)
-    participant Artifact as Artifact File (goldfish_review_report.md)
+    participant Swarm as Goldfish Swarm (Parallel Subagents, optional A/B)
+    participant Artifact as Artifact File (caller-named, default: goldfish_review_report.md)
 
     Elephant->>Synth: invoke_subagent (TargetFile, Reviewers, Standards)
     Note over Synth: Inspect Mode: REVIEW vs BRAINSTORM
-    Synth->>Swarm: invoke_subagent (Concurrent Subagents, optionally A/B)
+    Synth->>Swarm: invoke_subagent (Concurrent Subagents, optional A/B)
     Note over Swarm: Independent Audits in Zero-Context Windows
     Swarm-->>Synth: Return raw findings & critiques
     Note over Synth: Deduplicate, Triage (Blocker/Major/Nit), Normalize Links
-    Synth->>Artifact: write_to_file (goldfish_review_report.md)
+    Synth->>Artifact: write_to_file (report file named by the caller)
     Synth-->>Elephant: send_message (Completion summary & artifact link)
 ```
 
@@ -59,10 +59,10 @@ context:
 
 ### 1. `Mode: REVIEW` (Document Audit)
 
-*   **Redundant Subagent Spawning (Optional A/B Sampling)**: Optionally
-    launches two independent instances of each requested reviewer (e.g.,
-    `Hostile Design Critic A` and `Hostile Design Critic B`) to maximize finding
-    recall and eliminate non-deterministic evaluation gaps.
+*   **Redundant Subagent Spawning (A/B Sampling)**: May launch two independent
+    instances of each requested reviewer (e.g., `Hostile Design Critic A` and
+    `Hostile Design Critic B`) to maximize finding recall and eliminate
+    non-deterministic evaluation gaps.
 *   **Reviewer Dispatch & Status Tracking**: Dispatches the requested
     `Reviewers` list (optionally as A/B instances) and records each reviewer's
     status (`completed` or `not run`).
@@ -75,9 +75,10 @@ context:
         formatting discrepancies.
 *   **Link Normalization**: Constructs clean markdown links for all referenced
     lines: `[path:Lstart-end](path#Lstart-Lend)`.
-*   **Artifact Emission**: Writes the consolidated report to the report file
-    named by the caller (defaulting to `goldfish_review_report.md` if none is
-    specified).
+*   **Artifact Emission**: Writes the consolidated report to
+    the report file the caller names, `goldfish_review_report.md` if none.
+    `egm-review` writes `comprehension_report.md` itself, since the
+    Comprehension Test does not use the synthesizer.
 
 --------------------------------------------------------------------------------
 
@@ -102,11 +103,16 @@ context:
 ## Inter-Agent Communication Contract
 
 1.  **Input Parameters**:
+    *   `Mode`: `REVIEW` for document audits or `BRAINSTORM` for concept
+        ideation.
     *   `TargetFile`: Absolute path to target document.
     *   `LineRange`: Target line bounds (or `full file`).
     *   `Reviewers`: Array of reviewer persona shortnames.
     *   `Standards`: Key-value mapping of reviewers to standard markdown files.
     *   `GoldfishContext`: Supplementary reading list for reviewer baseline.
+    *   Report filename (`Mode: REVIEW` only): the file the synthesizer writes;
+        `goldfish_review_report.md` if none. `Mode: BRAINSTORM` always writes
+        `concepts_brief.md`.
 2.  **Output Contract**:
     *   The synthesizer must never output the full report text in chat or via
         `send_message`.
