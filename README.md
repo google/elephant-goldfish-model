@@ -33,7 +33,7 @@ An automated pull request review later found that a chart had lost its standard 
 
 ## Install
 
-Choose your coding agent. Install the complete plugin so its skills can read the reviewer prompts and document standards.
+Choose your coding agent. Install the complete plugin so its skills can read the reviewer prompts and document standards. This quickstart covers the common hosts. The [install guide](docs/harnesses.md#install) lists every host, its full commands, and its known limits.
 
 ### ChatGPT and Codex desktop
 
@@ -45,7 +45,7 @@ Open the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec8
 agy plugin install https://github.com/google/elephant-goldfish-model
 ```
 
-For the **Antigravity App** and **Antigravity for IDEs** (Visual Studio Code extension), run `/plugin` or see the [installation instructions](docs/harnesses.md#antigravity-app-and-antigravity-for-ides).
+For the **Antigravity App** and **Antigravity for IDEs** (Visual Studio Code extension), run `/plugin` or see the [install guide](docs/harnesses.md#antigravity-app-and-antigravity-for-ides).
 
 ### Claude Code
 
@@ -61,7 +61,7 @@ codex plugin marketplace add google/elephant-goldfish-model
 codex plugin add egm@egm
 ```
 
-Start a new session after installation. For **Claude Cowork** and **ChatGPT Work**, see the [setup guide](docs/harnesses.md).
+Start a new session after installation. For **Claude Cowork**, **ChatGPT Work**, omp, Muse, and other hosts, and for what each host does not support yet, see the [install guide](docs/harnesses.md#install).
 
 Then choose a starting point:
 

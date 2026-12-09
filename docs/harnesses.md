@@ -6,6 +6,14 @@ text.
 
 ## Install
 
+This section lists each host with install steps, its native commands, and its
+known limits. The README quickstart, the [website install page](https://egm.dev/install)
+(`docs/site/install.md`), and the homepage (`site/src/components/Home.astro`)
+show the common commands. The [Claude Code](claude.md), [Codex](codex.md), and
+Muse (`docs/muse.md`) guides also show host-specific commands. Change commands here
+first, then update the affected copies. `tests/unit/test_install_docs.py` checks
+that each copy matches the table below.
+
 | Harness | Install |
 | --- | --- |
 | ChatGPT desktop | Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) (desktop-only listing); see [packaging](codex.md#test-a-local-package) for personal testing |
