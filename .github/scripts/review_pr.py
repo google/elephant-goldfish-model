@@ -39,6 +39,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from pr_template import validate_pr_template
+
 DEFAULT_REPO = "google/elephant-goldfish-model"
 DEFAULT_BRANCH = "main"
 DEFAULT_MODEL = "gemini-4-argon"
@@ -79,11 +81,11 @@ LEADING_LABEL_PREFIX_RE = re.compile(
     r")(?:\*\*)?\s*:\s*",
     re.IGNORECASE,
 )
+WORD_JOINER = "\u2060"
 BARE_MENTION_RE = re.compile(
-    r"(?<![\w`])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
+    r"(?<![A-Za-z0-9_])@([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)"
 )
-INLINE_CODE_SPLIT_RE = re.compile(r"(`[^`]+`)")
-FENCED_CODE_SPLIT_RE = re.compile(r"(```.*?```)", re.DOTALL)
+BACKTICK_RUN_RE = re.compile(r"`+")
 HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@")
 
 TRUSTED_REVIEW_ASSOCIATIONS: frozenset[str] = frozenset({
@@ -111,36 +113,6 @@ ROOT_SOURCE_FILES: frozenset[str] = frozenset({
     ".plugin/plugin.json",
     "pyproject.toml",
 })
-
-REQUIRED_PR_HEADINGS: tuple[str, ...] = (
-    "## Contribution Type",
-    "## Summary of Key Changes",
-    "## Human Accountability Affirmation",
-    "## Verification",
-)
-VALID_PR_TRACKS: frozenset[str] = frozenset({
-    "Bug Fix / Minor Patch",
-    "Feature / Architectural Change -- Stage 1: Design Doc PR",
-    "Feature / Architectural Change -- Stage 2: Implementation PR",
-})
-CONTRIBUTION_SECTION_RE = re.compile(
-    r"^## Contribution Type[ \t]*\r?$([\s\S]*?)(?=^##[ \t]+|\Z)",
-    re.MULTILINE,
-)
-VERIFICATION_SECTION_RE = re.compile(
-    r"^## Verification[ \t]*\r?$([\s\S]*?)(?=^##[ \t]+|\Z)",
-    re.MULTILINE,
-)
-TRACK_LINE_RE = re.compile(
-    r"^[ \t]*Track:[ \t]*(.*)$", re.MULTILINE | re.IGNORECASE
-)
-LEGACY_CHECKED_TRACK_RE = re.compile(
-    r"^[ \t]*(?:[-*][ \t]+)?\[[xX]\][ \t]*\*\*([^*\r\n]+)\*\*",
-    re.MULTILINE,
-)
-HUMAN_AFFIRMATION_RE = re.compile(
-    r"\[[xX]\]\s*I am a human contributor", re.IGNORECASE
-)
 
 DEFAULT_CLAUDE_BUNDLE_GLOBS: tuple[str, ...] = (
     "plugin.json",
@@ -365,36 +337,6 @@ def classify_review_depth(files: Sequence[Mapping[str, Any]]) -> str:
   if touches_focused_paths or total_non_test_changes >= 30:
     return "focused"
   return "lite"
-
-
-def validate_pr_template(body: str) -> list[str]:
-  """Checks PR body conformance with `.github/PULL_REQUEST_TEMPLATE.md`."""
-  text = body or ""
-  problems = [
-      f"Missing section: `{heading}`"
-      for heading in REQUIRED_PR_HEADINGS
-      if heading not in text
-  ]
-  section_match = CONTRIBUTION_SECTION_RE.search(text)
-  contribution_section = section_match.group(1) if section_match else ""
-  selected_tracks = [
-      *(m.group(1).strip() for m in TRACK_LINE_RE.finditer(contribution_section)),
-      *(
-          m.group(1).strip()
-          for m in LEGACY_CHECKED_TRACK_RE.finditer(contribution_section)
-      ),
-  ]
-  if len(selected_tracks) != 1 or selected_tracks[0] not in VALID_PR_TRACKS:
-    problems.append(
-        "Select exactly one valid track under Contribution Type using Track:"
-    )
-  if not HUMAN_AFFIRMATION_RE.search(text):
-    problems.append("Human Accountability Affirmation is not checked")
-  visible_text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-  verification = VERIFICATION_SECTION_RE.search(visible_text)
-  if verification and not verification.group(1).strip():
-    problems.append("Add check results or explain why checks were not run")
-  return problems
 
 
 def _git_blob_sha(path: pathlib.Path) -> str | None:
@@ -629,7 +571,9 @@ def _extract_concrete_repo_paths(text: str) -> list[str]:
   """Extracts concrete repo-like relative paths from backtick spans."""
   extracted: list[str] = []
   for match in BACKTICK_TOKEN_RE.finditer(text):
-    token = match.group(1).strip().lstrip("./")
+    # Drop a literal "./" prefix only. lstrip("./") would also eat the dot
+    # of a hidden directory and turn `.github/x` into `github/x`.
+    token = match.group(1).strip().removeprefix("./").lstrip("/")
     if (
         "/" not in token
         or " " in token
@@ -842,18 +786,8 @@ def build_diff_context(
 
 
 def _neutralize_bare_mentions(text: str) -> str:
-  """Wraps bare @user and @org/team handles in backticks to block ping abuse."""
-  # Fenced blocks are split out first: a stray single backtick inside one
-  # (e.g. prose about shell quoting) would otherwise pair with an unrelated
-  # backtick later in the text, and everything in between, including a
-  # real bare mention, would be misclassified as inline code and skipped.
-  fenced_parts = FENCED_CODE_SPLIT_RE.split(text)
-  for idx in range(0, len(fenced_parts), 2):
-    parts = INLINE_CODE_SPLIT_RE.split(fenced_parts[idx])
-    for inner_idx in range(0, len(parts), 2):
-      parts[inner_idx] = BARE_MENTION_RE.sub(r"`@\1`", parts[inner_idx])
-    fenced_parts[idx] = "".join(parts)
-  return "".join(fenced_parts)
+  """Inserts U+2060 after @ handles to prevent GitHub mentions."""
+  return BARE_MENTION_RE.sub(rf"@{WORD_JOINER}\1", text)
 
 
 def sanitize_comment_body(text: str) -> str:
@@ -925,7 +859,12 @@ def format_inline_comment_body(item: Mapping[str, Any]) -> str:
   suggestion = str(item.get("suggestion", "")).strip("\n")
   suggestion_lines = suggestion.splitlines() if suggestion else []
   if suggestion and len(suggestion_lines) <= 5:
-    text += f"\n\n```suggestion\n{suggestion}\n```"
+    longest_backticks = max(
+        (len(match.group(0)) for match in BACKTICK_RUN_RE.finditer(suggestion)),
+        default=0,
+    )
+    fence = "`" * max(3, longest_backticks + 1)
+    text += f"\n\n{fence}suggestion\n{suggestion}\n{fence}"
   return text
 
 
@@ -933,7 +872,7 @@ def _format_fallback_bullet(
     path: str, line_num: int, comment_body: str
 ) -> str:
   """Formats an unanchored finding for the top-level review summary Markdown."""
-  body_no_suggestion = re.sub(r"```suggestion\b", "```", comment_body)
+  body_no_suggestion = re.sub(r"(`{3,})suggestion\b", r"\1", comment_body)
   lines = body_no_suggestion.splitlines()
   indented = "\n".join(
       line if idx == 0 else f"  {line}" for idx, line in enumerate(lines)

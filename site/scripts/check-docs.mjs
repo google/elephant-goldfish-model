@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir, access } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { repositoryLink, transformRepositoryMarkdown, remarkRepositoryLinks } from '../src/lib/repository-markdown.mjs';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { unified } from 'unified';
@@ -28,7 +29,7 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-const source = new URL('../../skills/egm-draft/SKILL.md', import.meta.url).pathname;
+const source = fileURLToPath(new URL('../../skills/egm-draft/SKILL.md', import.meta.url));
 assert.equal(repositoryLink('../../docs/codex.md', source), 'https://github.com/google/elephant-goldfish-model/blob/main/docs/codex.md');
 assert.equal(repositoryLink('references/design_doc.md', source), 'https://github.com/google/elephant-goldfish-model/blob/main/skills/egm-draft/references/design_doc.md');
 for (const url of ['#section', '/guide', 'https://egm.dev', 'mailto:hello@example.com']) assert.equal(repositoryLink(url, source), url);
@@ -55,7 +56,7 @@ assert.equal(tree.children[1].value, '[Example](./example.md)');
 
 const fixture = '[Guide](../../docs/codex.md#verification)\n\n[Folder](../../docs/)\n\n![Inline](../../site/public/favicon.svg)\n\n![Reference][mark]\n\n[mark]: ../../site/public/favicon.svg';
 const htmlProcessor = await createMarkdownProcessor({ remarkPlugins: [remarkRepositoryLinks] });
-const rendered = await htmlProcessor.render(fixture, { fileURL: new URL(`file://${source}`) });
+const rendered = await htmlProcessor.render(fixture, { fileURL: pathToFileURL(source) });
 const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkStringify);
 const fixtureTree = markdownProcessor.parse(fixture);
 transformRepositoryMarkdown(fixtureTree, source);
@@ -67,7 +68,7 @@ for (const output of [rendered.code, exported]) {
   assert.ok(!output.includes('blob/main/site/public/favicon.svg'));
 }
 
-const pages = ['install', 'guide', 'getting-started', 'workflow', 'non-software-example', 'skills', 'skills/egm-bootstrap', 'skills/egm-brainstorm', 'skills/egm-draft', 'skills/egm-drift-report', 'skills/egm-lite', 'skills/egm-resolve', 'skills/egm-review', 'skills/egm-review-loop'];
+const pages = ['install', 'guide', 'getting-started', 'workflow', 'non-software-example', 'skills', 'skills/egm-bootstrap', 'skills/egm-brainstorm', 'skills/egm-draft', 'skills/egm-drift-report', 'skills/egm-lite', 'skills/egm-resolve', 'skills/egm-review', 'skills/egm-review-loop', 'guides', 'guides/review-a-design-doc'];
 const skillNames = (await readdir(new URL('../../skills/', import.meta.url), { withFileTypes: true }))
   .filter(entry => entry.isDirectory()).map(entry => entry.name);
 for (const name of skillNames) {
@@ -87,13 +88,19 @@ for (const page of pages) {
   }
 }
 for (const file of ['llms.txt', 'llms-full.txt', 'llms-small.txt', 'pagefind/pagefind.js']) await access(new URL(`../dist/${file}`, import.meta.url));
+const sitemap = await readFile(new URL('../dist/sitemap.xml', import.meta.url), 'utf8');
+for (const page of pages) assert.ok(sitemap.includes(`<loc>https://egm.dev/${page}</loc>`), `${page}: listed in sitemap.xml`);
 const redirects = [['docs', 'guide'], ['docs/getting-started', 'getting-started'], ['docs/workflow', 'workflow'], ['docs/skills', 'skills'],
   ...pages.filter(page => page.startsWith('skills/')).map(page => [`docs/${page}`, page])];
 for (const [oldPath, target] of redirects) {
   const html = await readFile(new URL(`../dist/${oldPath}/index.html`, import.meta.url), 'utf8');
   assert.ok(html.includes(`content="0;url=/${target}"`), `${oldPath}: redirect target`);
 }
+const notFound = await readFile(new URL('../dist/404.html', import.meta.url), 'utf8');
+assert.match(notFound, /<h1\b[^>]*>Page not found<\/h1>/);
+assert.match(notFound, /Return to the home page/);
+assert.match(notFound, /Cookies management controls/);
 const full = await readFile(new URL('../dist/llms-full.txt', import.meta.url), 'utf8');
 assert.ok(full.includes('egm-review-loop'));
 assert.ok(full.includes('Getting started'));
-console.log('Documentation routes, Markdown exports, repository links, llms.txt and search index passed.');
+console.log('Documentation routes, Markdown exports, repository links, sitemap.xml, llms.txt and search index passed.');

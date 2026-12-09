@@ -8,6 +8,7 @@
   <a href="#install">Install</a> &ensp;·&ensp;
   <a href="#try-your-first-design">Quickstart</a> &ensp;·&ensp;
   <a href="docs/getting_started.md">Documentation</a> &ensp;·&ensp;
+  <a href="https://securityscorecards.dev/viewer/?repo=github.com/google/elephant-goldfish-model">OpenSSF Scorecard</a> &ensp;·&ensp;
   <a href="https://egm.dev">Website</a>
 </p>
 
@@ -20,6 +21,15 @@ Develop ideas with context and review documents with fresh eyes. EGM is an open-
 The built-in draft and design-review workflow targets software specifications. For other documents, choose reviewers and standards with `/egm-review-loop`. Bootstrap and drift reporting apply to software codebases.
 
 https://github.com/user-attachments/assets/93c799a2-10a3-4266-af02-eb79dd33a9a2
+
+## What a review caught
+
+An EGM maintainer wrote a design for a dashboard feature that compares two weeks of repository star growth. The author and the agent that drafted the design had both read it and thought it was ready. Reviewers working without the earlier conversation documented 11 findings in the [design review report](https://github.com/n3wth/egm-dashboard/blob/6d60eceabafdaa96fbd2f8184eefac21375c51af/docs/ask-analyst/consolidated_review_report.md). Two examples show how the plan changed.
+
+* The plan relied on `npm run build` to check the change, but that build does not bundle the Cloudflare Worker that the change modifies. The reviewer that read the codebase found this, and the plan now includes a separate Worker bundle check before merge.
+* The design did not say which star-count sample to use when a day has duplicate or invalid samples. A reviewer that read only the document found the gap, and the design now uses the latest valid sample for each day.
+
+An automated pull request review later found that a chart had lost its standard actions and that the code changed a protected stylesheet. An EGM review does not replace code review or tests.
 
 ## Install
 
@@ -53,9 +63,14 @@ codex plugin add egm@egm
 
 Start a new session after installation. For **Claude Cowork** and **ChatGPT Work**, see the [setup guide](docs/harnesses.md).
 
+Then choose a starting point:
+
+- **You have a design document, README, or PR plan:** [review it against the code](#try-a-60-second-review-on-existing-code).
+- **You have an idea and no document yet:** [write your first design](#try-your-first-design).
+
 ## Try a 60-second review on existing code
 
-Review an existing design document, README, or PR plan against the live code. You do not need to write a new specification. The commands below use the `/egm:` prefix for Antigravity (agy CLI) and Claude Code. In Codex, select the corresponding EGM skill from the skill picker.
+Review an existing design document, README, or PR plan against the live code. You do not need to write a new specification. The commands below use the `/egm:` prefix for Antigravity (agy CLI) and Claude Code. In Codex, select the corresponding EGM skill from the skill picker. A review requires a session that can create fresh subagents; see [supported environments and verification limits](docs/harnesses.md#support-status--contributing-other-harnesses).
 
 <img src="skills/egm-review/assets/icon.svg" width="20" height="20" align="top" alt=""> **Review an existing document**
 
@@ -65,13 +80,15 @@ Review an existing design document, README, or PR plan against the live code. Yo
 
 Use the path to your design doc, or to a PR plan saved as Markdown. Fresh reviewers check the design, its clarity, its fit with the code, and its implementation plan.
 
+The review runs in stages. Each stage writes its findings to a report file, starting with `zoom_out_report.md`, and the agent gives you the path. Read the report, then choose whether to continue to the next stage, update the document first, or pause the review.
+
 <img src="skills/egm-drift-report/assets/icon.svg" width="20" height="20" align="top" alt=""> **Check for drift**
 
 ```text
 /egm:egm-drift-report docs/designs/
 ```
 
-The agent compares each document in the folder with the current source code and reports where they diverge. You decide whether to update the document or the code.
+The agent compares each document in the folder with the current source code and writes the differences to a dated file named `YYYY-MM-DD_DRIFT_REPORT.md`. For each difference, you decide whether to update the document or the code.
 
 ## Try your first design
 
@@ -85,7 +102,7 @@ The commands below are shown without a prefix. In Antigravity (agy CLI) and Clau
 /egm-brainstorm Add webhook delivery to this project.
 ```
 
-Discuss requirements and trade-offs with the agent. Fresh reviewers challenge the proposal, and the agent saves the agreed direction in `concepts_brief.md`.
+Discuss requirements and trade-offs with the agent. Fresh reviewers challenge the proposal, and the agent saves the agreed direction in `concepts_brief.md`. Read the brief and confirm that it matches what you agreed. Then choose to continue to the draft, keep refining the brief, or stop and keep it for later.
 
 <img src="skills/egm-draft/assets/icon.svg" width="20" height="20" align="top" alt=""> **Draft the specification**
 
@@ -93,7 +110,7 @@ Discuss requirements and trade-offs with the agent. Fresh reviewers challenge th
 /egm-draft
 ```
 
-The agent turns the brief into `design_draft.md`, pausing after each section for your feedback in chat.
+The agent turns the brief into `design_draft.md`, pausing after each section for your feedback in chat. Approve each section or ask for changes before the agent writes the next one.
 
 <img src="skills/egm-review/assets/icon.svg" width="20" height="20" align="top" alt=""> **Review the draft**
 
@@ -103,7 +120,7 @@ The agent turns the brief into `design_draft.md`, pausing after each section for
 
 Use the draft path returned by the agent.
 
-Fresh reviewers check the design, its clarity, its fit with the code, and its implementation plan. Choose which findings to address. When you approve the design, ask your coding agent to implement it.
+Fresh reviewers check the design, its clarity, its fit with the code, and its implementation plan. Each stage writes its findings to a report file and waits for you. Choose which findings to address, either with the agent or by editing the draft yourself. When you approve the design, ask your coding agent to implement it.
 
 See the [workflow guide](docs/getting_started.md) for the full process, including saving approved specifications under `docs/designs/`.
 

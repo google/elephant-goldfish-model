@@ -79,8 +79,8 @@ def test_openai_submission_metadata_and_assets() -> None:
   extension = read_json("plugin.json")["extensions"]["com.openai"]
   codex = read_json(".codex-plugin/plugin.json")
   assert extension["interface"] == codex["interface"]
-  assert extension["requires_local_executor"] is True
-  assert codex["requires_local_executor"] is True
+  assert not extension.get("requires_local_executor")
+  assert not codex.get("requires_local_executor")
   assert codex["author"] == read_json("plugin.json")["author"]
   interface = extension["interface"]
   for field, limit in (
@@ -240,12 +240,40 @@ def test_bootstrap_caps_parallel_workers_and_scouts() -> None:
   assert "up to 5 parallel workers, and at least one scout" in skill
 
 
+def test_bootstrap_writes_markdown_without_running_repository_code() -> None:
+  for path in ("skills/egm-bootstrap/SKILL.md",
+               "agents/bootstrap_orchestrator.md"):
+    text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+    assert "Do not execute repository-provided code" in text
+    assert "Record verification commands" in text
+    assert "without running them" in text
+  skill = (ROOT / "skills/egm-bootstrap/SKILL.md").read_text(encoding="utf-8")
+  assert "npx prettier" not in skill
+  scout_prompt = next(
+      line.strip() for line in skill.splitlines()
+      if line.strip().startswith("> You are a read-only codebase explorer."))
+  assert "Do not execute repository-provided code or verification commands." in scout_prompt
+
+
 def test_claude_permissions_remain_under_user_control() -> None:
   """Bundled resources must not carry an automatic permission override."""
   manifest = read_json(".claude-plugin/plugin.json")
   assert "hooks" not in manifest
   assert not (ROOT / ".claude-plugin/hooks/allow_plugin_reads.sh").exists()
   assert not (ROOT / "hooks/hooks.json").exists()
+
+
+def test_antigravity_delegation_requires_direct_dispatch() -> None:
+  """Antigravity plugin subagents need the root agent to dispatch reviewers."""
+  guide = (ROOT / "docs/harnesses.md").read_text(encoding="utf-8")
+  assert (
+      "| Antigravity CLI (`agy`) | `invoke_subagent` | Yes | EGM plugin personas "
+      "require direct dispatch |" in guide)
+  assert "direct parallel dispatch" in guide
+  assert (
+      "For `egm-bootstrap` on `agy`, use sequential execution so the root "
+      "agent can dispatch scouts and write the contracts itself."
+      in " ".join(guide.split()))
 
 
 def test_claude_manifest_agents_and_shared_personas_resolve() -> None:

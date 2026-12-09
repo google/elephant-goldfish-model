@@ -8,11 +8,14 @@ description: >-
   hypotheses via clarifying questions, review, and iterative refinement.
   Produces an RFC summary for human review or more detailed design with
   egm-draft.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # EGM Brainstorm: Interactive Multi-Lens Ideation & Refinement
 
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
 ## Overview
