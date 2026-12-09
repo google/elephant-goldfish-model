@@ -571,7 +571,9 @@ def _extract_concrete_repo_paths(text: str) -> list[str]:
   """Extracts concrete repo-like relative paths from backtick spans."""
   extracted: list[str] = []
   for match in BACKTICK_TOKEN_RE.finditer(text):
-    token = match.group(1).strip().lstrip("./")
+    # Drop a literal "./" prefix only. lstrip("./") would also eat the dot
+    # of a hidden directory and turn `.github/x` into `github/x`.
+    token = match.group(1).strip().removeprefix("./").lstrip("/")
     if (
         "/" not in token
         or " " in token
