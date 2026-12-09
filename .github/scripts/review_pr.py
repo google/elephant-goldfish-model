@@ -890,8 +890,10 @@ def build_artifact_coverage_report(
       "artifact_only": True,
       "head_sha": head_sha,
       "status": status,
-      "counts_as_clean_review": (
-          status == "completed" and not should_post_findings(findings)
+      "counts_as_clean_review": status == "completed" and not any(
+          str(item.get("summary") or "").strip()
+          or str(item.get("severity") or "").strip()
+          for item in findings
       ),
       "reviewed_files": reviewed,
       "omitted": omitted,

@@ -1277,6 +1277,12 @@ def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
   )
   assert with_finding["status"] == "completed"
   assert with_finding["counts_as_clean_review"] is False
+  minor_finding = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      findings=[{"severity": "Minor", "summary": "Name is unclear"}],
+  )
+  assert minor_finding["counts_as_clean_review"] is False
 
   skipped = review_pr.build_artifact_coverage_report(
       complete_files,
