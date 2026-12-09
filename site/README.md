@@ -108,13 +108,16 @@ Run `npm run capture` after any visible change so the committed images stay in s
 The homepage declares the site name as JSON-LD and links both the adaptive SVG
 favicon and a 96px PNG fallback. The PNG uses the SVG's light-theme colors;
 regenerate it when `public/favicon.svg` changes. The build generates
-`sitemap-index.xml` for the homepage and every documentation page.
+`sitemap-index.xml` for the homepage and every documentation page. GitHub Pages
+cannot redirect, so a build step in `astro.config.mjs` copies the generated
+`sitemap-0.xml` to `sitemap.xml`. The build fails if it finds no sitemap file or
+more than one. `robots.txt` points to `sitemap-index.xml`.
 
 ## Documentation
 
 The docs collection loads `docs/site/**/*.md` from the repository. The loader
 maps these files to `/guide`, `/install`, `/getting-started`, `/workflow`,
-`/skills`, and `/skills/<command>`. Each skill page in `docs/site/skills/`
+`/skills`, `/skills/<command>`, `/guides`, and `/guides/<guide>`. Each skill page in `docs/site/skills/`
 describes one skill for a reader and links to its canonical `SKILL.md`.
 
 Each documentation page has a matching `.md` URL and an alternate link in its

@@ -24,11 +24,11 @@ under that host's own account settings, terms, and privacy policy. Native agent
 calls use the user's host account. EGM does not control host transcript, artifact,
 backup, or model-provider retention.
 
-Bootstrap can run local discovery commands and an existing project-configured
-formatter. A formatter or other user-approved project command may contact a
-package registry or another service. Inspect and authorize those commands using
-the host's permission controls. EGM's runtime declares no MCP server and installs
-no permission-approval hook.
+Bootstrap can run local discovery commands and writes formatted Markdown
+directly. It records project verification commands for the reader. The skill
+instructs agents to leave project formatters, scripts, and tests unexecuted.
+Tool permissions remain under the host's control. EGM's runtime declares no MCP
+server and installs no permission-approval hook.
 
 ## Development tools
 

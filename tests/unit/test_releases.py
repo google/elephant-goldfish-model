@@ -46,6 +46,19 @@ def test_reject_host_version_drift(release: dict, tmp_path: Path, drifted: str) 
         release["version_for_tag"](tmp_path, "v0.1.0")
 
 
+@pytest.mark.parametrize("payload", ["[]", "null", '"0.1.0"', "123"])
+def test_reject_non_object_host_manifest(
+    release: dict, tmp_path: Path, payload: str,
+) -> None:
+    for name in release["HOST_MANIFESTS"]:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"version": "0.1.0"}))
+    (tmp_path / ".claude-plugin/plugin.json").write_text(payload)
+    with pytest.raises(ValueError, match=r"^Invalid manifest \.claude-plugin/plugin\.json:"):
+        release["version_for_tag"](tmp_path, "v0.1.0")
+
+
 def test_prepare_exact_archives(release: dict, tmp_path: Path) -> None:
     version = json.loads((ROOT / "plugin.json").read_text())["version"]
     destination = tmp_path / "release"
