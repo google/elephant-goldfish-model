@@ -47,8 +47,12 @@ marketplace/component paths.
 
 The read-hook tests require a POSIX `sh`, and the workflow-gate tests require
 `bash` on `PATH` to execute the workflow's actual shell step. On Windows, use
-Git for Windows and run the tests from Git Bash, or add its `bin` directory
-(containing `sh.exe`) to `PATH` in the current PowerShell session. Create
+Git for Windows and run the tests from Git Bash, or prepend its `bin` directory
+(containing `sh.exe` and `bash.exe`) to `PATH` in the current PowerShell
+session so it takes precedence over the `WindowsApps\bash.EXE` WSL relay. The
+symlink tests (`test_packaging.py`, `test_opencode_adapter.py`, and
+`test_pr_triage_review.py`) also require Windows Developer Mode or symlink
+creation privileges. Create
 the environment with `python -m venv .venv`, then activate it with
 `.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/Scripts/activate`
 in Git Bash. Install the test dependencies as described above.
