@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir, access } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { repositoryLink, transformRepositoryMarkdown, remarkRepositoryLinks } from '../src/lib/repository-markdown.mjs';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { unified } from 'unified';
@@ -28,7 +29,7 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-const source = new URL('../../skills/egm-draft/SKILL.md', import.meta.url).pathname;
+const source = fileURLToPath(new URL('../../skills/egm-draft/SKILL.md', import.meta.url));
 assert.equal(repositoryLink('../../docs/codex.md', source), 'https://github.com/google/elephant-goldfish-model/blob/main/docs/codex.md');
 assert.equal(repositoryLink('references/design_doc.md', source), 'https://github.com/google/elephant-goldfish-model/blob/main/skills/egm-draft/references/design_doc.md');
 for (const url of ['#section', '/guide', 'https://egm.dev', 'mailto:hello@example.com']) assert.equal(repositoryLink(url, source), url);
@@ -55,7 +56,7 @@ assert.equal(tree.children[1].value, '[Example](./example.md)');
 
 const fixture = '[Guide](../../docs/codex.md#verification)\n\n[Folder](../../docs/)\n\n![Inline](../../site/public/favicon.svg)\n\n![Reference][mark]\n\n[mark]: ../../site/public/favicon.svg';
 const htmlProcessor = await createMarkdownProcessor({ remarkPlugins: [remarkRepositoryLinks] });
-const rendered = await htmlProcessor.render(fixture, { fileURL: new URL(`file://${source}`) });
+const rendered = await htmlProcessor.render(fixture, { fileURL: pathToFileURL(source) });
 const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkStringify);
 const fixtureTree = markdownProcessor.parse(fixture);
 transformRepositoryMarkdown(fixtureTree, source);
