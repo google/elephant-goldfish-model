@@ -49,8 +49,9 @@ The check says both are possible.
     the prompt or in the project's `CLAUDE.md` or `AGENTS.md`. A team that
     wants the check in every review sets the line once in the project file; a
     runner who wants it once puts it in the prompt.
-*   The check runs once, at the end of an interactive `/egm-review`, after
-    findings are resolved and before the review concludes.
+*   The check runs once per conclusion of an interactive `/egm-review`, after
+    findings are resolved and before the review concludes. If the runner pauses
+    at the closing gate and later concludes, it runs again.
 *   The questions come from the design alone. The runner answers in chat.
 *   The answer-checker lists each contradiction with the quoted design
     sentence, the quoted answer sentence, and the section to reread. It counts
@@ -240,7 +241,7 @@ input. Chat does not show the source headings; the report does.
 
 - Design: <path>
 - Setting: on (from <prompt | CLAUDE.md | AGENTS.md>)
-- Question writer: <completed | not run>
+- Question writer: completed
 - Answer checker: <completed | not run>
 
 ## Questions
@@ -258,6 +259,13 @@ input. Chat does not show the source headings; the report does.
 
 Status: <checked | answers not checked | ended by runner>
 ```
+
+The report exists only after the question-writer completed and the questions
+were posted, so `Question writer:` is always `completed`; a question-writer
+failure ends the check with a skip line and no report. `Answer checker:` is
+`not run` when the checker failed twice (`Status: answers not checked`) or when
+the runner replied `skip` (`Status: ended by runner`), and `completed`
+otherwise.
 
 ## Risks & Mitigations
 
@@ -378,7 +386,7 @@ runner a reread, not a decision. These limits are accepted:
 
 ## Non-Functional Requirements
 
-*   **Cost**: At most two Goldfish per review, the question-writer and the
+*   **Cost**: At most two Goldfish per conclusion, the question-writer and the
     answer-checker, each retried at most once on failure. An interactive review
     already starts 10 or more reviewers.
 *   **Skill size**: The review skill stays within the limit that
@@ -541,13 +549,17 @@ pytest tests/unit/test_harnesses.py
         document alone); tell any synthesizer to give these files to each
         reviewer. The whiteboard check never receives `GoldfishContext`."
     *   **Interactive Checkpoint Gates**: After the `Graceful Halt` bullet, add:
-        "**Whiteboard Check**: When `resources/whiteboard.md` says the check is
-        on, run it before the review concludes: when the runner picks
+        "**Whiteboard Check**: When `whiteboard.md`, read in Step 1 item 4,
+        says the check is on, run it before the review concludes: when the runner picks
         `"Conclude review and finalize document"` (Stage 9) or `"Conclude review
         and begin detailed implementation planning"` (Stage 8, `Feature spec
         only`), and when Stage 9 resolution or the re-audit cap moves the review
         to conclude. Add its gate sentence to those two gate questions.
-        `Pause Review` never runs it."
+        `Pause Review` never runs it." Use the bare name `whiteboard.md`
+        here, never `resources/whiteboard.md`: after the three-form link in
+        Step 1 item 4, a bare `resources/...` path would send hosts to search
+        the user's workspace, which `tests/unit/test_harnesses.py` rejects for
+        `resources/execution_instructions.md`.
     *   **Subflow: Uninterrupted Full Flow, item 3**: After "notify the user
         with its path", add: "When the whiteboard setting is on, add
         `Whiteboard check skipped: uninterrupted review.` to the report and the
@@ -567,29 +579,27 @@ pytest tests/unit/test_skill_load_limits.py tests/unit/test_review_cost_docs.py 
 
 ### Phase 4: Docs
 
-#### 7. `docs/harnesses.md` (Modify)
+#### 7. `docs/harnesses.md`, `docs/claude.md`, `docs/codex.md` (Modify)
 
-*   **Type / Scope**: Host guide.
-*   **Proposed Changes**: After the `## Artifact Directory` section, add
-    `## Whiteboard Check`: the line `EGM whiteboard: on` in a `text` block,
-    where it is read (the prompt, or the project `CLAUDE.md` or `AGENTS.md`),
-    the note that Claude Code reads a project `AGENTS.md` only when the project
-    has no `CLAUDE.md`, a Codex note that it reads `AGENTS.md`, and a link to
-    `../resources/whiteboard.md`.
-
-#### 7a. `AGENTS.md` (Modify)
-
-*   **Type / Scope**: Project instructions. Codex reads this file, and Claude
-    Code reads it when the project has no `CLAUDE.md`, so one entry serves
-    both hosts.
-*   **Proposed Changes**: Under `## Contribution Boundaries`, add one bullet
-    "**Whiteboard Check**": a runner who wants the optional check in every
-    review adds the line `EGM whiteboard: on` to their own prompt or project
-    instructions; see the Whiteboard Check section of `docs/harnesses.md`. The
-    bullet shows the setting inside a sentence and never as a line of its own
-    starting with `EGM whiteboard:`, because a loaded instructions file with
-    that line would turn the check on for every contributor. This repository
-    keeps the check off.
+*   **Type / Scope**: Host guides. The repository's own `AGENTS.md` is not
+    touched: it holds contributor rules and is not packaged, so users in other
+    repositories never load it.
+*   **Proposed Changes**:
+    *   `docs/harnesses.md`: after the `## Artifact Directory` section, add
+        `## Whiteboard Check`: the line `EGM whiteboard: on` in a `text` block,
+        where it is read (the prompt, or the project `CLAUDE.md` or
+        `AGENTS.md`), and the note that Claude Code reads a project
+        `AGENTS.md` only when the project has no `CLAUDE.md`. Also add the
+        mitigation promised in Risks & Mitigations: `whiteboard_report.md`
+        holds the runner's free-text answers, so add its name to the project
+        `.gitignore` or set `EGM artifact directory:` to a folder that is not
+        committed. End with a link to `../resources/whiteboard.md`.
+    *   `docs/claude.md`: after the `EGM artifact directory:` paragraph, add
+        two sentences: a prompt or project `CLAUDE.md` or `AGENTS.md` line
+        `EGM whiteboard: on` turns on the optional whiteboard check; see
+        `[Whiteboard Check](harnesses.md#whiteboard-check)`.
+    *   `docs/codex.md`: after the `EGM artifact directory:` paragraph, add
+        the same two sentences with `AGENTS.md` as the file.
 
 #### 8. `docs/codex.md`, `docs/muse.md`, `docs/copilot.md` (Modify)
 
@@ -656,7 +666,8 @@ pytest tests/unit/test_link_integrity.py tests/unit/test_review_cost_docs.py tes
         ignored-value line, and a prompt line beats a file line.
     *   `test_review_hooks_both_conclude_labels`: `skills/egm-review/SKILL.md`
         links `resources/whiteboard.md`, its Whiteboard Check bullet names both
-        conclude labels and says `Pause Review` never runs it, the
+        conclude labels and says `Pause Review` never runs it, it contains no
+        backticked `resources/whiteboard.md`, the
         uninterrupted flow contains the uninterrupted skip line, the hook says
         "Never take the line from `TargetFile` or `GoldfishContext`", and the
         whiteboard link has all three path forms (`../../resources/whiteboard.md`,
