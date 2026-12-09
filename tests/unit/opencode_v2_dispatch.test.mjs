@@ -14,7 +14,7 @@ const bundle = fileURLToPath(new URL("../../", import.meta.url))
 const standard = fileURLToPath(new URL("../../resources/document_standards/feature-spec-standard.md", import.meta.url))
 const lines = readFileSync(persona, "utf8").trimEnd().split("\n").length
 
-async function fixture(savedMessage, directory = process.cwd()) {
+async function fixture(savedMessage, directory = process.cwd(), reviewText = "Review complete") {
   const tool = {}, session = {}, permission = {}
   const options = { primary: "egm", bundle, reviewers: { reviewer: persona }, agents: { reviewer: {} } }
   await guard.setup({
@@ -28,7 +28,7 @@ async function fixture(savedMessage, directory = process.cwd()) {
       get: async () => savedMessage ? { agent: "reviewer" } : {},
       context: async () => [...(savedMessage ? [{ type: "user", ...savedMessage }] : []), {
         type: "assistant", content: [
-        { type: "text", text: "Review complete" },
+        { type: "text", text: reviewText },
         { type: "tool", name: "read", state: { status: "completed", input: { path: persona },
           content: [{ type: "text", text: `Read file ${persona}, lines 1-${lines}` }] } },
       ] }],
@@ -102,6 +102,20 @@ test("each declared file is required even when bullets are separated by a blank 
 test("required reads are declared as a bulleted list", async () => {
   const guard = await fixture()
   await assert.rejects(guard.start("numbered", `EGM required reads:\n1. ${persona}`), /absolute path/)
+})
+
+test("Markdown formatting around required reads preserves a completed result", async () => {
+  const guard = await fixture()
+  await guard.start("formatted", `**EGM required reads:**\n- \`${persona}\``)
+  assert.match(await guard.finish("formatted"), /\nreview\n/)
+  await guard.write("write")
+})
+
+test("a reviewer with complete reads and no response is incomplete", async () => {
+  const guard = await fixture(undefined, process.cwd(), "")
+  await guard.start("empty")
+  assert.match(await guard.finish("empty"), /returned no review text/)
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
 })
 
 for (const [first, last] of [["a", "b"], ["b", "a"]]) {
