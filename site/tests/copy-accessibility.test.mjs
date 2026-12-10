@@ -46,3 +46,50 @@ for (const denied of [false, true]) {
     }
   });
 }
+
+test('docs copy controls reset independently and clear success on a failed retry', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pageActions = readFileSync(new URL('../src/components/docs/PageActions.astro', import.meta.url), 'utf8');
+  const pageScript = ts.transpile(pageActions.match(/<script>([\s\S]*?)<\/script>/)[1]);
+  function control() {
+    const label = { textContent: 'Copy page' };
+    const elements = { '.copy-status': {}, '.copy-fallback': {} };
+    return {
+      label,
+      fallback: elements['.copy-fallback'],
+      dataset: { copyPage: '/guide.md' },
+      querySelector: () => label,
+      closest: () => ({ querySelector: selector => elements[selector] }),
+      addEventListener(_, handler) { this.click = handler; },
+    };
+  }
+  const bar = control();
+  const rail = control();
+  let denied = false;
+  vm.runInNewContext(pageScript, {
+    document: { querySelectorAll: () => [bar, rail] },
+    fetch: async () => ({ ok: true, text: async () => '# Guide' }),
+    navigator: { clipboard: { writeText: async () => { if (denied) throw new Error('denied'); } } },
+    window: { setTimeout, clearTimeout },
+  });
+
+  await bar.click();
+  assert.equal(bar.label.textContent, 'Copied');
+  t.mock.timers.tick(1000);
+  await rail.click();
+  t.mock.timers.tick(800);
+  assert.equal(bar.label.textContent, 'Copy page');
+  assert.equal(rail.label.textContent, 'Copied');
+  t.mock.timers.tick(500);
+  await rail.click();
+  t.mock.timers.tick(500);
+  assert.equal(rail.label.textContent, 'Copied');
+  t.mock.timers.tick(1300);
+  assert.equal(rail.label.textContent, 'Copy page');
+
+  await bar.click();
+  denied = true;
+  await bar.click();
+  assert.equal(bar.label.textContent, 'Copy page');
+  assert.equal(bar.fallback.hidden, false);
+});
