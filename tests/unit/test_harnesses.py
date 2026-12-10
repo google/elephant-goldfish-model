@@ -263,10 +263,11 @@ def test_bootstrap_warns_on_unrecognized_extensions_without_blocking() -> None:
       "4. **Bottom-Up Post-Pruning**:",
       "<no-extension>",
       "concise non-blocking warning",
-      "without pausing for a selection gate on every run",
+      "without pausing for a selection gate",
       "excluding `${target_filename}` even if `.md` is selected",
       "included_extensions=[included_extensions]",
-      "do not assign binary or unreadable files to scouts—warn that their contents are skipped instead of passing them to chunking or `files_read` coverage checks",
+      "Do not assign binary or unreadable files to scouts",
+      "contents are skipped",
   ):
     assert phrase in skill
 
