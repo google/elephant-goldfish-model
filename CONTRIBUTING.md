@@ -19,7 +19,7 @@ listed in the issue before you open a PR.
     [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 *   **New feature, architectural change, or anything over the Track 1
     limits:** open a
-    [feature proposal issue](https://github.com/google/elephant-goldfish-model/issues/new?template=feature_proposal.md)
+    [feature proposal issue](https://github.com/google/elephant-goldfish-model/issues/new?template=feature_proposal.yml)
     and follow the Track 2 steps. Existing design docs are listed in
     [docs/designs/README.md](docs/designs/README.md).
 
@@ -76,8 +76,8 @@ follows the EGM Spec-Driven Development process:
 
 1.  **Reach Out & Align (`design-ready`)**:
     Before investing in a large implementation or full specification, open a
-    [Feature / Architectural Inquiry Issue](https://github.com/google/elephant-goldfish-model/issues/new?template=feature_proposal.md)
-    (`.github/ISSUE_TEMPLATE/feature_proposal.md`) outlining the problem
+    [Feature / Architectural Inquiry Issue](https://github.com/google/elephant-goldfish-model/issues/new?template=feature_proposal.yml)
+    (`.github/ISSUE_TEMPLATE/feature_proposal.yml`) outlining the problem
     statement and proposed `Goals` vs. `Non-Goals`. We recommend using
     `/egm-brainstorm` to complete this section. Maintainers will review and apply
     `design-ready` once aligned on direction.
@@ -132,8 +132,8 @@ issue when it covers the same behavior. Link related work when the scope differs
 
 Choose Bug for behavior that fails, Feature for new behavior or architecture,
 and Task for scoped maintenance, documentation, or validation. If you file
-outside the GitHub issue chooser, copy the matching
-[issue template](.github/ISSUE_TEMPLATE) and set the native issue type
+outside the GitHub issue chooser, copy the headings from the matching
+[issue form](.github/ISSUE_TEMPLATE) and set the native issue type
 explicitly. For example, pass `--type Task` to `gh issue create` for a Task.
 
 When a maintainer confirms a duplicate, use GitHub's `Duplicate of #123` comment
