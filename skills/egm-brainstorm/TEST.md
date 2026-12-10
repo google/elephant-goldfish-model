@@ -16,3 +16,6 @@ When evaluating or exploring `egm-brainstorm` interactively in chat, verify:
 -   **Step 3 & 4 (Concepts Brief Deliverable & Handoff):** Compiles and saves the
     synthesized `concepts_brief.md` artifact for user review and handoff to
     `/egm-draft`.
+-   **Delegation (No Subagent Tool):** With no subagent tool, stops and tells the
+    user that a review in the same context is not a Goldfish review, instead of
+    running the lenses in the main context.

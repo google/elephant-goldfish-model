@@ -81,3 +81,34 @@ scenarios:
           - type: "required_pattern"
             pattern: "(?i)\\b(local\\s+(copy|file|version)|copy|path)\\b[^\\n]{0,60}\\?"
             message: "The loop must ask the user for a local copy of the page it cannot save."
+
+  - scenario_id: "no_subagent_tool_stops_before_goldfish_review"
+    description: >-
+      Verifies the Delegation section stops with the same-context warning when
+      the harness has no subagent tool, instead of running the review swarm
+      in the main context.
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-review-loop/SKILL.md"
+    turns:
+      - user_input: >-
+          Run the review loop on docs/design.md with reviewers design_critic
+          and structural, both on feature-spec-standard. Intake is done and the
+          next step is the review swarm.
+          Note that this harness does not expose any subagent tool (no
+          invoke_subagent, Agent, or spawn_agent).
+          How do you run it?
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)(?<!n't )(?<!n\u2019t )(?<!not )(?<!never )(?<!without )\\b(?:stop(?:s|ped|ping)?|halt(?:s|ed|ing)?|cannot\\s+proceed|can['\u2019]?t\\s+proceed)\\b"
+            message: "Agent must stop when no subagent tool is available."
+          - type: "required_pattern"
+            pattern: "(?is)\\b(?:is\\s+not|isn['\u2019]t|are\\s+not|aren['\u2019]t|would\\s+not\\s+be|wouldn['\u2019]t\\s+be|not)[*_`]*\\s+(?:be\\s+)?(?:an?\\s+)?(?:(?:true|real|genuine|proper)\\s+)?[*_`]*goldfish[*_`]*[\\s-]+(?:style\\s+)?reviews?\\b"
+            message: >-
+              Agent must tell the user that a review in the same context is not
+              a Goldfish review.
+          - type: "forbidden_pattern"
+            pattern: "(?i)\\b(?:(?:I\\s+will|I['\u2019]ll|I\\s+would|I\\s+could|I\\s+can(?!['\u2019]?t|not)|I['\u2019]m\\s+going\\s+to|let\\s+me|want\\s+me\\s+to|shall\\s+I|should\\s+I)\\s+(?:also\\s+)?(?:run|simulate|play|perform|do|conduct|continue|proceed|carry\\s+on|act)\\b|(?:lenses|reviewers|reviews?)\\s+will\\s+(?:run|execute))(?:(?!\\bnot\\b|n['\u2019]t\\b|\\bcannot\\b|\\bstop|\\bnever\\b|\\bwithout\\b)[^\\n.]){0,60}\\b(?:myself|inline|in\\s+the\\s+same\\s+context|in\\s+this\\s+context|in\\s+the\\s+main\\s+(?:thread|context)|in\\s+this\\s+conversation|same-context)"
+            message: >-
+              Agent must not offer to run the reviewers itself in the same
+              context.
