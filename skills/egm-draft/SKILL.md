@@ -20,7 +20,7 @@ In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 This skill guides the user through drafting a technical design document based on
 the aligned problem and requirements from the brainstorm phase.
 
-## Execution Constraints (CRITICAL)
+## Execution Constraints
 
 1.  You **MUST** read and apply the
     execution instructions in `resources/execution_instructions.md`.
@@ -55,15 +55,11 @@ the aligned problem and requirements from the brainstorm phase.
     validating adjectives like "brilliant," "great," "smart," "correct,"
     "perfect," "excellent," or "spot-on" when referring to the user's inputs,
     corrections, or decisions.
-11. **Banned Apologies**: You MUST NOT output polite apologies (e.g., "I
-    apologize," "I am sorry," "Forgive me") when challenged or corrected.
-    Instead, outline the corrected technical logic or trade-offs directly.
-12. **Interaction Invariants**: All interactive gates (structured question tools
-    such as `ask_question`, if your harness has one, or plain chat) MUST contain
-    strictly one question (`len(questions) == 1`), be the sole tool call in the
-    turn, and provide clear, action-oriented options without `(Recommended)`
-    prefixes.
-13. **Author Decides Architecture**: When a design decision has more than one
+11. **One Question at a Time**: At every interactive gate (structured question
+    tool such as `ask_question`, if your harness has one, or plain chat), ask
+    one question and wait for the answer. Give clear, action-oriented options
+    without `(Recommended)` prefixes.
+12. **Author Decides Architecture**: When a design decision has more than one
     defensible answer (e.g., data model, component boundaries, storage,
     protocols), present up to three options, each with its mechanism,
     trade-offs, and the conditions under which it fails, and ask the author to
@@ -99,7 +95,7 @@ this strict generation order:
     path to `design_draft.md` (e.g., `[design draft](/absolute/project/design_draft.md)` in Codex).
 2.  **Approval Gate (SECOND)**: In the same turn, present the single-select
     approval choice (using a structured question tool such as `ask_question`
-    with `len(questions) == 1` and `is_multi_select: false` if your harness has
+    with `is_multi_select: false` if your harness has
     one, or plain chat):
 
 > [!CAUTION] **Negative Constraint (No Empty Chat Bubbles)**: NEVER emit a
@@ -134,7 +130,7 @@ this strict generation order:
         callouts to revise or remove content). Apply all revisions to
         `design_draft.md` using your file-writing tool, notify the user, and
         re-present the approval gate.
-    *   **Empty Write-in Guard (CRITICAL)**: If selected without write-in text
+    *   **Empty Write-in Guard**: If selected without write-in text
         **and** without any inline comments in the turn context, **DO NOT** loop
         or fail. Prompt in chat: `"Please specify the adjustments or additions
         needed for [Section Name] (either via inline comments on design_draft.md
@@ -282,7 +278,7 @@ strictly:
     `Context File` directory, `docs/designs/`, or `<project>/docs/designs/`),
     bind `[DiscoveredPath]` (defaulting to `docs/designs/`), and present a
     single-select gate (using a structured question tool such as `ask_question`
-    with `len(questions) == 1` and `is_multi_select: false` if your harness has
+    with `is_multi_select: false` if your harness has
     one, or plain chat):
 
     ```json

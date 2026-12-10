@@ -135,6 +135,16 @@ turns; they do not establish that project or user instructions are excluded.
 Keep stable workspace conventions in instruction files. State review
 assumptions that the Goldfish must challenge as explicit review criteria.
 
+## Question Gates
+
+Skills say "ask one question and wait for the answer". Where a harness has a
+structured question tool, the skill uses it; otherwise it asks in plain chat.
+Some harnesses run every tool call in one model response as a batch. On such
+a harness, a question tool called with other tools, or with more than one
+question (`len(questions) > 1`), may not pause for the user. Finish file reads
+and writes in an earlier step, then call the question tool alone with one
+question.
+
 ## Artifact Directory
 
 Skills write briefs, drafts, and reports to the working directory, or to the
