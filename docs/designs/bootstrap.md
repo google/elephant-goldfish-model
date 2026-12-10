@@ -317,17 +317,21 @@ selected, we enforce the following rules during directory discovery:
     fixtures from polluting the documented public interface.
 *   **Unrecognized Source Disclosure & Follow-Up Inclusion**: After custom
     ignores, generated `${target_filename}` exclusion, and test-only filtering,
-    and right before bottom-up pruning, discovery groups remaining omitted
-    extensions (representing extensionless files such as `Makefile` as
-    `<no-extension>`) with counts and affected directories. By default,
-    `egm-bootstrap` emits one concise non-blocking warning naming what it
-    skipped (highlighting pruned directories such as `.astro` or `.jl`) and
-    continues with the default recognized list without pausing on every run.
+    bottom-up pruning groups omitted extensions only for directories it drops
+    because they contain no recognized or selected source text (representing
+    extensionless files such as `Makefile` as `<no-extension>`), with counts
+    and affected directories. By default, `egm-bootstrap` emits one concise
+    non-blocking warning naming those pruned directories (such as `.astro` or
+    `.jl`) and continues with the default recognized list without pausing on
+    every run.
     Users may follow up with `included_extensions` (accepting extensions or
     `<no-extension>`) to include selected text types while still excluding
     generated `${target_filename}` contracts; binary or unreadable files are
     warned about without being assigned to scouts, preserving `files_read`
     coverage checks.
+    Contracts written during an extension-selected run remain on disk; a later
+    default run prunes those directories again when they have no recognized
+    source and does not treat their contracts as active input.
 *   **Custom Exclusions**: The discovery loop supports custom ignore patterns.
     By default, it ignores hidden/system directories (`.git`, `.jj`, `.gemini`,
     `node_modules`). Additionally, it reads a local `.egmignore` file (if
