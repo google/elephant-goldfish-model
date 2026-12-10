@@ -146,7 +146,34 @@ def test_older_install_is_unknown_not_failed(
   assert code == 0
   assert "[FAIL]" not in out
   assert "[UNKNOWN] resource: Install is 0.0.1" in out
-  assert "from a checkout of 0.0.1" in out
+  assert "the comparison could not run" in out
+  assert "[UNKNOWN] host-files: Host files were not checked" in out
+
+
+def test_host_flag_is_reported_when_versions_differ(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  root = install(tmp_path, PLUGIN + CLAUDE_HOST)
+  manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+  manifest["version"] = "0.0.1"
+  (root / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
+  code, out = run(root, capsys, "--host", "claude", "--json")
+  report = json.loads(out)
+  assert code == 0
+  assert report["files_compared"] is False
+  assert report["ok"] is False
+  host_files = [item for item in report["findings"] if item["check"] == "host-files"]
+  assert [item["status"] for item in host_files] == ["UNKNOWN"]
+  assert "--host claude had no effect" in host_files[0]["detail"]
+
+
+def test_ok_is_true_only_when_files_were_compared(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  _, out = run(install(tmp_path), capsys, "--json")
+  report = json.loads(out)
+  assert report["files_compared"] is True
+  assert report["ok"] is True
 
 
 def test_host_flag_fails_when_host_files_are_missing(
@@ -164,6 +191,30 @@ def test_host_flag_passes_with_host_files(
   code, out = run(install(tmp_path, PLUGIN + CLAUDE_HOST), capsys, "--host", "claude")
   assert code == 0
   assert "[PASS] host-files: Host files are present for claude" in out
+
+
+def test_missing_reviewer_adapter_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  root = install(tmp_path, PLUGIN + CLAUDE_HOST)
+  (root / ".claude-plugin/agents/style.md").unlink()
+  code, out = run(root, capsys, "--host", "claude")
+  assert code == 1
+  assert "Missing .claude-plugin/agents/style.md for claude" in out
+  assert "[PASS] host-files" not in out
+
+
+def test_host_manifest_version_must_match_plugin_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  root = install(tmp_path, PLUGIN + CLAUDE_HOST)
+  host_manifest = root / ".claude-plugin/plugin.json"
+  manifest = json.loads(host_manifest.read_text(encoding="utf-8"))
+  manifest["version"] = "0.0.1"
+  host_manifest.write_text(json.dumps(manifest), encoding="utf-8")
+  code, out = run(root, capsys)
+  assert code == 1
+  assert ".claude-plugin/plugin.json says 0.0.1, but plugin.json says" in out
 
 
 def test_missing_host_manifest_is_unknown_without_host_flag(

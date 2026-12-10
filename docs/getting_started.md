@@ -46,9 +46,10 @@ python3 scripts/check_install.py --root <install folder>
 ```
 
 Add `--host claude` or `--host openai` to also require that host's runtime
-files. The release ZIPs do not include `scripts/`, so ZIP users need a checkout
-of the matching version. If the versions differ, the file check reports
-`UNKNOWN` and names the version to check out.
+files. The release ZIPs do not include `scripts/`, so run it from a checkout of
+the same version, which works only for releases that contain
+`scripts/check_install.py`. If the versions differ, the file and host checks
+report `UNKNOWN`, because the comparison could not run.
 
 Install folders:
 

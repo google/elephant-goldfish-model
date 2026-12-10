@@ -66,7 +66,19 @@ def check_resources(root: Path) -> list[dict]:
   return results
 
 
-def check_host_files(root: Path, host: str | None) -> list[dict]:
+def check_adapters(root: Path) -> list[dict]:
+  """Every agent needs a Claude Code adapter with the same file name."""
+  adapters = root / ".claude-plugin/agents"
+  if not any(adapters.glob("*.md")):
+    return []  # the pattern check already reports a missing adapter folder
+  return [finding("host-files", "FAIL",
+                  f"Missing .claude-plugin/agents/{agent.name} for claude",
+                  "Install the claude runtime bundle, or the whole checkout.")
+          for agent in sorted(root.glob("agents/*.md"))
+          if not (adapters / agent.name).is_file()]
+
+
+def check_host_files(root: Path, host: str | None, version: str) -> list[dict]:
   """Check the files a host runtime needs. --host makes them required."""
   names = [host] if host else [name for name, patterns in HOST_FILES.items()
                                if (root / patterns[0]).is_file()]
@@ -80,10 +92,19 @@ def check_host_files(root: Path, host: str | None) -> list[dict]:
       if not any(path.is_file() for path in root.glob(pattern)):
         results.append(finding("host-files", "FAIL", f"Missing {pattern} for {name}",
                                f"Install the {name} runtime bundle, or the whole checkout."))
-    manifest = root / HOST_FILES[name][0]
-    if manifest.is_file() and read_version(manifest) == "unknown":
-      results.append(finding("host-files", "FAIL", f"Unreadable {HOST_FILES[name][0]}",
-                             "Reinstall from the repository or a release ZIP."))
+    manifest_name = HOST_FILES[name][0]
+    manifest = root / manifest_name
+    if manifest.is_file():
+      host_version = read_version(manifest)
+      if host_version == "unknown":
+        results.append(finding("host-files", "FAIL", f"Unreadable {manifest_name}",
+                               "Reinstall from the repository or a release ZIP."))
+      elif version != "unknown" and host_version != version:
+        results.append(finding("host-files", "FAIL",
+                               f"{manifest_name} says {host_version}, but plugin.json says {version}",
+                               "Reinstall; the files come from different versions."))
+    if name == "claude":
+      results += check_adapters(root)
   if not results:
     results.append(finding("host-files", "PASS",
                            f"Host files are present for {', '.join(names)}"))
@@ -153,19 +174,27 @@ def main(argv: list[str] | None = None) -> int:
   root = args.root.resolve()
   version, results = check_manifest(root)
   known = read_version(HERE.parent / "plugin.json")
-  if version not in ("unknown", known):
-    # The required-file lists belong to this checkout's version, not the install's.
+  # The required-file lists belong to this checkout's version, not the install's.
+  compared = version in ("unknown", known)
+  if compared:
+    results += check_resources(root) + check_host_files(root, args.host, version)
+  else:
     results.append(finding(
         "resource", "UNKNOWN",
         f"Install is {version}, but this checkout lists the files of {known}; "
-        "the two lists can differ, so files were not compared",
-        f"Run scripts/check_install.py from a checkout of {version}."))
-  else:
-    results += check_resources(root) + check_host_files(root, args.host)
+        "the two lists can differ, so the comparison could not run",
+        f"A checkout of {version} can run it only if that release includes "
+        "scripts/check_install.py."))
+    flag = f" (--host {args.host} had no effect)" if args.host else ""
+    results.append(finding(
+        "host-files", "UNKNOWN",
+        f"Host files were not checked because the file comparison could not run{flag}"))
   results += check_skills(root) + check_hosts(not args.no_exec)
   failed = any(item["status"] == "FAIL" for item in results)
   if args.json:
-    print(json.dumps({"root": str(root), "version": version, "ok": not failed,
+    # ok is true only when the file comparison ran and found no failure.
+    print(json.dumps({"root": str(root), "version": version,
+                      "files_compared": compared, "ok": compared and not failed,
                       "findings": results}, indent=2))
   else:
     print(f"EGM {version} at {root}")
