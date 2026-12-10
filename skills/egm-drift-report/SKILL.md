@@ -73,6 +73,7 @@ implement the specifications described by those designs or READMEs.
         *   **[<Priority>] <Classification>**: <divergence>
             *   Design: <doc path:line and the requirement>
             *   Code: <file:line, or the searches that found nothing>
+            *   Record: <for an Intentional deviation, the commit, issue, code comment or later design that records the choice; omit otherwise>
             *   Priority: <one-sentence reason>
             *   Proposed action: <Code change | Design correction | Accept deviation>
         <Or "No drift detected">
