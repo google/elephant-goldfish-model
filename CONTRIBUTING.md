@@ -147,6 +147,27 @@ For example, “The help example uses the old flag, so the command exits with an
 unknown-option error. Update the example to use `--dry-run`.”
 For template feedback, link the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 
+### Draft status during review
+
+The draft status shows who must act next. A PR that is "Ready for review" is
+waiting for reviewers. A draft is waiting for its author.
+
+*   **Reviewers**: When your review requests changes, or has a finding that
+    blocks the merge, set the PR to draft with **Convert to draft**. Add a
+    comment that asks the author to mark the PR ready after they respond. If
+    you cannot change the status, ask the author to do it.
+*   **Authors**: Respond to each blocking finding. Push a fix, or reply in the
+    thread and explain why no change is necessary. Then select
+    **Ready for review**. Do not mark the PR ready before you respond to each
+    blocking finding.
+*   **Suggestions**: A review that has only non-blocking suggestions does not
+    need the draft status.
+*   **Automation**: The automated first-pass review does not run on a draft.
+    It runs again when the PR becomes ready.
+*   **Other drafts**: A PR that is a draft for a different reason, such as a
+    stacked implementation PR, stays a draft until that reason no longer
+    applies.
+
 ## Automated Validation & Testing
 
 *   **Skill Definitions**: Ensure all `SKILL.md` files contain valid YAML
