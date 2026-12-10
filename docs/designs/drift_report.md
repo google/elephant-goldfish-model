@@ -53,7 +53,7 @@ sequenceDiagram
         DriftSkill->>Artifact: Append findings under ## <DOC_NAME>
     end
     DriftSkill->>Human: Deliver consolidated drift report artifact
-    Human->>Codebase: Reconcile drift (Update code OR update doc)
+    Human->>Codebase: Reconcile drift (code change, design correction, or accepted deviation)
 ```
 
 --------------------------------------------------------------------------------
@@ -82,16 +82,31 @@ The drift skill audits code against four core divergence categories:
     the report prompts the engineer to add explicit links for cheaper future scans.
 4.  **Difference Filtering**: Reports **ONLY** actionable discrepancies. If the
     implementation matches the design completely, it outputs `"No drift detected."`
-5.  **Artifact Output**: Formats all results into `{YYYY-MM-DD}_DRIFT_REPORT.md`
-    using strict markdown headings:
+5.  **Evidence & Priority**: Each finding cites the design requirement and the
+    code evidence, is classified as a missing implementation, an intentional
+    deviation (with the commit, issue, code comment or later design that
+    records it) or an unexplained deviation, and gets a `High`, `Medium` or
+    `Low` priority with a one-sentence reason. Each finding proposes one
+    action: `Code change` (implement the design), `Design correction` (update
+    the doc to match the code), or `Accept deviation` (a maintainer records why
+    the code differs). An intentional deviation never gets a code change.
+6.  **Artifact Output**: Formats all results into `{YYYY-MM-DD}_DRIFT_REPORT.md`
+    using strict markdown headings, highest priority first:
 
     ```markdown
     ## <DESIGN_DOC_NAME>
 
-    * [Divergence item 1 with file:line reference]
-    * [Divergence item 2]
-    <!-- Or "No drift detected." -->
+    *   **[<Priority>] <Classification>**: <divergence>
+        *   Design: <doc path:line and the requirement>
+        *   Code: <file:line, or the searches that found nothing>
+        *   Record: <for an Intentional deviation, the commit, issue, code comment or later design that records the choice; omit otherwise>
+        *   Priority: <one-sentence reason>
+        *   Proposed action: <Code change | Design correction | Accept deviation>
+    <Or "No drift detected">
     ```
+
+    The skill does not edit code or design documents. A human approves each
+    proposed action.
 
 --------------------------------------------------------------------------------
 
@@ -102,11 +117,13 @@ the following:
 
 *   **Weekly Gardener Rotation**: Teams running EGM incorporate
     `/egm-drift-report` into their weekly build gardener or oncall checklist.
-*   **Two-Way Reconciliation**: Every drift detected is actionable:
-    *   *If the code change was intentional*: Update the design document to
-        reflect reality.
-    *   *If the design was violated*: File an issue or prompt an agent to complete
-        the missing implementation.
+*   **Reconciliation**: For every finding, a maintainer chooses one of three
+    actions. The report's proposed action is a starting point, not a decision.
+    *   *Code change*: File an issue or prompt an agent to complete the missing
+        implementation. Never the choice for an intentional deviation.
+    *   *Design correction*: Update the design document to reflect the code.
+    *   *Accept deviation*: Keep both as they are and record why the code
+        differs, in the design document or the issue that tracks it.
 
 ## Implementation Files
 
@@ -116,7 +133,7 @@ The drift detection skill is implemented across the following files:
 | :-------- | :--- | :----------------------------- |
 | `skills/egm-drift-report/SKILL.md` | Skill Definition | Implements `/egm-drift-report` sequential document scanner, divergence heuristics analyzer, and report generator. |
 | `skills/egm-drift-report/TEST.md` | Test Plan | Points to `pytest tests/unit` and `TESTING.md` (frontmatter and link checks); no drift-specific tests. |
-| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | Single `detect_all_drift` scenario with a broad `required_pattern` assertion; `tests/unit/test_scenario_coverage.py` validates structure, but no in-repo runner executes the assertion. |
+| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | `detect_all_drift` with a broad `required_pattern` assertion, and `classify_and_prioritize_findings` with assertions scoped to each finding (classification, citations, priority, proposed action, human approval); `tests/unit/test_scenario_coverage.py` validates structure, but no in-repo runner executes the assertions. |
 
 ## References
 

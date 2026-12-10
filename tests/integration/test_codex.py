@@ -7,6 +7,7 @@ from collections.abc import Iterator
 import json
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -130,6 +131,23 @@ def assert_isolated_spawns(trace: list[dict]) -> None:
                for s in spawns), "Reviewer inherited parent turns"
 
 
+_BRACE_GROUP = re.compile(r"\{([^{}]*,[^{}]*)\}")
+
+
+def expand_braces(arg: str) -> list[str]:
+    """Expand a few comma brace groups; leave every other brace in place."""
+    match = _BRACE_GROUP.search(arg)
+    # The command is model-written: each group multiplies the result.
+    if not match or arg.count("{") > 4 or arg.count(",") > 16:
+        return [arg]
+    return [
+        expanded
+        for option in match.group(1).split(",")
+        for expanded in expand_braces(
+            arg[:match.start()] + option + arg[match.end():])
+    ]
+
+
 def successful_reads(trace: list[dict]) -> set[pathlib.Path]:
     """Inspect executed file reads, not filenames mentioned by the model."""
     paths = set()
@@ -157,7 +175,8 @@ def successful_reads(trace: list[dict]) -> set[pathlib.Path]:
                     paths.add((cwd / command["path"]).resolve())
             elif command.get("type") == "unknown":
                 # Codex labels compound shell commands as unknown. Inspect
-                # only standalone cat segments with literal absolute paths.
+                # only standalone cat segments whose paths are absolute and
+                # literal once comma brace groups are expanded.
                 raw = command.get("cmd", "")
                 try:
                     lexer = shlex.shlex(raw, posix=True, punctuation_chars=";")
@@ -165,6 +184,9 @@ def successful_reads(trace: list[dict]) -> set[pathlib.Path]:
                     tokens = list(lexer)
                 except ValueError:
                     continue
+                # Quotes and escapes make a brace literal, and shlex has
+                # removed them, so expand only when the command has none.
+                bare = not any(char in raw for char in "'\"\\#")
                 segments: list[list[str]] = [[]]
                 for token in tokens:
                     if token == ";":
@@ -172,12 +194,17 @@ def successful_reads(trace: list[dict]) -> set[pathlib.Path]:
                     else:
                         segments[-1].append(token)
                 for args in segments:
-                    if (len(args) <= 1 or args[0] != "cat"
-                            or any(char in arg for arg in args
-                                   for char in "$`|&<>*?{}()")
-                            or not all(pathlib.Path(arg).is_absolute() for arg in args[1:])):
+                    if len(args) <= 1 or args[0] != "cat":
                         continue
-                    for arg in args[1:]:
+                    operands = [
+                        path for arg in args[1:]
+                        for path in (expand_braces(arg) if bare else [arg])
+                    ]
+                    if (any(char in arg for arg in operands
+                            for char in "$`|&<>*?{}()")
+                            or not all(pathlib.Path(arg).is_absolute() for arg in operands)):
+                        continue
+                    for arg in operands:
                         path = pathlib.Path(arg).resolve()
                         try:
                             contents = path.read_text(encoding="utf-8")

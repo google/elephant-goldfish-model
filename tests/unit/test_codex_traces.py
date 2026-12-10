@@ -158,3 +158,80 @@ def test_relative_reads_resolve_file_uri_working_directory(
     }]
 
     assert successful_reads(trace) == {guide.resolve()}
+
+
+def _cat_trace(cwd: Path, command: str, output: str) -> list[dict]:
+    return [{
+        "type": "event_msg",
+        "payload": {
+            "type": "item_completed",
+            "item": {
+                "type": "CommandExecution",
+                "status": "completed",
+                "exit_code": 0,
+                "cwd": cwd.as_uri(),
+                "parsed_cmd": [{"type": "unknown", "cmd": command}],
+                "aggregated_output": output,
+            },
+        },
+    }]
+
+
+def _write_skills(root: Path, names: tuple[str, ...]) -> dict[str, Path]:
+    skills = {}
+    for name in names:
+        skill = root / "skills" / name / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(f"# {name}\n" + f"{name} content " * 20, encoding="utf-8")
+        skills[name] = skill.resolve()
+    return skills
+
+
+def test_brace_expanded_cat_counts_each_printed_file(tmp_path: Path) -> None:
+    successful_reads = runpy.run_path(
+        str(ROOT / "tests/integration/test_codex.py")
+    )["successful_reads"]
+    skills = _write_skills(tmp_path, ("egm-brainstorm", "egm-draft", "egm-review"))
+    command = (f"pwd; cat {tmp_path.as_posix()}"
+               "/skills/{egm-brainstorm,egm-draft,egm-review}/SKILL.md")
+    output = "".join(path.read_text(encoding="utf-8") for path in skills.values())
+
+    assert successful_reads(_cat_trace(tmp_path, command, output)) == set(skills.values())
+
+
+def test_brace_expanded_cat_requires_each_file_in_output(tmp_path: Path) -> None:
+    successful_reads = runpy.run_path(
+        str(ROOT / "tests/integration/test_codex.py")
+    )["successful_reads"]
+    skills = _write_skills(tmp_path, ("egm-brainstorm", "egm-draft"))
+    command = f"cat {tmp_path.as_posix()}" "/skills/{egm-brainstorm,egm-draft}/SKILL.md"
+    output = skills["egm-draft"].read_text(encoding="utf-8")
+
+    assert successful_reads(_cat_trace(tmp_path, command, output)) == {skills["egm-draft"]}
+
+
+@pytest.mark.parametrize(
+    "operand",
+    [
+        "skills/{egm-draft}/SKILL.md", "skills/egm-{a..c}/SKILL.md",
+        "skills/${HOME,egm-draft}/SKILL.md", "'skills/{egm-draft,egm-a}/SKILL.md'",
+        "skills/\\{egm-draft,egm-a\\}/SKILL.md",
+        "skills/{egm-draft,egm-a}/SKILL.md # both",
+        "skills/" + "{egm-draft,egm-a}" * 5 + "/SKILL.md",
+        "skills/{egm-draft,egm-a" + ",x" * 16 + "}/SKILL.md",
+    ],
+    ids=(
+        "single-option", "sequence", "parameter-expansion", "quoted", "escaped",
+        "comment", "too-many-groups", "too-many-options",
+    ),
+)
+def test_unexpandable_braces_are_rejected(tmp_path: Path, operand: str) -> None:
+    successful_reads = runpy.run_path(
+        str(ROOT / "tests/integration/test_codex.py")
+    )["successful_reads"]
+    skills = _write_skills(tmp_path, ("egm-draft", "egm-a"))
+    output = "".join(path.read_text(encoding="utf-8") for path in skills.values())
+
+    command = f"cat {tmp_path.as_posix()}/{operand}"
+
+    assert not successful_reads(_cat_trace(tmp_path, command, output))

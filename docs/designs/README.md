@@ -7,6 +7,7 @@ operational guardrails.
 | Document | Author | Primary Component |
 | :------- | :----- | :---------------- |
 | [whiteboard_check.md](whiteboard_check.md)<br>Proposed optional, off-by-default check before an interactive review concludes: a fresh comprehension Goldfish asks the runner up to three questions from the design alone and lists answers that contradict it, without scores or blocking the conclusion. | [@atrearyan](https://github.com/atrearyan) | [`egm-review`](../../skills/egm-review/SKILL.md), [`comprehension`](../../agents/comprehension.md) (#76) |
+| [fallback_doc_links.md](fallback_doc_links.md)<br>Proposed human-only `https://egm.dev/install` fallback links on unsupported-harness stops, with explicit no-fetch and zero-tracking-parameter unit tests. | [@n3wth](https://github.com/n3wth) | [`execution_instructions.md`](../../resources/execution_instructions.md), [`egm-brainstorm`](../../skills/egm-brainstorm/SKILL.md), [`egm-review`](../../skills/egm-review/SKILL.md), [`egm-review-loop`](../../skills/egm-review-loop/SKILL.md), [`egm-in-chat`](../../openai/skills/egm-in-chat/SKILL.md) (#615) |
 | [openspec.md](openspec.md)<br>Draft RFC for native in-place OpenSpec integration via pluggable checked-in Format Modules (`classic` and `openspec` supporting Change mode `lite`/`full` and Living-spec mode), zero new slash commands, multi-file bundle support in `egm-review` and `egm-resolve`, format-neutral `egm-style` syntax guards, and dual-format `egm-drift-report`. | [@eewing314](https://github.com/eewing314) | [`egm-brainstorm`](../../skills/egm-brainstorm/SKILL.md), [`egm-draft`](../../skills/egm-draft/SKILL.md), [`egm-review`](../../skills/egm-review/SKILL.md), [`egm-resolve`](../../skills/egm-resolve/SKILL.md), [`egm-drift-report`](../../skills/egm-drift-report/SKILL.md) (#383) |
 | [egm_router.md](egm_router.md)<br>Proposed shared entry point that selects or resumes existing workflows while preserving approval and capability boundaries. | [@n3wth](https://github.com/n3wth) | `egm` (#327) |
 | [muse_routing.md](muse_routing.md)<br>Proposed Muse session routing across skill preambles directing sessions to the harness guide. | [@AshokTechie](https://github.com/AshokTechie) | [Harness integrations](../harnesses.md) (#252) |
@@ -45,3 +46,37 @@ Proposals declined without an active implementation track:
     [Alternatives Considered](architecture.md#alternatives-considered).
 *   **Separate `/egm-ask` skill**: Not planned ([#175](https://github.com/google/elephant-goldfish-model/issues/175), [#298](https://github.com/google/elephant-goldfish-model/pull/298)). See
     [ask.md](ask.md).
+
+## Scope Limits
+
+*   **Browser operation** ([#270](https://github.com/google/elephant-goldfish-model/issues/270)).
+    The host owns browser actions and permissions. EGM reviewers can use
+    screenshots and DOM snapshots supplied as evidence. Revisit a dedicated
+    EGM command if a reproducible review needs live browser state and the host
+    cannot supply adequate evidence within its permission model.
+*   **Plugin packaging** ([#345](https://github.com/google/elephant-goldfish-model/issues/345),
+    [#606](https://github.com/google/elephant-goldfish-model/issues/606)).
+    Keep the existing whole-plugin release pipeline and let onboarding delegate
+    to native installers. Revisit Agent Package Manager (APM) when a concrete
+    host install gap and a verified whole-plugin installation justify
+    maintaining a second package path.
+*   **Artifact folders** ([#448](https://github.com/google/elephant-goldfish-model/issues/448),
+    [#110](https://github.com/google/elephant-goldfish-model/issues/110)).
+    Keep artifact locations explicit and configurable. Selecting the highest
+    numbered folder can pick another feature's design during parallel work.
+    Revisit folder conventions if contributors show recurring collisions that
+    explicit paths cannot resolve.
+*   **Pull request evidence** ([#530](https://github.com/google/elephant-goldfish-model/issues/530),
+    [#534](https://github.com/google/elephant-goldfish-model/pull/534)).
+    Use the [pull request template](../../.github/PULL_REQUEST_TEMPLATE.md) and
+    link the relevant review reports. Revisit automation when contributors
+    show repeated manual work the template leaves behind.
+*   **Bug diagnosis** ([#294](https://github.com/google/elephant-goldfish-model/issues/294)).
+    Use the host for root-cause investigation. Revisit a separate diagnosis
+    skill if a blinded comparison shows better root-cause analysis on the same
+    failures than the host workflow.
+*   **Pre-commit review** ([#295](https://github.com/google/elephant-goldfish-model/issues/295)).
+    Use [`egm-lite`](../../skills/egm-lite/SKILL.md) for general diff review.
+    Keep #295 open to evaluate staged-index review in Lite, including when the
+    index differs from the working tree. Track approved-design conformance
+    separately in [#436](https://github.com/google/elephant-goldfish-model/issues/436).

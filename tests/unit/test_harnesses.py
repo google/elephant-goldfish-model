@@ -240,6 +240,21 @@ def test_bootstrap_caps_parallel_workers_and_scouts() -> None:
   assert "up to 5 parallel workers, and at least one scout" in skill
 
 
+def test_bootstrap_writes_markdown_without_running_repository_code() -> None:
+  for path in ("skills/egm-bootstrap/SKILL.md",
+               "agents/bootstrap_orchestrator.md"):
+    text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+    assert "Do not execute repository-provided code" in text
+    assert "Record verification commands" in text
+    assert "without running them" in text
+  skill = (ROOT / "skills/egm-bootstrap/SKILL.md").read_text(encoding="utf-8")
+  assert "npx prettier" not in skill
+  scout_prompt = next(
+      line.strip() for line in skill.splitlines()
+      if line.strip().startswith("> You are a read-only codebase explorer."))
+  assert "Do not execute repository-provided code or verification commands." in scout_prompt
+
+
 def test_claude_permissions_remain_under_user_control() -> None:
   """Bundled resources must not carry an automatic permission override."""
   manifest = read_json(".claude-plugin/plugin.json")
