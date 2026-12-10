@@ -255,6 +255,23 @@ def test_bootstrap_writes_markdown_without_running_repository_code() -> None:
   assert "Do not execute repository-provided code or verification commands." in scout_prompt
 
 
+def test_bootstrap_warns_on_unrecognized_extensions_without_blocking() -> None:
+  skill = " ".join((ROOT / "skills/egm-bootstrap/SKILL.md").read_text(
+      encoding="utf-8").split())
+  for phrase in (
+      "3. **Test-Only Exclusion & Unrecognized Source Warning**:",
+      "4. **Bottom-Up Post-Pruning**:",
+      "<no-extension>",
+      "concise non-blocking warning",
+      "without pausing for a selection gate",
+      "excluding `${target_filename}` even if `.md` is selected",
+      "included_extensions=[included_extensions]",
+      "Do not assign binary or unreadable files to scouts",
+      "contents are skipped",
+  ):
+    assert phrase in skill
+
+
 def test_claude_permissions_remain_under_user_control() -> None:
   """Bundled resources must not carry an automatic permission override."""
   manifest = read_json(".claude-plugin/plugin.json")
