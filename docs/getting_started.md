@@ -52,6 +52,18 @@ you believe you can one-shot a simple bug fix. Use the right tool for the job.
 
 Use whichever skill serves your immediate bottleneck.
 
+**Specification formats (`classic` and optional OpenSpec Change mode)**: By
+default, EGM writes single-file Markdown design documents under
+`docs/designs/<feature>.md` (`classic` mode, zero external CLI required). If
+your repository uses OpenSpec (or you choose OpenSpec at the format selector in
+[Format resolver](../resources/formats/resolver.md)), the same skills operate in
+place on OpenSpec Change bundles under `openspec/changes/<slug>/`—either `lite`
+(`proposal.md`, delta `specs/<capability>/spec.md`, `design.md`) or `full`
+(adding `tasks.md` and Implementation Readiness review). OpenSpec authoring,
+CLI-backed review, and resolution require `@fission-ai/openspec >= 1.2.0` on
+`PATH`; see [Harnesses](harnesses.md#support-status--contributing-other-harnesses)
+for fallback behavior when the CLI or shell is unavailable.
+
 ### Core Loop
 
 The "core" workflow looks like:
@@ -59,15 +71,19 @@ The "core" workflow looks like:
 1.  **`/egm-brainstorm`**: Start an upstream ideation session. This command
     prompts the developer to clarify the concept, then spawns a multi-lens Goldfish
     swarm to stress-test the concept and generate a structured `concepts_brief.md`
-    artifact.
+    artifact (and optionally publish a `classic` RFC or initialize
+    `openspec/changes/<slug>/proposal.md` at Step 4).
 
-2.  **`/egm-draft`**: Drafts a design doc. This command turns a concept brief or
-    initial idea into a formal markdown design doc under `docs/designs/`, section
-    by section.
+2.  **`/egm-draft`**: Drafts a specification. Turns a concept brief or initial
+    idea into a formal markdown design doc under `docs/designs/`, section by
+    section, or drafts an OpenSpec Change bundle under
+    `openspec/changes/<slug>/`, stage by stage.
 
-3.  **`/egm-review`**: Reviews a design with **Goldfish**. Performs a
-    multi-stage review of a design doc in a fresh, zero-context session to
-    validate its completeness, clarity, self-containment, and readiness.
+3.  **`/egm-review`**: Reviews a design or OpenSpec Change bundle with
+    **Goldfish**. Performs a multi-stage review in fresh, zero-context sessions
+    to validate completeness, clarity, self-containment, and readiness (skipping
+    Implementation Readiness cleanly when `tasks.md` or a detailed plan is
+    absent).
 
     This will provide *a lot* of feedback by design. Take what you think is
     relevant. Ignore the rest. A review of all five stages runs at least 10
@@ -79,9 +95,9 @@ The "core" workflow looks like:
     essential for ensuring long-term product consistency and prioritization.
 
 5.  **Implement**: Tell AI to build to the plan. The instructions on how to
-    implement it should be in your design doc. If the LLM makes a minor mistake,
-    feel free to fix it yourself, or ask the LLM to make point fixes. If it is
-    wildly off, update the design doc and try again.
+    implement it should be in your design doc or `tasks.md`. If the LLM makes a
+    minor mistake, feel free to fix it yourself, or ask the LLM to make point
+    fixes. If it is wildly off, update the specification and try again.
 
     > NOTE: Every team is going to have different skills that are relevant to
     > their implementation phase. Readability and style guides, profiling tools,
@@ -93,7 +109,8 @@ The "core" workflow looks like:
 When you return to a project, use the artifacts below to find the step to
 continue. Check the working directory, your configured
 [artifact directory](harnesses.md#artifact-directory), and `scratch/`.
-Designs live in `docs/designs/`.
+Designs live in `docs/designs/` (or OpenSpec Change bundles in
+`openspec/changes/<slug>/`).
 
 A file shows that a step started, not that it finished. Match reports to the
 design you mean; they may be partial or left over from another run. These are
@@ -104,7 +121,7 @@ starting points, not a required sequence.
 | No artifacts or design yet | `/egm-brainstorm` for a new idea, or `/egm-bootstrap` to document existing code |
 | `concepts_brief.md` (`/egm-brainstorm`) | Review the brief, then use `/egm-draft`. It can also start from notes or `discussion_summary.md` |
 | `design_draft.md` (`/egm-draft`) | Continue the draft until it is ready to save as `docs/designs/<feature>.md` |
-| `docs/designs/<feature>.md` | Use `/egm-review docs/designs/<feature>.md` when the design is ready for review |
+| `docs/designs/<feature>.md` or `openspec/changes/<slug>/` | Use `/egm-review <path>` when the design or Change bundle is ready for review (or `/egm-draft openspec/changes/<slug>/` to finish remaining OpenSpec stages) |
 | `zoom_out_report.md`, `comprehension_report.md`, `critic_report.md`, `intermediate_zoom_out_report.md`, `implementation_readiness_report.md`, or `consolidated_review_report.md` (`/egm-review`) | Check where the review stopped. Continue its pending step, or use `/egm-resolve` on findings from a completed review |
 | `goldfish_review_report.md` (from `/egm-review` or `/egm-resolve`) without `Status: resolved` | Return to the pending resolution step, or use `/egm-resolve` on the report |
 | `goldfish_review_report.md` with `Status: resolved` | Confirm the target and that the full review finished. `/egm-review` can resolve findings before later stages run. Send the design for human review, then implement after approval |
@@ -134,11 +151,15 @@ Remove secrets and private project content from any logs.
 ## Drift Detection
 
 To ensure that your design specifications and active codebase remain
-synchronized over time, EGM provides a drift detection skill:
+synchronized over time, EGM provides a CLI-free drift detection skill:
 
-*   **`/egm-drift-report`**: Scan your design directory and referenced code for
-    drift. Any detected divergence should be reconciled. Either update the doc,
-    or the code. Human picks which.
+*   **`/egm-drift-report`**: Scan `docs/designs/`, canonical OpenSpec
+    specifications under `openspec/specs/`, or both in hybrid repositories
+    against referenced code for drift. In OpenSpec repos, capabilities touched
+    by active `openspec/changes/<slug>/` bundles are annotated as `in-flight`,
+    and `{YYYY-MM-DD}_DRIFT_REPORT.md` is always written outside `openspec/`.
+    Any detected divergence should be reconciled—update the spec or the code; a
+    human chooses which.
 
 We recommend running this once per week. If you have a regular maintenance
 rotation, incorporating this as a weekly ritual is useful.

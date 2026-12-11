@@ -137,6 +137,8 @@ See the [workflow guide](docs/getting_started.md) for the full process, includin
 
 Goldfish reviews require fresh subagent contexts. If your agent cannot create them, EGM stops the review. A review does not replace tests or human judgment. See [supported environments and verification limits](docs/harnesses.md#support-status--contributing-other-harnesses).
 
+By default, EGM works on single-file Markdown design documents under `docs/designs/` (`classic` mode, zero external CLI required). Repositories using OpenSpec can optionally use the same skills in place on OpenSpec Change bundles (`openspec/changes/<slug>/`, `lite` or `full`) when `@fission-ai/openspec >= 1.2.0` is installed on `PATH`; see the [format resolver](resources/formats/resolver.md).
+
 ## Choose a skill
 
 You can use each skill when you need it. You do not have to follow the full sequence.
@@ -157,7 +159,8 @@ You can use each skill when you need it. You do not have to follow the full sequ
 
 ## Learn more
 
-- [Getting started](docs/getting_started.md): the workflow and project layout.
+- [Getting started](docs/getting_started.md): the workflow and project layout (classic and optional OpenSpec Change mode).
+- [Format resolver](resources/formats/resolver.md): how EGM selects `classic` vs. OpenSpec Change bundles.
 - [Setup](docs/harnesses.md): installation, agent capabilities, and known limits.
 - [Architecture](https://github.com/google/elephant-goldfish-model/blob/main/docs/designs/architecture.md): how skills and reviewers fit together.
 - [Testing](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md): checks, execution records, and verification limits.
