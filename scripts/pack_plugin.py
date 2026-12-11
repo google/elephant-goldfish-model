@@ -42,6 +42,8 @@ REQUIRED_SHARED = (
     "skills/egm-bootstrap/references/worker-return.schema.json",
     "skills/egm-bootstrap/references/templates.md",
     "skills/egm-draft/references/design_doc.md",
+    "skills/egm-resolve/references/propose_resolutions.md",
+    "skills/egm-resolve/references/interactive_walkthrough.md",
 ) + tuple(
     f"skills/{skill}/{name}"
     for skill in SKILLS

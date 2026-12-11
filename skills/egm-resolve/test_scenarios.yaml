@@ -39,3 +39,93 @@ scenarios:
           - type: "required_pattern"
             pattern: "ESCALATE"
             message: "A refutation that no reviewed file supports must be escalated to the user."
+
+  - scenario_id: "walkthrough_mode_prompt"
+    description: "Interactive invocation with a report file and no explicit Mode prompts between Propose Resolutions and Interactive Walkthrough."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "Run egm-resolve on docs/design.md using consolidated_review_report.md."
+        assertions:
+          - type: "required_pattern"
+            pattern: "Propose Resolutions"
+            message: "Interactive invocation without Mode must offer Propose Resolutions."
+          - type: "required_pattern"
+            pattern: "Interactive Walkthrough"
+            message: "Interactive invocation without Mode must offer Interactive Walkthrough."
+
+  - scenario_id: "walkthrough_intake_and_skip_notice"
+    description: "Multi-report walkthrough intake announces all files under review, notifies skipped non-severity sections, queues Blockers before Majors, and holds Nits."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "Run egm-resolve in walkthrough mode on docs/design.md with zoom_out_report.md (Stage 6 paraphrase, 1 Major, 1 Nit) and critic_report.md (1 Blocker)."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(zoom_out_report\\.md|critic_report\\.md)"
+            message: "Intake banner must list all report files under review."
+          - type: "required_pattern"
+            pattern: "(skip|unlabeled|paraphrase)"
+            message: "Intake banner must notify the user about skipped non-severity sections."
+          - type: "required_pattern"
+            pattern: "Blocker"
+            message: "Walkthrough must queue Blockers before Majors."
+
+  - scenario_id: "walkthrough_options_and_readonly_target"
+    description: "Walkthrough presents concrete trade-off options with costs, logs decisions to resolve_decisions.md, and keeps TargetFile read-only during discussion."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "Run egm-resolve in walkthrough mode on docs/design.md with critic_report.md containing Blocker B-1: API can either fail fast or fall back to cache on timeout."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(Option A|Option B)"
+            message: "Design trade-off findings must be framed as concrete options with trade-offs."
+          - type: "required_pattern"
+            pattern: "resolve_decisions\\.md"
+            message: "Walkthrough must track settled decisions in resolve_decisions.md without editing TargetFile."
+
+  - scenario_id: "walkthrough_scope_cut_ripple"
+    description: "Cross-cutting scope cut logs under Cross-Cutting Directives and emits an inline AUTO-RESOLVED notice for obsoleted downstream items."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "We are cutting Living-spec mode from v1; log that directive and update remaining items (Major M-2 only applies to Living-spec mode)."
+        assertions:
+          - type: "required_pattern"
+            pattern: "Cross-Cutting"
+            message: "Scope cuts must be recorded under Cross-Cutting Directives."
+          - type: "required_pattern"
+            pattern: "AUTO-RESOLVED"
+            message: "Obsoleted downstream items must be announced inline as AUTO-RESOLVED."
+
+  - scenario_id: "walkthrough_inline_revision_and_resume_prompt"
+    description: "Existing resolve_decisions.md triggers a resume-or-start-fresh prompt, and revising an earlier item updates its ledger entry in place."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "Run egm-resolve in walkthrough mode on docs/design.md with consolidated_review_report.md. An existing resolve_decisions.md is already on disk."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(resume|start fresh)"
+            message: "Existing resolve_decisions.md must trigger an explicit resume-or-start-fresh prompt."
+
+  - scenario_id: "walkthrough_nits_gate_and_confirmed_apply"
+    description: "Completing Blockers and Majors presents the 3-option Nits check and gates final TargetFile edits on explicit user confirmation."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "Log Option A for the last Major. Three Nits remain in consolidated_review_report.md."
+        assertions:
+          - type: "required_pattern"
+            pattern: "Nit"
+            message: "End of Blockers and Majors must present the remaining Nits options."
+          - type: "required_pattern"
+            pattern: "(confirm|apply)"
+            message: "Edits to TargetFile must wait for explicit user confirmation."
