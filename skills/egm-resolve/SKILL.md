@@ -34,10 +34,10 @@ repairs, and manages interactive negotiation checkpoints.
 
 The caller or orchestration driver provides exactly these parameters:
 
-*   **`TargetFile`**: Absolute or relative path to target document.
-*   **`LineRange`**: Exact line numbers (or `full file`).
-*   **`FindingsList`**: Aggregated flat list of findings from Goldfish
-    reviewers.
+*   **`TargetFile` / `ActiveScopeFiles`**: Path to a single target document (`classic`) or `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (`RelativeRoot` = repository root) for an OpenSpec Change bundle (`openspec/changes/<slug>/`).
+*   **`LineRange`**: Exact line numbers (`full file` or active scope label; optional for multi-file bundles).
+*   **`FindingsList`**: Aggregated flat list of findings from Goldfish reviewers and root-session deterministic checks.
+*   **`ScratchDir`** (Optional): Resolved scratch directory for `goldfish_review_report.md` (never inside `openspec/`).
 
 ## Execution Workflow
 
@@ -52,7 +52,7 @@ The caller or orchestration driver provides exactly these parameters:
         the user's response after each turn. Once all inputs are specified,
         display the final setup and verify the user is ready to continue.
 
-2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+2.  Resolve the active Format Module via `resources/formats/resolver.md` and load only `resources/formats/classic.md` or `resources/formats/openspec.md`. For OpenSpec bundles, run Step 1 preflight (halt with remediation if shell or `openspec >= 1.2.0` is unavailable, or on invalid `<slug>` / non-`spec-driven` schema). Read `ActiveScopeFiles` (or `TargetFile` at `LineRange`) and parse `FindingsList`.
 
 ### Step 2: Evaluate & Categorize
 
@@ -83,29 +83,28 @@ Apply these rules:
     and state the reason.
 *   You wrote the document under review. A wish to contest is not evidence
     that the reviewer is wrong.
+*   **OpenSpec CLI & boundary rules (`resources/formats/openspec.md`)**: Deterministic CLI `ERROR` findings and Implementation Readiness `openspec instructions apply` `state == "blocked"` findings are **non-contestable** (`PROPOSE FIX` mandatory). `WARNING` and `INFO` findings remain contestable. When drafting a `PROPOSE FIX` editing `specs/`, fetch `openspec instructions specs --change <slug> --json` (wrapping `context`/`rules` as delimited non-override guidance). Route normative clarifications to a canonical base spec (`openspec/specs/<capability>/spec.md`) as `MODIFIED` deltas inside `openspec/changes/<slug>/specs/<capability>/spec.md`, and keep `FeatureScope` read-only during Implementation Readiness resolution unless stepping back to Critic Review or Intermediate Zoom Out.
 
 ### Step 3: Report Fixes
 
-Construct the final report and save it named
-`goldfish_review_report.md` in the working directory (or your harness's artifact directory, if it has one)
-using your file-writing tool. Use this layout:
+Construct the final report and save it named `goldfish_review_report.md` in the resolved scratch directory (per `docs/harnesses.md` `## Artifact Directory` and `resources/formats/openspec.md` Scratch Reports — **never** inside `openspec/`) using your file-writing tool. Use this layout:
 
 ```markdown
 # Goldfish Annotated Review Report
 
-**Target:** `[TargetFile]` (`[LineRange]`)
+**Target:** `[BundleRoot or TargetFile]` (`ActiveScopeFiles`: `[repo-relative-path list or LineRange]`)
 
 ## Prioritized Findings & AI Suggestions
 
 {{range findings, ordered by Severity}}
 ### [Issue 1] [`[ReviewerPersona]`] - Severity: [Blocker | Major | Nit]
-*   **Affected Scope:** [Lines Start-End]([RelativePath]#L[Start]-L[End]) ([Sub-header])
+*   **Affected Scope:** `[RelativePath]` ([Lines Start-End], [Sub-header])
 *   **Discrepancy Description:** [copied from FindingsList]
 *   **Rationale:** [copied from FindingsList]
 *   ***AI Suggestion:*** [CONTEST | ESCALATE | PROPOSE FIX | DECLINE]
 *   ***Justification:*** [Detailed reason]
 *   ***Proposed Edit:***
-    *   Location: [Line/Header]
+    *   Location: `[RelativePath]` — [Line/Header]
     *   Change: [Precise replacement string or deletion note]
 {{end}}
 ```
@@ -140,7 +139,7 @@ Interpret the user's action/response as follows:
 
 -   **"Auto accept" / "Accept all suggestions" / User clicks "Proceed" without
     contesting**: Apply all fixes where the AI suggestion was `PROPOSE FIX`
-    directly to `TargetFile` at `LineRange` in a single batch using
+    strictly within the active Format Module's prompt-enforced write boundary (for `openspec`: only `openspec/changes/<slug>/{proposal.md, design.md, tasks.md, specs/<capability>/spec.md}`, never `.openspec.yaml`, `openspec/specs/**`, or `openspec/changes/archive/**`; validate `<capability>` kebab-case regex before creating any new delta file) in a single batch using
     your file-editing tool. Any items categorized as `CONTEST`, `ESCALATE`, or
     `DECLINE` are explicitly bypassed. Then proceed to Step 5.
 -   **"Continue to next phase" / "No changes"**: Do not apply any automated
@@ -182,8 +181,7 @@ Interpret the user's action/response as follows:
 
 ### Step 5: Post-Resolution Synchronization & Exit
 
-1.  **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
-    file remains structurally coherent and valid markdown.
+1.  **Re-verify Target**: If changes were made in `classic`, verify `TargetFile` remains structurally coherent and valid markdown. If changes were made in `openspec`, re-run `openspec validate <slug> --type change --no-interactive --json` (only when `>= 1` file exists under `openspec/changes/<slug>/specs/*/spec.md`; otherwise note zero-delta skip) and re-run `openspec instructions apply --change <slug> --json` whenever `tasks.md` was modified. If any unfixed `ERROR`s, `state == "blocked"`, or empty-`issues` exit `1` remain, halt and surface the raw CLI diagnostics rather than looping.
 2.  Mark the report as resolved (add a `Status: resolved` line at the top).
 3.  **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
     with the count of accepted fixes, contested items, escalated items,

@@ -32,7 +32,7 @@ Evaluate the raw feature concept for objective framing, clarity of terminology, 
 3. Report editorial findings and scope refinement requirements back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the target document file and line range specified by the caller:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`: Never audit prose inside `ReadOnlyContextFiles`.
 
 1. **Analyze Tone and Conciseness**: Parse the active target scope to evaluate the tone, word choice, and sentence structure.
 2. **Verify Objectivity & Claim Calibration**: Ensure all claims are factual, measurable, and verifiable. Flag subjective evaluations of code quality or system performance, require every caveat to name a concrete reader/operator decision, and require every claim about existing or tested behavior to match its evidence.
@@ -45,6 +45,7 @@ Audit the target document file and line range specified by the caller:
 * **Filler Words & Wordiness**: Phrases that add noise instead of signal (e.g., "essentially," "simply run the command," "it is important to note that").
 * **Subjective Quality Judgments**: Opinionated praise or critique of code, design, or legacy systems (e.g., "beautifully structured class," "terrible legacy parser").
 * **Synonym Redundancy**: Adjacent or nearby words that repeat the same concept (e.g., "quick and rapid," "clean and elegant").
+* **Structured-Syntax Guard**: Never flag, weaken, reword, or reformat machine-parsed specification syntax — specifically exact structured headings (`ADDED`, `MODIFIED`, `REMOVED`, `RENAMED` Requirements; `### Requirement:`; `#### Scenario:`), `FROM:` / `TO:` rename markers, opening-line placement of RFC-2119 normative keywords (`SHALL`, `SHALL NOT`, `MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`), bulleted `GIVEN` / `WHEN` / `THEN` / `AND` scenario steps, or Markdown task checkboxes (`- [ ]`, `- [x]`, `- [X]`). Continue auditing surrounding prose clarity, conciseness, and claim calibration (`DROP`, `CALIBRATE`, `RELOCATE`, `KEEP`).
 * **Defensive Caveats & Uncalibrated Claims (`DROP | CALIBRATE | RELOCATE | KEEP`)**: Blanket disclaimers for inactive failure modes, speculative hedging with no reachable operator decision, or capability claims about existing or tested behavior that outrun actual verification evidence. Classify each flagged sentence as `DROP` (no concrete reader decision), `CALIBRATE` (narrow claim to verified scope/evidence), `RELOCATE` (move operational caveat to the exact step where a user makes a choice), or `KEEP` (backed by concrete evidence; do not report it as a finding).
 
 ---
@@ -56,7 +57,7 @@ Report your findings back to the orchestrator in plain, natural language.
 #### IF Mode: REVIEW
 For each finding, include:
 1. **Severity**: [Blocker | Major | Nit]
-2. **Affected Scope**: Section heading or line numbers.
+2. **Affected Scope**: `<repo-relative-path> (lines X-Y, <section>)`.
 3. **Style Rationale**: Clear reasoning on why the phrasing is redundant, subjective, uncalibrated, or bloated. For a Defensive Caveats finding, add the recommended editorial action (`DROP`, `CALIBRATE`, or `RELOCATE`).
 
 #### IF Mode: BRAINSTORM

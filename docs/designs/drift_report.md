@@ -2,18 +2,21 @@
 
 *   **Author:** Jim Quinn ([@quinnjim](https://github.com/quinnjim))
 *   **Status:** Current
-*   **Date:** 2026-06-07
+*   **Date:** 2026-12-11
 
 --------------------------------------------------------------------------------
 
 ## Overview
 
 The **EGM Drift Detection Skill** (`/egm-drift-report`) audits checked-in design
-documents under `docs/designs/` and package `README.md` hierarchies against
-source code to identify and report architectural divergence.
+documents under `docs/designs/`, package `README.md` hierarchies, and canonical
+OpenSpec specifications under `openspec/specs/<capability>/spec.md` against
+source code to identify and report architectural divergence. The skill remains
+strictly CLI-free in all formats (it never invokes the `openspec` CLI).
 
 It is intended to be incorporated as a ritual by teams practicing EGM to keep
-their design documents in sync with their feature implementations.
+their design documents and canonical specifications in sync with their feature
+implementations.
 
 ## The Problem
 
@@ -40,17 +43,21 @@ sequenceDiagram
     autonumber
     actor Human as Software Engineer / Gardener
     participant DriftSkill as egm-drift-report Skill
-    participant DesignDir as docs/designs/ Directory
+    participant SpecDir as docs/designs/ or openspec/specs/
+    participant ActiveChanges as openspec/changes/<slug>/ (Read-Only Tagging)
     participant Codebase as Live Codebase
-    participant Artifact as Artifact: {YYYY-MM-DD}_DRIFT_REPORT.md
+    participant Artifact as Artifact: {YYYY-MM-DD}_DRIFT_REPORT.md (Outside openspec/)
 
-    Human->>DriftSkill: /egm-drift-report [path/to/designs]
-    DriftSkill->>DesignDir: List all design specifications
-    loop For Each Design Document (Sequential)
-        DriftSkill->>DesignDir: Read doc & extract symbols, files, APIs
+    Human->>DriftSkill: /egm-drift-report [path/to/designs-or-specs]
+    DriftSkill->>SpecDir: Resolve Format Module (resolver.md) & list target specs
+    opt OpenSpec Layout
+        DriftSkill->>ActiveChanges: Check active change folder presence (exclude archive/)
+    end
+    loop For Each Spec / Design Document (Sequential)
+        DriftSkill->>SpecDir: Read spec & extract requirements, symbols, APIs
         DriftSkill->>Codebase: Locate source files & inspect current state
-        DriftSkill->>DriftSkill: Compare design vs reality (Detect divergence)
-        DriftSkill->>Artifact: Append findings under ## <DOC_NAME>
+        DriftSkill->>DriftSkill: Compare spec vs reality (tag overlapping capabilities in-flight)
+        DriftSkill->>Artifact: Append findings under ## <repo-relative-path>
     end
     DriftSkill->>Human: Deliver consolidated drift report artifact
     Human->>Codebase: Reconcile drift (code change, design correction, or accepted deviation)
@@ -73,13 +80,30 @@ The drift skill audits code against four core divergence categories:
 
 ### Execution Protocol
 
-1.  **Intake & Discovery**: Identifies target design folder (`docs/designs/`)
-    or package tree (`README.md`).
-2.  **Sequential Processing**: Audits documents one-by-one to prevent tool
-    buffer overflows and context degradation.
-3.  **Source Grounding**: Resolves referenced classes, endpoints, and files via
-    code search and file viewing tools. If a document references unlinked symbols,
-    the report prompts the engineer to add explicit links for cheaper future scans.
+1.  **Intake & Discovery**: Loads [`resources/formats/resolver.md`](../../resources/formats/resolver.md),
+    [`resources/formats/classic.md`](../../resources/formats/classic.md), and
+    [`resources/formats/openspec.md`](../../resources/formats/openspec.md) without
+    running any external CLI.
+    *   Zero-argument runs auto-select `docs/designs/` (skipping `README.md` and
+        `SITEMAP.md`) or canonical `openspec/specs/<capability>/spec.md`, or
+        present a single-select prompt (`Audit docs/designs/`,
+        `Audit openspec/specs/`, `Audit both`) in hybrid repositories.
+    *   Explicit paths support `docs/designs/`, package `README.md` trees,
+        `openspec/specs/`, or a single active `openspec/changes/<slug>/`.
+    *   `openspec/changes/archive/**` is always rejected.
+2.  **Sequential Processing & `in-flight` Tagging**: Audits documents one-by-one
+    in the active session to prevent tool buffer overflows and context
+    degradation. For canonical OpenSpec specs, inspects directory presence under
+    `openspec/changes/<slug>/specs/<capability>/` (explicitly excluding
+    `openspec/changes/archive/`) read-only and annotates overlapping
+    capabilities as `in-flight (openspec/changes/<slug>/)` without treating
+    unmerged active changes as drifted canonical docs.
+3.  **Source Grounding**: Resolves referenced classes, endpoints, requirements,
+    and files via code search and file viewing tools. For `classic` design docs
+    that reference unlinked symbols, the report prompts the engineer to add
+    explicit links for cheaper future scans; this symbol-level reverse-coverage
+    prompt is suppressed on behavioral OpenSpec specs (`openspec/specs/`),
+    which intentionally omit implementation file paths.
 4.  **Difference Filtering**: Reports **ONLY** actionable discrepancies. If the
     implementation matches the design completely, it outputs `"No drift detected."`
 5.  **Evidence & Priority**: Each finding cites the design requirement and the
@@ -90,11 +114,15 @@ The drift skill audits code against four core divergence categories:
     action: `Code change` (implement the design), `Design correction` (update
     the doc to match the code), or `Accept deviation` (a maintainer records why
     the code differs). An intentional deviation never gets a code change.
-6.  **Artifact Output**: Formats all results into `{YYYY-MM-DD}_DRIFT_REPORT.md`
-    using strict markdown headings, highest priority first:
+6.  **Artifact Output**: Writes `{YYYY-MM-DD}_DRIFT_REPORT.md` using full
+    repository-relative headings, highest priority first, and **never** inside
+    `openspec/` (resolving to the harness artifact directory or configured
+    `EGM artifact directory` outside `openspec/`, else `cwd` outside
+    `openspec/`, else `<OPENSPEC_ROOT>/` with outside-working-directory
+    confirmation):
 
     ```markdown
-    ## <DESIGN_DOC_NAME>
+    ## <REPO_RELATIVE_SPEC_PATH> [optional: (in-flight: openspec/changes/<slug>/)]
 
     *   **[<Priority>] <Classification>**: <divergence>
         *   Design: <doc path:line and the requirement>
@@ -121,7 +149,8 @@ the following:
     actions. The report's proposed action is a starting point, not a decision.
     *   *Code change*: File an issue or prompt an agent to complete the missing
         implementation. Never the choice for an intentional deviation.
-    *   *Design correction*: Update the design document to reflect the code.
+    *   *Design correction*: Update the design document or author an OpenSpec
+        change to reflect the code.
     *   *Accept deviation*: Keep both as they are and record why the code
         differs, in the design document or the issue that tracks it.
 
@@ -131,12 +160,14 @@ The drift detection skill is implemented across the following files:
 
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
-| `skills/egm-drift-report/SKILL.md` | Skill Definition | Implements `/egm-drift-report` sequential document scanner, divergence heuristics analyzer, and report generator. |
-| `skills/egm-drift-report/TEST.md` | Test Plan | Points to `pytest tests/unit` and `TESTING.md` (frontmatter and link checks); no drift-specific tests. |
-| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | `detect_all_drift` with a broad `required_pattern` assertion, and `classify_and_prioritize_findings` with assertions scoped to each finding (classification, citations, priority, proposed action, human approval); `tests/unit/test_scenario_coverage.py` validates structure, but no in-repo runner executes the assertions. |
+| `resources/formats/resolver.md` | Format Resolver | Resolves `classic` vs. `openspec` layouts and rejects archived paths. |
+| `resources/formats/classic.md` | Format Module | Defines `docs/designs/` and `README.md` drift scope. |
+| `resources/formats/openspec.md` | Format Module | Defines CLI-free canonical `openspec/specs/` drift scope, `in-flight` tagging, and non-`openspec/` report placement. |
+| `skills/egm-drift-report/SKILL.md` | Skill Definition | Implements `/egm-drift-report` sequential document scanner, hybrid gate, `in-flight` tagger, divergence heuristics analyzer, and report generator. |
+| `skills/egm-drift-report/TEST.md` | Test Plan | Covers `classic` drift checks, canonical `openspec/specs/` auditing, hybrid single-select gate, `in-flight` folder-presence tagging, and `openspec/changes/archive/**` rejection. |
+| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | Defines `detect_all_drift`, `classify_and_prioritize_findings`, and `openspec_cli_free_drift_with_inflight_tag`; `tests/unit/test_scenario_coverage.py` validates scenario structure. |
 
 ## References
 
 *   Dave Rensin, [Elephants, Goldfish, and the New Golden Age of Software Engineering](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874) (Medium, 2026).
-
-
+*   [OpenSpec Change-Mode Integration Design](openspec_change_mode.md).

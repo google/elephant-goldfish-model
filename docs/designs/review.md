@@ -2,7 +2,7 @@
 
 *   **Authors:** Brandon Tearse ([@tearseb](https://github.com/tearseb)), Brian Suchy ([@briansuchy](https://github.com/briansuchy)), Sean Stappas ([@seanstappas](https://github.com/seanstappas))
 *   **Status:** Current
-*   **Date:** 2026-06-10
+*   **Date:** 2026-12-11
 
 --------------------------------------------------------------------------------
 
@@ -18,8 +18,8 @@ This document specifies:
 1.  The multi-stage review pipeline (`/egm-review`).
 2.  The review orchestration driver (`egm-review-loop`).
 3.  The complete catalog of specialized reviewer personas.
-4.  The mapping to document standards and evaluation rubrics
-    (`resources/document_standards/`).
+4.  The mapping to document standards, format modules, and evaluation rubrics
+    (`resources/document_standards/` and `resources/formats/`).
 5.  The interactive resolution engine (`egm-resolve`).
 
 ## The Problem
@@ -35,27 +35,45 @@ same context window drafts and reviews a plan:
     file paths or test strategies are rubber-stamped without scrutiny.
 
 The Goldfish model mitigates this by spawning fresh, stateless subagents that
-read only the target document and explicitly referenced source files.
+read only the target specification scope and explicitly referenced source files.
 
 ## Review Pipeline Architecture (`/egm-review`)
+
+Before executing review passes, `/egm-review` loads
+[`resources/formats/resolver.md`](../../resources/formats/resolver.md) to select
+the active Format Module—either
+[`resources/formats/classic.md`](../../resources/formats/classic.md) (single-file
+design docs) or [`resources/formats/openspec.md`](../../resources/formats/openspec.md)
+(OpenSpec Change bundles, `lite` or `full`). The active descriptor maps the
+target to `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where
+`RelativeRoot` is the repository root) and resolves the scratch report directory
+outside `openspec/`.
+
+For OpenSpec Change bundles, if the host lacks a shell tool or `openspec >= 1.2.0`
+on `PATH`, `/egm-review` offers either halting with remediation guidance or
+running a **degraded semantic-only review** that skips CLI calls, runs file-only
+checks (capability parity, `RENAMED`-before-`MODIFIED` base-spec header checks,
+and active-change sibling advisories), bypasses `egm-review-loop` Step 2.3
+`egm-resolve` remediation, and stamps reports with `"CLI validation skipped"`.
 
 The full review pipeline executes five sequential evaluation phases:
 
 ```mermaid
 flowchart TD
-    Start([Target Design Doc]) --> Step5["Step 5: Initial Strategic Review (Zoom Out + Inventive Catalyst)"]
+    Start([Target Design / Change Bundle]) --> Resolve[Resolve Format Module via resolver.md]
+    Resolve --> Step5["Step 5: Initial Strategic Review (Zoom Out + Inventive Catalyst)"]
     Step5 --> Gate5{Pass / Abort?}
     Gate5 -- Abort --> FixArch[Refactor Architecture]
     Gate5 -- Pass --> Step6[Step 6: Comprehension Test]
     Step6 --> Gate6{Gaps Found?}
     Gate6 -- Yes --> UpdateContext[Clarify Definitions / Context]
     Gate6 -- No --> Step7[Step 7: Critic Review]
-    Step7 --> Loop7[egm-review-loop: design_critic + structural + style]
+    Step7 --> Loop7["egm-review-loop: design_critic + style (+ structural in classic / CLI checks in openspec)"]
     Loop7 --> Resolve7[egm-resolve]
     Resolve7 --> Step8[Step 8: Intermediate Zoom Out Review]
     Step8 --> Gate8{YAGNI / Bloat Found?}
     Gate8 -- Yes --> PruneBloat[Prune Defensive Over-Engineering]
-    Gate8 -- No / Resolved --> Step9[Step 9: Implementation Readiness Test]
+    Gate8 -- No / Resolved --> Step9["Step 9: Implementation Readiness Test (skipped if DetailedScope empty)"]
     Step9 --> Loop9[egm-review-loop: implementation_readiness + codebase_details + style]
     Loop9 --> Resolve9[egm-resolve]
     Resolve9 --> Done([Ready for Human Peer Review])
@@ -64,7 +82,9 @@ flowchart TD
 ### Stage Breakdown
 
 1.  **Step 5: Initial Strategic Review (Altitude & Contradiction Check)**:
-    *   *Target*: Full Document.
+    *   *Target*: `FeatureRange` (`classic`) or `FeatureScope` (`proposal.md`,
+        `design.md`, `specs/*/spec.md`) with touched canonical base specs in
+        `ReadOnlyContextFiles` (`openspec`).
     *   *Personas*: [`zoom_out`](../../agents/zoom_out.md) (Skeptical Architect), [`inventive_catalyst`](../../agents/inventive_catalyst.md) (Inventive Catalyst).
     *   *Standards*: `zoom-out-standard.md` (for `zoom_out`), Inlined Pattern Catalog (for `inventive_catalyst`).
     *   *Focus*: Validates problem framing, rejects speculative features
@@ -72,21 +92,31 @@ flowchart TD
         and verifies reuse of existing infrastructure before investing in
         detailed review passes.
 2.  **Step 6: Comprehension Test (Self-Containment Check)**:
-    *   *Target*: `FeatureRange` vs `DetailedRange`.
+    *   *Target*: Full single file (`classic`) or `FeatureScope + DetailedScope`
+        with selective-read canonical base specs in `ReadOnlyContextFiles`
+        (`openspec`).
     *   *Persona*: [`comprehension`](../../agents/comprehension.md) (Naive Reader).
-    *   *Standard*: Baseline Self-Containment.
-    *   *Focus*: Reads the document with zero prior context. Identifies missing
+    *   *Standard*: Baseline Self-Containment (zero codebase context).
+    *   *Focus*: Reads the target scope with zero prior context. Identifies missing
         prerequisites, unexplained acronyms, and conceptual gaps.
 3.  **Step 7: Critic Review (Antagonistic Stress-Test)**:
-    *   *Target*: `FeatureRange` (High-Level Architecture).
-    *   *Personas*: [`design_critic`](../../agents/design_critic.md),
-        [`structural`](../../agents/structural.md), [`style`](../../agents/style.md).
-    *   *Standards*: `feature-spec-standard.md` for `design_critic` and
-        `structural`; `style` gets no standard.
+    *   *Target*: `FeatureRange` (`classic`) or `FeatureScope` with selective-read
+        canonical base specs in `ReadOnlyContextFiles` (`openspec`).
+    *   *Personas*: [`design_critic`](../../agents/design_critic.md) and
+        [`style`](../../agents/style.md) in all formats; plus
+        [`structural`](../../agents/structural.md) in `classic` (`stage7_structural: enabled`).
+        In `openspec` (`stage7_structural: skip`), `egm-structural` is filtered
+        before dispatch and the parent session runs deterministic checks
+        (`openspec validate <slug> --type change --no-interactive --json` when
+        `>= 1` delta file exists, capability parity, and `RENAMED`-before-`MODIFIED`
+        base-spec header checks), merging results into `critic_report.md`.
+    *   *Standards*: `feature-spec-standard.md` for `design_critic` (and
+        `structural` in `classic`); `style` gets no standard.
     *   *Focus*: Probes single points of failure (SPOFs), scaling limits,
-        failure modes, and edge cases.
+        failure modes, and edge cases across the active scope.
 4.  **Step 8: Intermediate Zoom Out Review (Post-Critic Pruning)**:
-    *   *Target*: Full Document.
+    *   *Target*: `FeatureRange` (`classic`) or `FeatureScope` with canonical
+        base specs in `ReadOnlyContextFiles` (`openspec`).
     *   *Persona*: [`zoom_out`](../../agents/zoom_out.md) (Skeptical Architect).
     *   *Standard*: `zoom-out-standard.md`.
     *   *Focus*: Incremental audit focusing on additions, modifications, and
@@ -94,12 +124,18 @@ flowchart TD
         reviews. Purges speculative complexity and YAGNI elements before task
         planning, while avoiding re-flagging decisions accepted in Step 5.
 5.  **Step 9: Implementation Readiness Test (Actionability Check)**:
-    *   *Target*: `DetailedRange` (`## Detailed Implementation Plan`).
+    *   *Target*: `DetailedRange` (`## Detailed Implementation Plan` in `classic`)
+        or `DetailedScope` (`tasks.md` in `openspec` `full`), with `FeatureRange`
+        / `FeatureScope` mounted in `ReadOnlyContextFiles`. Skipped cleanly when
+        `DetailedRange` / `DetailedScope` is empty (such as OpenSpec `lite`
+        bundles without `tasks.md`).
     *   *Personas*: [`implementation_readiness`](../../agents/implementation_readiness.md),
         [`codebase_details`](../../agents/codebase_details.md), [`style`](../../agents/style.md).
     *   *Standards*: `implementation-readiness-standard.md` for
         `implementation_readiness` and `codebase_details`; `style` gets no
-        standard.
+        standard. In `openspec` `full`, the parent session also runs
+        `openspec instructions apply --change <slug> --json` and merges any
+        `blocked` or `all_done` status into `implementation_readiness_report.md`.
     *   *Focus*: Verifies that every file touched is listed as an explicit
         repository-relative write boundary with rationale, API signatures match
         current codebase reality, and step-by-step test plans exist.
@@ -108,7 +144,9 @@ flowchart TD
 
 ## Reviewer Persona Catalog
 
-All reviewer persona prompts reside under [`agents/`](../../agents/):
+All reviewer persona prompts reside under [`agents/`](../../agents/) and remain
+format-agnostic, accepting uniform `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)`
+parameters and emitting `<repo-relative-path> (lines X-Y, <section>)` citations:
 
 | Persona File | Role Title | Core Responsibilities |
 | :----------- | :--------- | :-------------------- |
@@ -117,10 +155,10 @@ All reviewer persona prompts reside under [`agents/`](../../agents/):
 | [`agents/design_critic.md`](../../agents/design_critic.md) | Analytical Design Critic | Evaluates system reliability, scale limits, operational risks, failure recovery, and trade-off justification. |
 | [`agents/implementation_readiness.md`](../../agents/implementation_readiness.md) | Tech Lead Auditor | Ensures implementation plans contain unambiguous, deterministic instructions, complete file lists, and verification steps. |
 | [`agents/codebase_details.md`](../../agents/codebase_details.md) | Codebase Auditor | Cross-references referenced paths, classes, and function signatures against live source code to prevent drift and hallucinated APIs. |
-| [`agents/structural.md`](../../agents/structural.md) | Layout Validator | Enforces standard heading hierarchy, table formatting, and document template conformance. |
-| [`agents/style.md`](../../agents/style.md) | Technical Copy Editor | Strips conversational filler, enforces factual, objective tone, calibrates defensive caveats (`DROP` / `CALIBRATE` / `RELOCATE` / `KEEP`), and ensures adherence to concise technical writing standards. |
+| [`agents/structural.md`](../../agents/structural.md) | Layout Validator | Enforces standard heading hierarchy, table formatting, and document template conformance (`classic` format). |
+| [`agents/style.md`](../../agents/style.md) | Technical Copy Editor | Strips conversational filler, enforces factual, objective tone, calibrates defensive caveats (`DROP` / `CALIBRATE` / `RELOCATE` / `KEEP`), and preserves structured specification keywords, scenario headers, and task checkboxes. |
 | [`agents/inventive_catalyst.md`](../../agents/inventive_catalyst.md) | Inventive Catalyst | Applies TRIZ principles to identify technical contradictions, false compromises, and pattern-based resolutions. |
-| [`agents/synthesizer.md`](../../agents/synthesizer.md) | Review Synthesizer | Spawns reviewers in parallel, deduplicates findings, formats file links, and writes consolidated report artifacts. |
+| [`agents/synthesizer.md`](../../agents/synthesizer.md) | Review Synthesizer | Spawns reviewers in parallel, deduplicates multi-file findings, drops leaked findings against `ReadOnlyContextFiles`, formats file links, and writes consolidated report artifacts to the caller-supplied scratch directory. |
 
 [`agents/bootstrap_orchestrator.md`](../../agents/bootstrap_orchestrator.md)
 is also under `agents/`. `egm-bootstrap` uses it, and it is not part of the
@@ -131,23 +169,29 @@ review pipeline.
 ## Document Standards & Rubrics (`resources/document_standards/`)
 
 Reviewers evaluate drafts against the versioned standards listed in the
-[shared runtime resources](../../resources/README.md). Read the actual standard
-for its requirements. The stage breakdown above maps each review to its
-standards; it does not replace those rubrics.
+[shared runtime resources](../../resources/README.md). Format Modules under
+`resources/formats/` (`resolver.md`, `classic.md`, `openspec.md`) pair with
+those qualitative rubrics by defining artifact layouts, stage-to-scope bindings,
+deterministic validation commands, and write boundaries without coupling
+`agents/*.md` or `resources/document_standards/*.md` to format-specific paths.
+Read the actual standard and active Format Module for their requirements; the
+stage breakdown above maps each review to its standards and does not replace
+those rubrics.
 
 --------------------------------------------------------------------------------
 
 ## The Interactive Resolution Engine (`egm-resolve`)
 
 When Goldfish reviewers complete their audit, the **Elephant Resolution Engine**
-ingests the flat findings list and manages interactive triage.
+ingests the flat findings list across `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)`
+and manages interactive triage.
 
 ### 1. Evaluation & Categorization
 
 For each finding, the Elephant determines:
 
 *   **`PROPOSE FIX`**: The critique is valid. Generates exact replacement
-    strings or structural edits.
+    strings or structural edits targeting an allowed path in `ActiveScopeFiles`.
 *   **`CONTEST`**: The critique is invalid or based on a misunderstanding. Cites
     concrete codebase evidence defending the current text.
 *   **`ESCALATE`**: The critique is invalid, but only knowledge outside the
@@ -155,50 +199,79 @@ For each finding, the Elephant determines:
     context that only a zero-context reviewer needs.
 *   **`DECLINE`**: The finding is a Nit. It is recorded and not fixed.
 
-A contest must cite evidence the reviewer could read. Comprehension gaps cannot
-be contested, and severities cannot be changed without a contest.
+A contest must cite evidence the reviewer could read. Comprehension gaps,
+OpenSpec CLI `ERROR` diagnostics, and `openspec instructions apply`
+`state == "blocked"` findings cannot be contested (`PROPOSE FIX` is mandatory);
+OpenSpec `WARNING` and `INFO` diagnostics remain contestable. Severities cannot
+be changed without a contest.
 
-### 2. User Triage Modes
+### 2. Write Boundaries & Post-Resolution Verification
 
-The engineer reviews `goldfish_review_report.md` via four interaction modes:
+*   **`classic` mode**: Prompt-enforced write boundary limited to the target
+    design document.
+*   **`openspec` Change mode**: Requires shell access and `openspec >= 1.2.0`
+    on `PATH` (halts if missing). Prompt-enforced write boundary is strictly
+    limited to `openspec/changes/<slug>/{proposal.md, design.md, tasks.md, specs/<capability>/spec.md}`
+    (validating `<capability>` kebab-case if creating a new delta). `.openspec.yaml`,
+    canonical `openspec/specs/**`, `openspec/changes/archive/**`, `openspec/config.yaml`,
+    and `openspec/schemas/**` are strictly read-only. Normative clarifications to
+    a canonical base spec are routed into `MODIFIED` deltas under
+    `openspec/changes/<slug>/specs/<capability>/spec.md` (fetching
+    `openspec instructions specs --change <slug> --json` before editing deltas),
+    and `FeatureScope` remains read-only during Implementation Readiness
+    resolution. At exit (Step 5), `egm-resolve` re-runs `openspec validate`
+    (when `>= 1` delta file exists) and `openspec instructions apply` (when
+    `tasks.md` was modified), halting with raw diagnostics if unfixed `ERROR`s
+    or `blocked` states remain.
+
+### 3. User Triage Modes
+
+The engineer reviews `goldfish_review_report.md` (written to the resolved
+scratch directory outside `openspec/`, listing all active targets and per-file
+locations) via four interaction modes:
 
 *   **Auto Accept**: Batch-applies all `PROPOSE FIX` suggestions and skips
     `CONTEST` items.
 *   **Interactive Breakdown**: Sequential, item-by-item chat walkthrough with
     detailed explanations and overrule capabilities.
 *   **Artifact Comments**: Inline comments on the artifact parsed and applied by
-    the Elephant. (Recommended)
+    the Elephant.
 *   **Wildcard Requests**: Pauses the review to answer ad-hoc questions or run
     exploratory commands before resuming triage.
 
-### 3. Iteration & Checkpoint Gating
+### 4. Iteration & Checkpoint Gating
 
 After fixes are applied, the loop presents a mandatory checkpoint asking the
 user whether to run another review pass or complete the workflow. Findings that
 were contested or recorded without a fix stay settled across rounds. A fixed
 finding re-opens if a later review raises it again. A round is clean when its
-review results contain no unsettled Blocker or Major finding. The process
-concludes after two consecutive clean rounds, or when the engineer halts the
-loop. At 5 rounds, or when a new finding would be resolved by reverting an
-earlier fix, the loop asks the engineer to accept, continue, or return to
-drafting.
+review results contain no unsettled Blocker or Major finding and no remaining
+non-contestable deterministic blocker (CLI `ERROR` or `blocked` apply state).
+The process concludes after two consecutive clean rounds, or when the engineer
+halts the loop. At 5 rounds, or when a new finding would be resolved by
+reverting an earlier fix, the loop asks the engineer to accept, continue, or
+return to drafting.
 
 ## Implementation Files
 
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
-| `skills/egm-review/SKILL.md` | Skill Definition | Entry point orchestrating the multi-stage review pipeline (Zoom Out $\rightarrow$ Comprehension $\rightarrow$ Critic $\rightarrow$ Intermediate Zoom Out $\rightarrow$ Readiness). |
-| `skills/egm-review/TEST.md` | Unit Tests | Verification test scenarios testing `/egm-review` multi-stage flow and checkpoint gating. |
-| `skills/egm-review/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating model review precision and recall. |
-| `skills/egm-review-loop/SKILL.md` | Skill Definition | Central review driver managing asynchronous subagent spawning and findings collection. |
-| `skills/egm-review-loop/TEST.md` | Unit Tests | Verification test scenarios testing goldfish review loop dispatch. |
+| `resources/formats/resolver.md` | Format Resolver | Resolves `classic` vs. `openspec` Change mode, `<OPENSPEC_ROOT>`, and reject-first path classification. |
+| `resources/formats/classic.md` | Format Module | Single-file layout, line-split review scope mapping, and write boundary for `docs/designs/*.md`. |
+| `resources/formats/openspec.md` | Format Module | OpenSpec Change-mode (`lite`/`full`) stage mapping, CLI contracts, deterministic checks, and write boundary. |
+| `skills/egm-review/SKILL.md` | Skill Definition | Entry point orchestrating the multi-stage review pipeline across single-file and multi-file Format Modules (Zoom Out $\rightarrow$ Comprehension $\rightarrow$ Critic $\rightarrow$ Intermediate Zoom Out $\rightarrow$ Readiness). |
+| `skills/egm-review/TEST.md` | Unit Tests | Verification test scenarios testing `/egm-review` multi-stage flow, OpenSpec Change-mode routing, degraded semantic-only review, and checkpoint gating. |
+| `skills/egm-review/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating model review precision, OpenSpec Change-mode handling, and recall. |
+| `skills/egm-review-loop/SKILL.md` | Skill Definition | Central review driver managing multi-file scope propagation, `stage7_structural` filtering, deterministic check merging, and findings collection. |
+| `skills/egm-review-loop/TEST.md` | Unit Tests | Verification test scenarios testing goldfish review loop dispatch and multi-file scope propagation. |
 | `skills/egm-review-loop/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating goldfish review loop dispatch. |
-| `skills/egm-resolve/SKILL.md` | Skill Definition | Elephant resolution engine managing `CONTEST` vs `PROPOSE FIX` triage and automated fixes. |
-| `skills/egm-resolve/TEST.md` | Unit Tests | Verification test scenarios validating the finding categorization and resolution loop. |
+| `skills/egm-resolve/SKILL.md` | Skill Definition | Elephant resolution engine managing multi-file `CONTEST` vs `PROPOSE FIX` triage, non-contestable CLI errors, write boundaries, and exit re-validation. |
+| `skills/egm-resolve/TEST.md` | Unit Tests | Verification test scenarios validating finding categorization, OpenSpec write boundaries, and resolution loop behavior. |
 | `skills/egm-resolve/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating model resolution and fix proposal accuracy. |
-| `agents/*.md` | Persona Prompts | System prompt instructions for the Goldfish reviewers, the Synthesizer, and the bootstrap orchestrator. |
+| `agents/*.md` | Persona Prompts | Format-agnostic system prompt instructions for the Goldfish reviewers, the Synthesizer, and the bootstrap orchestrator. |
 | `resources/document_standards/*.md` | Document Standards | Evaluation rubrics and standards for feature specs, implementation readiness, and simplicity. |
 
 ## References
 
 *   Dave Rensin, [Elephants, Goldfish, and the New Golden Age of Software Engineering](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874) (Medium, 2026).
+*   [OpenSpec Change-Mode Integration Design](openspec_change_mode.md).

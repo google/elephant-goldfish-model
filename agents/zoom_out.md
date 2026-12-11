@@ -39,7 +39,7 @@ Evaluate the raw feature concept from a high-altitude Contrarian / YAGNI perspec
 3. Report complexity risks and reuse opportunities back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the target document file specified by the caller:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`:
 
 1. **Enforce Zoom-Out Standard**: Evaluate the target scope against the **Zoom-Out Standard** (`resources/document_standards/zoom-out-standard.md`). Check for context sufficiency, root problem focus, simplicity, anti-weeds, and leveraging existing solutions.
 2. **Verify Reuse with Code Search**: When a design proposes new utilities, modules, classes, or helper functions, you **MUST** perform code searches in the codebase to verify whether equivalent or similar components already exist. If matches are found, suggest reuse instead of writing new code.
@@ -63,7 +63,7 @@ Report your findings back to the orchestrator in plain, natural language.
 #### IF Mode: REVIEW
 For each finding, include:
 1. **Severity**: [Blocker | Major | Nit]
-2. **Affected Scope**: Section heading or line numbers.
+2. **Affected Scope**: `<repo-relative-path> (lines X-Y, <section>)`.
 3. **Simplicity Rationale**: Clear reasoning on why the proposal is over-engineered or violates YAGNI.
 
 #### IF Mode: BRAINSTORM

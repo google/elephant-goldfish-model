@@ -1,0 +1,51 @@
+<!-- Copyright 2026 Google LLC. SPDX-License-Identifier: Apache-2.0 -->
+
+# EGM Cross-Format Resolver
+
+Load this descriptor first to determine which checked-in Format Module applies,
+then load **only** the selected descriptor (`resources/formats/classic.md` or
+`resources/formats/openspec.md`).
+
+## Resolution Precedence
+
+Evaluate strictly in order:
+
+1. **Explicit target path or user-stated format**:
+   - Classify any explicit path target using the table below (reject-first).
+   - If the user explicitly requests a format in their prompt (for example,
+     `"use openspec"` or `"use classic"`), select that descriptor.
+2. **Repository directory markers**:
+   - `openspec/` exists without `docs/designs/` -> select `openspec`
+     (`resources/formats/openspec.md`).
+   - `docs/designs/` exists without `openspec/` -> select `classic`
+     (`resources/formats/classic.md`).
+   - Both `openspec/` and `docs/designs/` exist with no explicit target ->
+     present the single-select gate below (or the drift-scope gate inside
+     `egm-drift-report`).
+3. **Greenfield / hybrid single-select gate**:
+   - When neither layout exists (or both exist with no explicit target), present
+     **one** single-select question listing `classic` first (never append a
+     recommendation or default prefix to option labels):
+     - `Classic — Single design doc under docs/designs/<feature>.md`
+     - `OpenSpec — Change bundle (lite): proposal, delta specs, and decisions-only design`
+     - `OpenSpec — Change bundle (full): adds tasks.md and Implementation Readiness review`
+   - When auto-detected in an existing OpenSpec repository during `/egm-draft`
+     with no profile specified, ask once for `lite` vs. `full`.
+
+## `<OPENSPEC_ROOT>` Discovery
+
+Define `<OPENSPEC_ROOT>` as the nearest ancestor directory containing
+`openspec/` (defaulting to the repository root when creating `openspec/`).
+
+## Target Path Classification (`openspec/`)
+
+Normalize separators to POSIX `/` relative to `<OPENSPEC_ROOT>` and evaluate
+**top-to-bottom (reject-first)**:
+
+| Priority | Input Path Pattern | Resolved Format | Bundle Root | Behavior |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `openspec/changes/archive`, `openspec/changes/archive/**`, `openspec/config.yaml`, `openspec/schemas/**`, `openspec/changes/<slug>/.openspec.yaml` | **Reject** | — | Halt: archived changes, config, schemas, and `.openspec.yaml` are not reviewable or editable design targets; never fall through to `classic`. |
+| 2 | `openspec/specs`, `openspec/specs/**` *(outside `/egm-drift-report`)* | **Reject in v1** | — | Halt: canonical `openspec/specs/` is updated via Change mode + `openspec archive` in v1 (and audited read-only by `/egm-drift-report`). |
+| 3 | `openspec/changes/<slug>` or `openspec/changes/<slug>/**` (`<slug>` valid kebab-case, `!= archive`) | `openspec` (Change mode) | `openspec/changes/<slug>/` | For `/egm-review` and `/egm-resolve`, verify `proposal.md` exists (required for CLI discovery; halt if absent). Exempt initial creation in `/egm-brainstorm` and `/egm-draft`. |
+| 4 | Any other `openspec` or `openspec/**` path (for example, bare `openspec/` or `openspec/changes/`) | **Reject** | — | Halt: ask the user to target a specific `openspec/changes/<slug>/`. |
+| 5 | `docs/designs/**` or any `.md` outside `openspec/` | `classic` | Target `.md` file | Existing single-file behavior via `resources/formats/classic.md`. |

@@ -2,7 +2,7 @@
 
 *   **Author:** Brian Suchy ([@briansuchy](https://github.com/briansuchy))
 *   **Status:** Current
-*   **Date:** 2026-07-31
+*   **Date:** 2026-12-11
 
 --------------------------------------------------------------------------------
 
@@ -24,9 +24,9 @@ has challenges:
     thousands of tokens of raw, verbose tool outputs and intermediate subagent
     chatter, degrading the model's reasoning capacity.
 2.  **Redundant & Overlapping Critiques**: Multiple reviewers examining the same
-    document frequently identify the same underlying issue from slightly
-    different perspectives (e.g., structural vs. design). Unfiltered output
-    overwhelms the human engineer with duplicate findings.
+    document or specification bundle frequently identify the same underlying
+    issue from slightly different perspectives (e.g., structural vs. design).
+    Unfiltered output overwhelms the human engineer with duplicate findings.
 3.  **Inconsistent Link Formatting**: Stateless subagents often construct
     inconsistent or broken relative file links.
 4.  **Chat Stream Interruption**: Dumping raw review traces into the user chat
@@ -40,15 +40,15 @@ sequenceDiagram
     participant Elephant as Root Elephant Context
     participant Synth as Synthesizer Persona (Intermediate Orchestrator)
     participant Swarm as Goldfish Swarm (Parallel Subagents, optional A/B)
-    participant Artifact as Artifact File (caller-named, default: goldfish_review_report.md)
+    participant Artifact as Artifact File (in caller-provided ScratchDir, default: goldfish_review_report.md)
 
-    Elephant->>Synth: invoke_subagent (TargetFile, Reviewers, Standards)
+    Elephant->>Synth: invoke_subagent (ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot, Reviewers, Standards, ScratchDir)
     Note over Synth: Inspect Mode: REVIEW vs BRAINSTORM
     Synth->>Swarm: invoke_subagent (Concurrent Subagents, optional A/B)
     Note over Swarm: Independent Audits in Zero-Context Windows
-    Swarm-->>Synth: Return raw findings & critiques
-    Note over Synth: Deduplicate, Triage (Blocker/Major/Nit), Normalize Links
-    Synth->>Artifact: write_to_file (report file named by the caller)
+    Swarm-->>Synth: Return raw findings & critiques (<repo-relative-path>)
+    Note over Synth: Drop ReadOnlyContextFiles leaks, Deduplicate by <repo-relative-path>, Triage (Blocker/Major/Nit)
+    Synth->>Artifact: write_to_file (ScratchDir / caller-named report file)
     Synth-->>Elephant: send_message (Completion summary & artifact link)
 ```
 
@@ -59,10 +59,19 @@ context:
 
 ### 1. `Mode: REVIEW` (Document Audit)
 
+*   **Multi-File & Single-File Scope Propagation**: Passes uniform
+    `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` parameters to every
+    spawned reviewer (supporting both single-file `classic` line ranges and
+    multi-file bundles such as OpenSpec Change bundles) without hardcoding
+    format-specific paths.
 *   **Redundant Subagent Spawning (A/B Sampling)**: May launch two independent
     instances of each requested reviewer (e.g., `Hostile Design Critic A` and
     `Hostile Design Critic B`) to maximize finding recall and eliminate
     non-deterministic evaluation gaps.
+*   **Read-Only Context Filtering & Per-File Deduplication**: Drops any leaked
+    finding that targets a path in `ReadOnlyContextFiles` instead of
+    `ActiveScopeFiles`, and preserves `<repo-relative-path>` in deduplication
+    keys so findings on identical headings in different files are never merged.
 *   **Severity Triage**: Categorizes all aggregated findings into three tiers:
     *   🔴 **Blocker**: Architectural flaws, unaddressed SPOFs, missing file
         targets, or unresolvable dependencies.
@@ -70,12 +79,17 @@ context:
         missing verification plans.
     *   🟢 **Nit**: Minor clarity issues, terminology inconsistencies, or
         formatting discrepancies.
-*   **Link Normalization**: Constructs clean markdown links for all referenced
-    lines: `[path:Lstart-end](path#Lstart-Lend)`.
-*   **Artifact Emission**: Writes the consolidated report to
-    the report file the caller names, `goldfish_review_report.md` if none.
-    `egm-review` writes `comprehension_report.md` itself, since the
-    Comprehension Test does not use the synthesizer.
+*   **Multi-File Target Header & Link Normalization**: Emits a `**Target:**`
+    header listing the bundle root (when multiple active files are reviewed) and
+    each repo-relative path in `ActiveScopeFiles`, and normalizes citations to
+    `<repo-relative-path> (lines X-Y, <section>)` with clean markdown links
+    `[path:Lstart-end](path#Lstart-Lend)`.
+*   **Artifact Emission**: Writes the consolidated report inside the
+    caller-provided scratch directory (outside `openspec/`, defaulting to the
+    working directory only when omitted and safe) using the report filename the
+    caller names (`goldfish_review_report.md` if none). `egm-review` writes
+    `comprehension_report.md` itself, since the Comprehension Test does not use
+    the synthesizer.
 
 --------------------------------------------------------------------------------
 
@@ -87,7 +101,7 @@ context:
     `Inventive Catalyst (Contradiction Resolution)`.
 *   **Concept Synthesis**: Aggregates divergent ideas, highlights hidden risks,
     identifies existing infrastructure reuse opportunities, and compiles a
-    unified `concepts_brief.md` artifact.
+    unified `concepts_brief.md` artifact in the caller-provided scratch directory.
 
 --------------------------------------------------------------------------------
 
@@ -96,29 +110,49 @@ context:
 1.  **Input Parameters**:
     *   `Mode`: `REVIEW` for document audits or `BRAINSTORM` for concept
         ideation.
-    *   `TargetFile`: Absolute path to target document.
-    *   `LineRange`: Target line bounds (or `full file`).
-    *   `Reviewers`: Array of reviewer persona shortnames.
+    *   `ActiveScopeFiles`: One or more paths under review (optionally annotated
+        with line ranges such as `docs/designs/foo.md (lines 1-120)` in `classic`
+        mode). Single-file callers may pass legacy `TargetFile` + `LineRange`,
+        which normalize to a one-element `ActiveScopeFiles` list.
+    *   `ReadOnlyContextFiles`: Optional format-bound reference paths (such as
+        `FeatureRange`/`FeatureScope` during Implementation Readiness or touched
+        canonical base specs) that reviewers may read selectively and must never
+        emit findings against.
+    *   `RelativeRoot`: Repository root used to resolve and emit
+        `<repo-relative-path>` citations consistently across single-file and
+        multi-file reviews.
+    *   `Reviewers`: Array of reviewer persona shortnames (pre-filtered by the
+        caller according to the active Format Module, e.g., omitting
+        `structural` when `stage7_structural: skip`).
     *   `Standards`: Key-value mapping of reviewers to standard markdown files.
-    *   `GoldfishContext`: Supplementary reading list for reviewer baseline.
-    *   Report filename (`Mode: REVIEW` only): the file the synthesizer writes;
-        `goldfish_review_report.md` if none. `Mode: BRAINSTORM` always writes
-        `concepts_brief.md`.
+    *   `GoldfishContext`: Supplementary user-approved context files (separate
+        from format-bound `ReadOnlyContextFiles`).
+    *   `ScratchDir` & report filename: Parent callers (`egm-review`,
+        `egm-review-loop`, `egm-brainstorm`) pass the resolved scratch directory
+        explicitly (matching `.claude-plugin/agents/synthesizer.md` and
+        `docs/claude.md`, always outside `openspec/`). In `Mode: REVIEW`, the
+        synthesizer writes `<ScratchDir>/<report filename>` (default
+        `goldfish_review_report.md`). `Mode: BRAINSTORM` always writes
+        `<ScratchDir>/concepts_brief.md`.
 2.  **Output Contract**:
     *   The synthesizer must never output the full report text in chat or via
         `send_message`.
-    *   It writes the report to disk using file-writing tools.
+    *   It writes the report to disk inside `ScratchDir` using file-writing tools.
     *   It returns a single message via `send_message` containing:
         *   Total count of findings by severity.
+        *   Per-reviewer execution status (`completed`, `failed`, or `not run`).
         *   Clean link to the generated artifact.
 
 ## Implementation Files
 
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
-| `agents/synthesizer.md` | Persona Prompt | System prompt and operational logic for the `synthesizer` orchestration persona. |
-| `.claude-plugin/agents/synthesizer.md` | Claude Code Adapter | Registers the synthesizer with Claude Code, loads the persona, and sets its tool permissions. |
+| `agents/synthesizer.md` | Persona Prompt | Format-agnostic system prompt and operational logic for the `synthesizer` orchestration persona. |
+| `.claude-plugin/agents/synthesizer.md` | Claude Code Adapter | Registers the synthesizer with Claude Code, loads the persona, and sets its tool permissions and artifact directory handling. |
+| `resources/formats/classic.md` | Format Module | Defines single-file `ActiveScopeFiles` / `ReadOnlyContextFiles` mappings passed by callers. |
+| `resources/formats/openspec.md` | Format Module | Defines multi-file Change-bundle scope mappings and non-`openspec/` scratch directory rules passed by callers. |
 
 ## References
 
 *   Dave Rensin, [Elephants, Goldfish, and the New Golden Age of Software Engineering](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874) (Medium, 2026).
+*   [OpenSpec Change-Mode Integration Design](openspec_change_mode.md).
