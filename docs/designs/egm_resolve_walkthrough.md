@@ -268,7 +268,7 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
 
 ---
 
-### Phase 2: Documentation Updates & Claude Distribution Regeneration
+### Phase 2: Documentation Updates
 
 #### 8. `docs/getting_started.md` (**Modify**)
 
@@ -285,15 +285,7 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
 *   **Type / Scope**: Design Spec Index (Markdown).
 *   **Proposed Changes**: Update the `egm_resolve_walkthrough.md` entry status once Phase 1 and Phase 2 land.
 
-#### 11. `distributions/claude/` (**Modify — Generated Strictly After Items 1–10**)
-
-*   **Type / Scope**: Generated Claude Runtime Distribution.
-*   **Proposed Changes**: Because `scripts/pack_plugin.py` bundles `skills/egm-resolve/**` and `docs/getting_started.md`, regenerate `distributions/claude/` only **after** Items 1–10 are complete using this exact staging sequence:
-    1.  Run `python scripts/pack_plugin.py --target claude --output <fresh-temp-dir>` (outside the repository tree).
-    2.  Replace the contents of `distributions/claude/` with `<fresh-temp-dir>/egm-claude/`.
-    3.  Delete `<fresh-temp-dir>` so no untracked `egm-claude.zip` artifact remains.
-
-*   **Phase 2 Checkpoint**: Run `python -m pytest tests/unit && ruff check .` and verify `test_marketplace_resolves_shared_package` and `test_relative_markdown_links_resolve_on_disk` pass against the regenerated `distributions/claude/`.
+*   **Phase 2 Checkpoint**: Run `python -m pytest tests/unit && ruff check .` and verify `test_marketplace_resolves_shared_package`, `test_runtime_bundle_is_complete_and_reproducible`, and `test_relative_markdown_links_resolve_on_disk` pass (`distributions/claude/` is no longer checked into `main` following `#394`; `scripts/pack_plugin.py` builds runtime bundles on demand).
 
 ### Verification Plan
 
