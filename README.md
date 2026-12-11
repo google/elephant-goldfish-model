@@ -61,6 +61,14 @@ codex plugin marketplace add google/elephant-goldfish-model
 codex plugin add egm@egm
 ```
 
+### IBM Bob
+
+```sh
+git clone https://github.com/obenedek20/elephant-goldfish-model-bob.git
+cd elephant-goldfish-model-bob
+./scripts/install_bob.sh
+```
+
 Start a new session after installation. For **Claude Cowork**, **ChatGPT Work**, omp, Muse, and other hosts, and for what each host does not support yet, see the [install guide](docs/harnesses.md#install).
 
 Then choose a starting point:
