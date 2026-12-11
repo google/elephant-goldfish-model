@@ -16,8 +16,8 @@ SHARED = (
     "skills/*/assets/*.svg", "skills/*/assets/*.png", "skills/*/references/*.md",
     "skills/*/references/*.json", "agents/*.md", "resources/*.md",
     "resources/document_standards/*.md", "docs/index.md", "docs/getting_started.md",
-    "docs/harnesses.md", "docs/claude.md", "docs/codex.md", "docs/faq.md",
-    "docs/privacy.md", "docs/releases.md",
+    "docs/harnesses.md", "docs/claude.md", "docs/codex.md", "docs/muse.md",
+    "docs/faq.md", "docs/privacy.md", "docs/releases.md",
     "assets/*.svg", "assets/*.png", "docs/assets/*.svg", "docs/assets/*.png",
 )
 HOST = {
@@ -37,7 +37,7 @@ OPENAI_FILES = tuple(
 REQUIRED_SHARED = (
     "plugin.json", "LICENSE", "README.md", "assets/icon.svg",
     "docs/index.md", "docs/getting_started.md", "docs/harnesses.md",
-    "docs/claude.md", "docs/codex.md", "docs/faq.md", "docs/privacy.md",
+    "docs/claude.md", "docs/codex.md", "docs/muse.md", "docs/faq.md", "docs/privacy.md",
     "resources/README.md", "resources/execution_instructions.md",
     "skills/egm-bootstrap/references/worker-return.schema.json",
     "skills/egm-bootstrap/references/templates.md",

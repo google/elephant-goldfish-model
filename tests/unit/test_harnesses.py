@@ -295,6 +295,9 @@ def test_bundled_prompt_dependencies_and_harness_guides() -> None:
     targets = re.findall(r"\[Codex integration\]\(([^)]+)\)", text)
     assert len(targets) == 1
     assert (skill.parent / targets[0]).resolve() == ROOT / "docs/codex.md"
+    muse_targets = re.findall(r"\[Muse integration\]\(([^)]+)\)", text)
+    assert len(muse_targets) == 1, f"{skill}: missing Muse integration link"
+    assert (skill.parent / muse_targets[0]).resolve() == ROOT / "docs/muse.md"
     if skill.parent.name in {"egm-bootstrap", "egm-review"}:
       assert "`resources/execution_instructions.md`" not in text
       assert "`docs/harnesses.md`" not in text
@@ -323,6 +326,7 @@ def test_artifact_directory_override_is_documented_for_each_harness() -> None:
   for guide, fallback in (
       ("docs/claude.md", "use the working directory and say why"),
       ("docs/codex.md", "use the working directory and say why"),
+      ("docs/muse.md", "use the working directory and say why"),
       ("docs/harnesses.md", "the files go to the working directory"),
   ):
     text = " ".join((ROOT / guide).read_text(encoding="utf-8").split())
