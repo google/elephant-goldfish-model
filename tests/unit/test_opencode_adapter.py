@@ -96,6 +96,63 @@ def test_stage_required_reports_preserve_context_boundary(tmp_path: Path) -> Non
     assert "Do not pass parent history, private reasoning, or memory." in guide
 
 
+def test_v2_install_uses_native_config_and_guard(tmp_path: Path) -> None:
+    destination = tmp_path / "candidate"
+    config_path = ADAPTER["install"](destination, "v2")
+    config = json.loads(config_path.read_text())
+    identity = json.loads((destination / "installation.json").read_text())
+    bundle = destination / "bundle"
+    assert (identity["host_version"], identity["interface"]) == (ADAPTER["V2_HOST_VERSION"], "v2")
+    assert identity["config_sha256"] == hashlib.sha256(config_path.read_bytes()).hexdigest()
+    assert "plugin/index.ts" in identity["sha256"]
+    for relative, digest in identity["sha256"].items():
+        assert hashlib.sha256((destination / relative).read_bytes()).hexdigest() == digest
+    # Keys from the V1 schema would mix formats inside one document.
+    assert not {"agent", "command", "autoupdate", "permission"} & set(config)
+    # V2 takes skill IDs from directory names, so it needs no alias links.
+    assert config["skills"] == [str(destination / "bundle/skills")]
+    assert not (destination / "skills").exists()
+
+    personas = {
+        ADAPTER["name"](bundle / "agents" / f"{filename}.md"): str(bundle / "agents" / f"{filename}.md")
+        for filename in ADAPTER["REVIEWERS"]
+    }
+    [plugin] = config["plugins"]
+    assert plugin["package"] == str(destination / "plugin")
+    assert set(plugin["options"]) == {"primary", "bundle", "reviewers", "agents"}
+    assert (plugin["options"]["primary"], plugin["options"]["bundle"]) == ("egm", str(bundle))
+    assert plugin["options"]["reviewers"] == personas
+    # Reviewers reach OpenCode only through the guard plugin, so the config itself defines none.
+    assert set(config["agents"]) == {"egm"}
+    reviewers = plugin["options"]["agents"]
+    assert set(reviewers) == set(personas)
+    for key, persona in personas.items():
+        agent = reviewers[key]
+        assert agent["mode"] == "subagent"
+        assert persona in agent["system"]
+        assert [(r["action"], r["resource"], r["effect"]) for r in agent["permissions"]] == [
+            ("*", "*", "deny"),
+            ("read", "*", "allow"), ("read", "*.env", "deny"), ("read", "*.env.*", "deny"),
+            ("read", "*.env.example", "allow"),
+            ("glob", "*", "allow"),
+            ("external_directory", "*", "deny"), ("external_directory", f"{bundle}/*", "allow"),
+        ]
+    guide = " ".join((bundle / "docs/opencode_v2.md").read_text().split())
+    for instructions in (reviewers["egm-zoom-out"]["system"], guide):
+        assert "Read prior reports only when explicitly supplied and required by the canonical stage." in instructions
+        assert "Do not retrieve unsolicited history, memory, or earlier reviewer findings." in instructions
+    assert "Do not pass parent history, private reasoning, or memory." in guide
+    primary = config["agents"]["egm"]
+    # A deny would hide the subagent tool; the guard plugin allows or denies each dispatch.
+    assert [(r["resource"], r["effect"]) for r in primary["permissions"] if r["action"] == "subagent"] == [("*", "ask")]
+    assert "EGM required reads:" in primary["system"]
+    for command in config["commands"].values():
+        assert command["agent"] == "egm"
+        assert str(bundle / "docs/opencode_v2.md") in command["template"]
+    with pytest.raises(ValueError, match="interface"):
+        ADAPTER["install"](tmp_path / "other", "v3")
+
+
 def test_existing_destination_is_untouched(tmp_path: Path) -> None:
     sentinel = tmp_path / "existing.txt"
     sentinel.write_text("other worker")
