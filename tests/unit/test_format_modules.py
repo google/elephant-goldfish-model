@@ -12,13 +12,20 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Static contract tests for Format Module descriptors and persona boundaries."""
+"""Static and live CLI contract tests for Format Modules and personas."""
 
+import json
+import os
 from pathlib import Path
 import re
 import runpy
+import shutil
+import subprocess
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests/fixtures/openspec"
 
 MANDATORY_FORMAT_SECTIONS = (
     "## Identity",
@@ -63,6 +70,44 @@ STYLE_SYNTAX_GUARD_TOKENS = (
     "{#",
     "<!--",
 )
+
+REQUIRE_OPENSPEC_CLI = pytest.mark.skipif(
+    shutil.which("openspec") is None
+    and os.environ.get("EGM_REQUIRE_OPENSPEC_CLI") != "1",
+    reason="openspec CLI not installed on PATH",
+)
+
+
+def _extract_json(stdout: str) -> dict:
+  """Line-anchored JSON extraction matching resources/formats/openspec.md."""
+  lines = stdout.splitlines()
+  for idx, line in enumerate(lines):
+    if line.lstrip().startswith(("{", "[")):
+      candidate = "\n".join(lines[idx:])
+      try:
+        return json.loads(candidate)
+      except json.JSONDecodeError:
+        continue
+  raise AssertionError(f"Could not extract JSON payload from stdout:\n{stdout}")
+
+
+def _run_openspec(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+  """Invoke the openspec CLI from PATH with telemetry and color disabled."""
+  openspec_bin = shutil.which("openspec")
+  assert openspec_bin is not None, (
+      "openspec CLI not found on PATH while EGM_REQUIRE_OPENSPEC_CLI=1"
+  )
+  env = {**os.environ, "OPENSPEC_TELEMETRY": "0", "NO_COLOR": "1"}
+  return subprocess.run(
+      [openspec_bin, *args],
+      cwd=cwd,
+      shell=False,
+      capture_output=True,
+      text=True,
+      encoding="utf-8",
+      env=env,
+      timeout=60,
+  )
 
 
 def test_resolver_lists_classic_first_and_documents_host_extension_hook() -> None:
@@ -127,11 +172,94 @@ def test_agents_have_no_openspec_format_coupling() -> None:
     assert "proposal.md" not in text, f"{agent_file.name} must not reference proposal.md"
 
 
-def test_phase1_skills_delegate_to_format_resolver() -> None:
-  """Verifies review, resolve, and drift skills delegate through resolver.md."""
-  for skill in ("egm-review", "egm-resolve", "egm-drift-report"):
+def test_format_aware_skills_delegate_to_format_resolver() -> None:
+  """Verifies brainstorm, draft, review, resolve, and drift delegate via resolver.md."""
+  for skill in (
+      "egm-brainstorm",
+      "egm-draft",
+      "egm-review",
+      "egm-resolve",
+      "egm-drift-report",
+  ):
     skill_path = ROOT / "skills" / skill / "SKILL.md"
     text = skill_path.read_text(encoding="utf-8")
     assert "resources/formats/resolver.md" in text, (
         f"{skill}/SKILL.md missing delegation to resources/formats/resolver.md"
     )
+
+
+@REQUIRE_OPENSPEC_CLI
+def test_openspec_cli_templates_contract(tmp_path: Path) -> None:
+  """Verifies built-in spec-driven templates come from package source."""
+  shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
+  result = _run_openspec(
+      ["templates", "--schema", "spec-driven", "--json"], cwd=tmp_path
+  )
+  assert result.returncode == 0, result.stdout + result.stderr
+  payload = _extract_json(result.stdout)
+  assert set(payload) == {"proposal", "specs", "design", "tasks"}
+  assert all(entry.get("source") == "package" for entry in payload.values())
+
+
+@REQUIRE_OPENSPEC_CLI
+def test_openspec_change_lite_validates(tmp_path: Path) -> None:
+  """Verifies sample-lite fixture passes openspec validate."""
+  shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
+  result = _run_openspec(
+      ["validate", "sample-lite", "--type", "change", "--no-interactive", "--json"],
+      cwd=tmp_path,
+  )
+  assert result.returncode == 0, result.stdout + result.stderr
+  payload = _extract_json(result.stdout)
+  items = payload["items"]
+  assert len(items) == 1
+  assert items[0]["id"] == "sample-lite"
+  assert items[0]["valid"] is True
+
+
+@REQUIRE_OPENSPEC_CLI
+def test_openspec_change_full_validates_and_apply_ready(tmp_path: Path) -> None:
+  """Verifies sample-full validates and reports apply state == ready."""
+  shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
+  change_dir = tmp_path / "openspec/changes/sample-full"
+  (tmp_path / "openspec/changes/sample-lite").rename(change_dir)
+  shutil.copyfile(FIXTURES / "change_full/tasks.md", change_dir / "tasks.md")
+
+  validate_res = _run_openspec(
+      ["validate", "sample-full", "--type", "change", "--no-interactive", "--json"],
+      cwd=tmp_path,
+  )
+  assert validate_res.returncode == 0, validate_res.stdout + validate_res.stderr
+  validate_payload = _extract_json(validate_res.stdout)
+  assert validate_payload["items"][0]["valid"] is True
+
+  apply_res = _run_openspec(
+      ["instructions", "apply", "--change", "sample-full", "--json"],
+      cwd=tmp_path,
+  )
+  assert apply_res.returncode == 0, apply_res.stdout + apply_res.stderr
+  apply_payload = _extract_json(apply_res.stdout)
+  assert apply_payload["state"] == "ready"
+  assert apply_payload["progress"]["total"] >= 1
+
+
+@REQUIRE_OPENSPEC_CLI
+def test_openspec_invalid_delta_fails_validation(tmp_path: Path) -> None:
+  """Verifies bad-delta fixture fails openspec validate with exit 1."""
+  shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
+  change_dir = tmp_path / "openspec/changes/bad-delta"
+  (tmp_path / "openspec/changes/sample-lite").rename(change_dir)
+  shutil.copyfile(
+      FIXTURES / "invalid_delta/spec.md", change_dir / "specs/demo/spec.md"
+  )
+
+  result = _run_openspec(
+      ["validate", "bad-delta", "--type", "change", "--no-interactive", "--json"],
+      cwd=tmp_path,
+  )
+  assert result.returncode == 1, result.stdout + result.stderr
+  payload = _extract_json(result.stdout)
+  items = payload["items"]
+  assert len(items) == 1
+  assert items[0]["valid"] is False
+  assert any(issue.get("level") == "ERROR" for issue in items[0].get("issues", []))

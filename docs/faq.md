@@ -12,13 +12,40 @@ please remember: *You own the outcomes.*
 
 **A**: EGM produces three core deliverables:
 
-*   **Design Document**: A peer-reviewed technical specification that captures
-    intent, system invariants, and strategic direction.
-*   **Implementation checklist**: Identifies the files to create or modify,
-    the planned changes, and how to verify them.
+*   **Design Specification**: Either a `classic` single-file Markdown design
+    document under `docs/designs/<feature>.md` or an optional OpenSpec Change
+    bundle under `openspec/changes/<slug>/` (`proposal.md`, delta
+    `specs/<capability>/spec.md`, and `design.md`) capturing intent, system
+    invariants, and architectural decisions.
+*   **Implementation Checklist**: Identifies the files to create or modify,
+    the planned changes, and how to verify them—either under
+    `## Detailed Implementation Plan` (`classic`) or in `tasks.md` (OpenSpec
+    `full` mode; omitted in OpenSpec `lite` mode).
 *   **Enriched Context Loops**: Colocated Markdown documentation (such as README
-    hierarchies) that provides high-quality context for future development
-    loops.
+    hierarchies or canonical `openspec/specs/`) that provides high-quality
+    context for future development loops.
+
+#### Q: Does EGM require the OpenSpec CLI? Why does `classic` stay the default?
+
+**A**: No. `classic` single-file Markdown designs under `docs/designs/` require
+zero external CLIs and remain the first option in greenfield and hybrid
+selection so EGM works out of the box without bundling third-party runtimes.
+
+Optional OpenSpec Change mode (`lite` or `full`) requires
+`@fission-ai/openspec >= 1.2.0` on `PATH` and shell access in the parent
+session. If the CLI or shell is unavailable:
+
+*   Starting a **new** feature warns and lets you proceed in `classic` mode
+    after explicitly acknowledging that output will not be in OpenSpec format.
+*   `/egm-review` on an existing Change bundle lets you either halt or run a
+    report-only semantic Goldfish review stamped `"CLI validation skipped"`.
+*   `/egm-resolve` and resuming `/egm-draft` on an existing Change bundle halt
+    with install/shell remediation guidance.
+*   `/egm-drift-report` is strictly CLI-free and audits `docs/designs/` or
+    canonical `openspec/specs/` without requiring `openspec`.
+
+See [Format resolver](../resources/formats/resolver.md) and
+[OpenSpec module](../resources/formats/openspec.md) for full details.
 
 #### Q: Will SWEs become obsolete under EGM?
 
