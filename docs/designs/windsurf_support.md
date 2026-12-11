@@ -9,7 +9,7 @@
 
 Windsurf Cascade loads workspace rules from `.windsurf/rules/*.md` and slash
 workflows from `.windsurf/workflows/*.md`. Users who open the EGM repository in
-Windsurf have no native entry points for the seven EGM workflows. Copying skill
+Windsurf have no native entry points for the eight EGM workflows. Copying skill
 instructions into `.windsurf/workflows/` causes drift against
 `skills/*/SKILL.md` and violates Goldfish fresh-context reviewer isolation.
 
@@ -28,12 +28,13 @@ under [#376](https://github.com/google/elephant-goldfish-model/issues/376).
 
 The experimental adapter delivers four capabilities:
 
-- Expose all seven EGM workflows as `.windsurf/workflows/egm-*.md` slash
+- Expose all eight EGM workflows as `.windsurf/workflows/egm-*.md` slash
   commands of at most 15 lines without copied skill prose.
 - Define one `.windsurf/rules/egm.md` workspace rule (`trigger: model_decision`)
   that routes EGM requests to shared root files.
-- Stop Goldfish swarm workflows (`egm-brainstorm`, `egm-review`,
-  `egm-review-loop`) when fresh-context, read-only subagents are unavailable.
+- Stop Goldfish review steps (`egm-brainstorm`, `egm-review`,
+  `egm-review-loop`, and `egm-lite` Sections 2B and 4) when fresh-context,
+  read-only subagents are unavailable.
 - Verify routing contracts, skill coverage, and line limits offline in
   `tests/unit/test_windsurf.py`.
 
@@ -65,7 +66,7 @@ decisions and workflow approval gates.
 ## Proposed architecture
 
 The adapter requires a workspace-root checkout where `.windsurf/` sits beside
-`skills/`, `agents/`, and `resources/`. It adds eight minimal Markdown files
+`skills/`, `agents/`, and `resources/`. It adds nine minimal Markdown files
 under `.windsurf/`, one status paragraph in [harnesses](../harnesses.md), and
 one unit test module.
 
@@ -76,7 +77,7 @@ The table below lists each file in the adapter and its contract.
 | Path | Role | Constraint |
 | --- | --- | --- |
 | `.windsurf/rules/egm.md` | Workspace routing and Goldfish isolation rule | Uses `trigger: model_decision` frontmatter and stays at or below 20 lines |
-| `.windsurf/workflows/egm-*.md` | Seven slash-command pointers to `skills/egm-*/SKILL.md` | Stays at or below 15 lines with zero copied skill prose |
+| `.windsurf/workflows/egm-*.md` | Eight slash-command pointers to `skills/egm-*/SKILL.md` | Stays at or below 15 lines with zero copied skill prose |
 | `docs/harnesses.md` | User-facing host status record | Marks Windsurf experimental and notes missing live isolation evidence |
 | `tests/unit/test_windsurf.py` | Offline contract test | Verifies rule frontmatter, skill parity, target paths, and isolation split |
 
@@ -89,19 +90,22 @@ execution follows four rules:
    `.windsurf/rules/egm.md`.
 2. Cascade resolves `skills/egm-<workflow>/SKILL.md`, `agents/*.md`, and
    `resources/document_standards/*.md` relative to the workspace root.
-3. Single-session and inline-capable workflows (`egm-draft`, `egm-resolve`,
-   `egm-drift-report`, `egm-bootstrap`) run in the active session. In
-   `egm-bootstrap`, Cascade runs scout steps inline when no subagent tool
-   exists, matching [egm-bootstrap](../../skills/egm-bootstrap/SKILL.md).
-4. Goldfish swarm workflows (`egm-brainstorm`, `egm-review`, `egm-review-loop`)
-   require isolated, read-only subagents with zero parent history. Before
-   executing reviewer prompts, the workflow wrapper instructs Cascade to stop
-   if native read-only subagent delegation is unavailable. Cascade reports that
-   a same-context review is not a Goldfish review and invokes no write or shell
-   tools.
+3. Single-session and inline-capable steps (`egm-draft`, `egm-resolve`,
+   `egm-drift-report`, `egm-bootstrap`, and `egm-lite` active-session Elephant
+   steps) run in the active session. In `egm-bootstrap`, Cascade runs scout
+   steps inline when no subagent tool exists, matching
+   [egm-bootstrap](../../skills/egm-bootstrap/SKILL.md).
+4. Goldfish review steps (`egm-brainstorm`, `egm-review`, `egm-review-loop`,
+   and [egm-lite](../../skills/egm-lite/SKILL.md) Sections 2B and 4) require
+   isolated, read-only subagents with zero parent history. Before executing
+   reviewer prompts, the workflow wrapper instructs Cascade to stop if native
+   read-only subagent delegation is unavailable. Cascade reports that a
+   same-context review is not a Goldfish review (`egm-lite` Section 2B then
+   offers its checklist `exec` fallback; all other review paths invoke no write
+   or shell tools).
 5. Every Goldfish reviewer launches on the host's read-only subagent profile
    (`subagent_explore` in the Devin CLI, which exposes no write, edit, or shell
-   tool). The rule and the three Goldfish wrappers forbid write-capable
+   tool). The rule and the four Goldfish wrappers forbid write-capable
    profiles and forbid resuming a reviewer. Reviewers return findings as text.
    Only the parent writes files: the outputs the skill assigns to it, or a file
    the user asks for, after the user approves the write.
@@ -135,12 +139,13 @@ Windsurf installed:
   `trigger: model_decision`, and states the `fresh-context` rule.
 - Verify `.windsurf/workflows/*.md` matches `EXPECTED_SKILLS` one-to-one and
   stays at or below 15 lines per file.
-- Verify Goldfish swarm workflows (`egm-brainstorm`, `egm-review`,
+- Verify Goldfish review workflows (`egm-brainstorm`, `egm-lite`, `egm-review`,
   `egm-review-loop`) carry the subagent stop rule while single-session and
   inline workflows (`egm-draft`, `egm-resolve`, `egm-drift-report`,
   `egm-bootstrap`) do not false-stop.
-- Verify the rule and the three Goldfish wrappers name the read-only subagent
-  profile, forbid resuming a reviewer, and reserve file writes for the parent.
+- Verify the rule and the four Goldfish wrappers name the read-only subagent
+  profile, forbid write-capable profiles and resuming a reviewer, and reserve
+  file writes for the parent.
 
 ### Live promotion gates
 
@@ -200,7 +205,7 @@ The table below lists technical constraints, security risks, and mitigations.
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Cascade ignores prose rules and simulates inline reviews | Breaches Goldfish isolation and exposes workspace write tools | Keep Windsurf experimental, put an immediate stop instruction in the three Goldfish wrappers, and forbid write or shell calls in review paths |
+| Cascade ignores prose rules and simulates inline reviews | Breaches Goldfish isolation and exposes workspace write tools | Keep Windsurf experimental, put an immediate stop instruction in the four Goldfish wrappers, and forbid write or shell calls in review paths |
 | Windsurf enforces a 12,000-character limit per workflow file | Large workflows fail to load in Cascade | Cap `.windsurf/workflows/*.md` at 15 lines in `test_windsurf.py` and keep full prompts in `skills/` |
 | Users copy `.windsurf/` without the repository root | Relative `skills/` paths fail to open | State the workspace-root layout requirement in `.windsurf/rules/egm.md` so missing files fail immediately |
 | A request that names no EGM workflow asks for a reviewer subagent | The host does not load the rule, picks a write-capable profile, and offers to write for the reviewer | Out of adapter scope. The rule governs EGM workflows only; the Gate 2 probes above run inside them |
