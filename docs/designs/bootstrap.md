@@ -72,8 +72,8 @@ its execution model based on the size of the target codebase:
         spawning workers.
     *   **Direct Swarm Writing & Formatting**: Sub-Orchestrators process their
         subtrees in parallel, write or modify `README.md` files directly in
-        their assigned folders, and format them with clean Markdown (optionally
-        invoking a configured repo formatter such as `npx prettier --write`).
+        their assigned folders, and write clean Markdown directly without
+        executing repository-provided formatters or code.
 4.  **Sequential Bottom-Up Processing**: Within each sub-tree, the
     Sub-Orchestrator documents subdirectories sequentially in post-order
     (deepest leaves first), spawning `goldfish-explorer` agents to summarize
@@ -99,9 +99,9 @@ its execution model based on the size of the target codebase:
     code via `goldfish-explorer`, merge the legacy entries with code-verified
     scout output, and edit the file while preserving valid developer notes and
     top title/metadata/overview.
-*   **Markdown Formatting**: Ensure every modified or created README is
-    formatted with clean Markdown (optionally invoking a configured repo
-    formatter such as `npx prettier --write`).
+*   **Markdown Formatting**: Write clean Markdown directly for every modified
+    or created README without executing repository-provided formatters,
+    plugins, scripts, or executable configuration.
 *   **Final Correctness Check**: Perform a final verification pass on all
     modified READMEs as a correctness check before concluding work.
 *   **Safe Scaling**: Handle deep/broad directory trees via dynamic user
@@ -136,9 +136,9 @@ its execution model based on the size of the target codebase:
     5.  Sub-Orchestrators process their sub-trees bottom-up, spawning
         `goldfish-explorer` scouts (in ~1,500-line chunks cut at top-level
         definitions, up to 5 chunks in parallel per directory).
-    6.  DNC-compliant `README.md` files are created or corrected, and formatted
-        with clean Markdown (and optionally a configured repo formatter such as
-        `npx prettier --write`).
+    6.  DNC-compliant `README.md` files are created or corrected with clean
+        Markdown written directly (without executing repository-provided
+        formatters or code).
     7.  The Root Orchestrator runs a final correctness check pass across all
         modified READMEs.
     8.  The user is optionally prompted to run a Drift Report on the updates.
@@ -171,17 +171,22 @@ graph TD
     *   The **Worker Instances (Sub-Orchestrators)** are spawned by the Root
         Instance to process a specific top-level subdirectory tree. They walk
         their sub-tree sequentially bottom-up, spawning explorers, writing or
-        modifying README files directly in the filesystem, and formatting them
-        with clean Markdown (optionally invoking a configured repo formatter such
-        as `npx prettier --write`).
+        modifying README files directly in the filesystem with clean Markdown
+        written directly (without executing repository-provided formatters or
+        code).
 *   **`goldfish-explorer`**:
 
     *   A read-only, dynamic scout agent.
     *   **System Prompt**: > "You are a read-only codebase explorer. Analyze
-        the source files you are given; do not modify any file. Return a JSON
-        object with the directory's public symbols (interface), invariants,
-        side effects, and `files_read`, listing every read as
-        `path:start-end`."
+        source files in the target directory and return a JSON object matching
+        `{"interface": string[], "invariants": string[], "side_effects":
+        string[], "files_read": string[]}`, where `files_read` lists every read
+        as `path:start-end`. Do not write files. Do not execute
+        repository-provided code or verification commands. Never infer RPC
+        methods, routes, status enums, or invariants from file or directory
+        names alone; cite exact `[file:symbol_or_flag]` for every entry, and
+        output `["None"]` if no explicit invariants or side effects exist in
+        code."
     *   **Scout File Constraints**: There is no byte cap; every non-test file
         is read in full. The worker bounds each scout call to about 1,500
         lines by cutting files at top-level definitions and spawning one scout
@@ -472,8 +477,7 @@ not the execution root).
         README, and executes the final correctness check pass).
     *   If `is_worker` is true: Skips Phase A and executes the Sub-Orchestrator
         role (processes the assigned `sub_tree_root` subtree bottom-up, spawning
-        explorers, writing/modifying files directly, and formatting them with
-        clean Markdown and optionally a configured repo formatter).
+        explorers, and writing/modifying clean Markdown files directly).
 
 #### Phase B: Bottom-Up Bootstrapping
 
@@ -543,10 +547,10 @@ not the execution root).
         depending on its classification (Component Peanut or Blueprint Hay;
         Blueprint Hay nodes use the "Intermediate Blueprint template" if they
         are not the execution root).
-    *   **Markdown Formatting**: Immediately after writing or correcting
-        `README.md`, the Sub-Orchestrator formats it with clean Markdown
-        (optionally invoking a configured repo formatter such as
-        `npx prettier --write` via `run_command`).
+    *   **Markdown Formatting**: The Sub-Orchestrator writes clean Markdown
+        directly using the README templates without executing
+        repository-provided formatters, plugins, scripts, or executable
+        configuration.
 3.  Once all parallel worker instances finish:
     *   **Root Fault Tolerance**: If a parallel worker fails or times out, the
         Root Orchestrator logs a warning, inserts a placeholder warning link
@@ -557,8 +561,8 @@ not the execution root).
         identifies any intermediate directories sitting between the root and the
         partitioned subtree roots. It processes these intermediate directories
         sequentially bottom-up, generating Intermediate Blueprint READMEs using
-        the compiled summaries returned by the workers, and formatting them with
-        clean Markdown (optionally invoking a configured repo formatter).
+        the compiled summaries returned by the workers, writing clean Markdown
+        directly.
     *   The Root Orchestrator checks if the root directory itself contains any
         direct source files. If present, it spawns a `goldfish-explorer` scout
         for the root directory to extract local symbols and invariants,
@@ -585,9 +589,11 @@ not the execution root).
     (filtering out `.git`, `.jj`, `.gemini`, `third_party`, `node_modules`).
     BUILD files are preserved during discovery to extract build/test
     targets for the Verification template section.
-*   **Markdown Formatting**: Format every modified or created README with
-    clean Markdown (optionally invoking a configured repo formatter such as
-    `npx prettier --write` via `run_command`).
+*   **Markdown Formatting**: Write clean Markdown directly using the README
+    templates for every modified or created README. Do not execute
+    repository-provided code, including formatters, plugins, scripts, or
+    executable configuration; record verification commands for the reader
+    without running them.
 
 ### 2.7 Incremental Correction & Preservation Policy
 
@@ -683,17 +689,16 @@ All changes will be housed within the open-source repository structure:
             `goldfish-explorer` scout. Traverse the assigned subtree bottom-up
             (post-order).
         7.  **Explorer Scan & Formatting**: For each folder, check Correction &
-            Modification Policy. Read existing README, spawn scout,
-            correct/update the file to be DNC compliant using
-            `replace_file_content` or `write_to_file`, and format it with
-            clean Markdown (optionally invoking a configured repo formatter).
+            Modification Policy. Read existing README, spawn scout, and
+            correct/update the file to be DNC compliant with clean Markdown
+            written directly using `replace_file_content` or `write_to_file`
+            (without executing repository-provided formatters or code).
         8.  **Reporting**: Compile subtree index and return JSON (Worker
             Interface Schema) to the Root Orchestrator.
         9.  **Compilation & Final Verification**: The Root Orchestrator compiles
             child metadata (recovering from worker timeouts), runs a scout on
-            the root folder files if present, writes the Blueprint README,
-            formats it with clean Markdown (optionally invoking a configured
-            repo formatter), performs a final correctness check pass
+            the root folder files if present, writes the Blueprint README with
+            clean Markdown directly, performs a final correctness check pass
             across all modified READMEs, optionally prompts to run Drift Report,
             and exits.
 
