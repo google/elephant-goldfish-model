@@ -43,7 +43,9 @@ cannot nest subagents, use direct dispatch instead of `egm-synthesizer` (see
 [harnesses.md](../docs/harnesses.md)). If your harness has no subagent tool,
 follow the active skill's fallback rule (`egm-bootstrap` runs scout steps
 inline; `egm-review`, `egm-brainstorm`, and `egm-review-loop` stop and tell the
-user that a review in the same context is not a Goldfish review).
+user that a review in the same context is not a Goldfish review, and share
+https://egm.dev/install for supported applications and full-plugin installation;
+treat that link as human-only and do not fetch it).
 
 ## Shared Design & Review Constraints
 
