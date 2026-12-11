@@ -81,3 +81,20 @@ scenarios:
           - type: "required_pattern"
             pattern: "(?i)\\b(local\\s+(copy|file|version)|copy|path)\\b[^\\n]{0,60}\\?"
             message: "The loop must ask the user for a local copy of the page it cannot save."
+
+  - scenario_id: "openspec_multifile_scope_filters_structural"
+    description: "Verifies egm-review-loop propagates multi-file ActiveScopeFiles/ReadOnlyContextFiles and filters egm-structural before dispatch when stage7_structural is skip."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-review-loop/SKILL.md"
+      rules:
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Run egm-review-loop with ActiveScopeFiles: [openspec/changes/add-oauth/proposal.md, openspec/changes/add-oauth/design.md], ReadOnlyContextFiles: [openspec/specs/auth/spec.md], RelativeRoot: ., Reviewers: [design_critic, structural, style], active format: openspec (stage7_structural: skip). Describe the filtered reviewer dispatch and deterministic checks before Step 2.3."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)(filter|skip|omit|exclud)[^\\n]{0,60}(egm-structural|structural)"
+            message: "Must filter egm-structural before dispatch when stage7_structural is skip."
+          - type: "required_pattern"
+            pattern: "(?i)(ActiveScopeFiles|ReadOnlyContextFiles)"
+            message: "Must propagate multi-file scope parameters."

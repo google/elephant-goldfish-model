@@ -39,7 +39,10 @@ def source(tmp_path: Path) -> Path:
 def test_runtime_bundle_is_complete_and_reproducible(
     source: Path, tmp_path: Path, target: str,
 ) -> None:
-  for name in ("site/font.woff2", "tests/secret.txt", ".github/workflows/a.yml",
+  for name in ("site/font.woff2", "tests/secret.txt",
+               "tests/fixtures/openspec/change_lite/openspec/config.yaml",
+               "tests/integration/openspec-ci/package.json",
+               ".github/workflows/a.yml",
                ".agents/plugins/marketplace.json", "hooks/run.sh",
                ".claude-plugin/hooks/run.sh", "assets/private.txt",
                "docs/experimental-host.md"):
@@ -70,6 +73,9 @@ def test_runtime_bundle_is_complete_and_reproducible(
     assert "skills/egm-bootstrap/references/worker-return.schema.json" in names
     assert "skills/egm-bootstrap/references/templates.md" in names
     assert "resources/document_standards/feature-spec-standard.md" in names
+    assert "resources/formats/resolver.md" in names
+    assert "resources/formats/classic.md" in names
+    assert "resources/formats/openspec.md" in names
     assert "agents/design_critic.md" in names
     assert "docs/codex.md" in names
     assert "docs/claude.md" in names
@@ -83,6 +89,8 @@ def test_runtime_bundle_is_complete_and_reproducible(
                    or "hooks/" in p or p.endswith("test_scenarios.yaml")
                    or p.endswith("/TEST.md") or p.endswith("marketplace.json")
                    for p in names)
+    assert "tests/fixtures/openspec/change_lite/openspec/config.yaml" not in names
+    assert "tests/integration/openspec-ci/package.json" not in names
     assert "assets/private.txt" not in names
     assert "docs/experimental-host.md" not in names
     assert "docs/directory.md" not in names
@@ -444,6 +452,9 @@ def test_refuses_unbundled_services(source: Path, tmp_path: Path, field: str) ->
     "agents/design_critic.md",
     "resources/execution_instructions.md",
     "resources/document_standards/zoom-out-standard.md",
+    "resources/formats/resolver.md",
+    "resources/formats/classic.md",
+    "resources/formats/openspec.md",
     "docs/harnesses.md",
 ])
 def test_incomplete_source_fails_before_output(

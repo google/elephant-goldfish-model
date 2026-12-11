@@ -50,9 +50,10 @@ context is not a Goldfish review.
 
 The caller or user provides exactly these parameters:
 
-*   **`TargetFile`**: Absolute or relative path to target document.
+*   **`TargetFile` / `ActiveScopeFiles`**: Single target document path (`classic`) or multi-file scope list `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (`RelativeRoot` = repository root), resolved via `resources/formats/resolver.md` with `resources/formats/classic.md` or `resources/formats/openspec.md`.
 *   **`SemanticTarget`**: Descriptive targeting string (e.g., *"Target the H4
-    block with SS-ID 'S1.12'"*), or `full file`.
+    block with SS-ID 'S1.12'"*), `full file`, or active OpenSpec scope (`FeatureScope` / `DetailedScope`).
+*   **`ScratchDir` / `DegradedSemanticOnly`** (Optional): Resolved scratch directory (never inside `openspec/`; passed explicitly to `egm-synthesizer`) and flag indicating degraded semantic-only review (skips CLI checks and bypasses Step 2.3 `egm-resolve`).
 *   **`Reviewers`**: List of reviewer names (shortnames or paths).
 *   **`Standards`**: Mapping of reviewer names to standard names (shortnames or
     paths).
@@ -84,8 +85,7 @@ When resolving names in `Reviewers` and `Standards`:
 
 ### Step 1: Intake & Configuration UX
 
-Evaluate the provided inputs (`TargetFile`, `SemanticTarget`, `Reviewers`,
-`Standards`, `GoldfishContext`).
+Evaluate the provided inputs (`TargetFile` / `ActiveScopeFiles`, `ReadOnlyContextFiles`, `RelativeRoot`, `SemanticTarget`, `Reviewers`, `Standards`, `GoldfishContext`). For manual invocations, resolve the active Format Module via `resources/formats/resolver.md` (`resources/formats/classic.md` or `resources/formats/openspec.md`).
 
 1.  **Identify Missing Inputs**: Determine which of the required parameters are
     missing.
@@ -109,37 +109,17 @@ Execute the following sequence in a continuous loop:
 
 #### 2.1 Unconditional Target Resolution
 
-Before every iteration, unconditionally re-scan `TargetFile` by reading it
-and using the stable `SemanticTarget` string (e.g., locating the target header) to
-dynamically determine the updated absolute start and end line numbers. This
-ensures absolute accuracy even if the file was edited in prior rounds. (If `full
-file` mode is specified, confirm full-file line bounds).
+Before every iteration, unconditionally re-read the active scope: for `classic`, re-scan `TargetFile` using `SemanticTarget` to refresh absolute line bounds (or confirm full-file bounds); for multi-file `openspec` bundles, re-read every file in `ActiveScopeFiles` (and verify `ReadOnlyContextFiles` paths) so edits from prior rounds are reflected accurately.
 
 #### 2.2 Review Swarm Execution
 
 1.  **Launch Subagent Swarm**:
-    Spawn subagents to execute the review:
-    *   **Hierarchical Dispatch (Synthesizer)**: Spawn the intermediate
-        synthesizer subagent (`agents/synthesizer.md` / `egm-synthesizer`).
-        The synthesizer spawns the Goldfish review swarm in
-        parallel, deduplicates findings, writes the report artifact, and
-        returns a single summary message to avoid context pollution in the root
-        conversation. Pass it the Failed Reviewers rule below and
-        `GoldfishContext`, and tell it to give those files to each reviewer.
-        Its summary must give a status, `completed` or `not run`, for each
-        requested reviewer.
-    *   **Direct Dispatch (Flat Swarm)**: Alternatively, spawn each requested
-        reviewer subagent in `Reviewers` directly.
-        Instruct each subagent to first read its persona definition in
-        `agents/{name}.md`, then audit `TargetFile` at the resolved line range
-        against its designated standard in `resources/document_standards/`,
-        supplying `GoldfishContext`.
+    Filter `egm-structural` (`structural`) out of `Reviewers` **before dispatch** when the active Format Module sets `stage7_structural: skip` (`resources/formats/openspec.md`). Then spawn subagents:
+    *   **Hierarchical Dispatch (Synthesizer)**: Spawn `agents/synthesizer.md` (`egm-synthesizer`), passing `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)`, the filtered `Reviewers` list, `Standards`, the resolved scratch report path (never inside `openspec/`), the Failed Reviewers rule below, and `GoldfishContext`. Its summary must give a status, `completed` or `not run`, for each requested reviewer.
+    *   **Direct Dispatch (Flat Swarm)**: Alternatively, spawn each reviewer in the filtered `Reviewers` list directly. Instruct each subagent to read its persona in `agents/{name}.md` and audit `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` against its designated standard in `resources/document_standards/`, supplying `GoldfishContext`.
     *   Each reviewer produces findings with severity (🔴 Blocker, 🟡 Major, 🟢
         Nit), line numbers, discrepancy descriptions, and rationales.
-2.  **Consolidate Findings**: Collect all findings across reviewers into a single
-    flat `FindingsList`. Give each finding a stable id
-    (`<reviewer>-<round>-<n>`) and record its reviewer, severity, and affected
-    scope.
+2.  **Deterministic Root-Session Checks & Consolidation**: At the end of Step 2.2 (before Steps 2.3 and 2.4), run any stage-appropriate deterministic root-session checks defined in the active Format Module (`resources/formats/openspec.md`: Critic Review `openspec validate`, capability parity, and base-spec header existence; Implementation Readiness `openspec instructions apply`, skipping CLI commands in degraded semantic-only mode). Merge those diagnostics with reviewer findings into a single flat `FindingsList`, giving each finding a stable id (`<reviewer>-<round>-<n>`) and preserving `<repo-relative-path>` in its affected scope.
 3.  **Failed Reviewers**: A reviewer that times out, fails, or returns no report
     did not review. Retry it once. If it fails again, record it as **not run**
     in the report. Never count it as a reviewer with zero findings. If the
@@ -148,14 +128,9 @@ file` mode is specified, confirm full-file line bounds).
 
 #### 2.3 Aggregated Resolution Hand-off
 
-1.  Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
-    to the **`egm-resolve`** workflow.
-2.  Execute the resolution workflow in the primary Elephant context:
-    *   Categorize findings into `CONTEST` vs. `PROPOSE FIX`.
-    *   Save `goldfish_review_report.md` with your file-writing tool.
-    *   Present the interactive decision gate (Auto accept, Continue, Interactive
-        breakdown).
-    *   Apply approved text repairs to `TargetFile` using your file-editing tool.
+1.  If `DegradedSemanticOnly` is active (shell or `openspec >= 1.2.0` unavailable on an existing OpenSpec bundle), **bypass Step 2.3** (do not invoke `egm-resolve`), write the consolidated findings stamped `"CLI validation skipped"` to the resolved scratch directory, and exit cleanly to Step 3.
+2.  Otherwise, pass `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)`, the active Format Module, the resolved scratch directory, and `FindingsList` to the **`egm-resolve`** workflow.
+3.  Execute `egm-resolve` in the primary Elephant context: categorize findings (`PROPOSE FIX` mandatory on non-contestable CLI `ERROR` or `instructions apply` `state == "blocked"`), save `goldfish_review_report.md` to the resolved scratch directory (never inside `openspec/`), present the interactive resolution gate, and apply approved repairs within the active write boundary.
 
 #### 2.4 Iteration Check & Turn Boundary
 
@@ -163,7 +138,9 @@ Fresh reviewers sample differently each round, so a round with zero findings
 is rare even when the document improves. Use these rules instead:
 
 *   **Settled findings**: A finding is settled when it is contested or
-    recorded without a fix (accepted risk). Keep the settled list across
+    recorded without a fix (accepted risk). Non-contestable CLI `ERROR` or
+    `instructions apply` `state == "blocked"` findings can **never** be settled
+    without a fix and always keep the round non-clean. Keep the settled list across
     rounds. If a new reviewer raises a settled finding again (same affected
     scope, same issue), do not re-open it.
 *   **Fixed findings**: An applied fix does not settle a finding. If a later

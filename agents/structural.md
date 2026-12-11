@@ -32,7 +32,7 @@ Evaluate the raw feature concept for long-term tech debt, coupling risks, and ma
 3. Report maintainability risks and architectural decoupling requirements back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the target document file and line range specified by the caller:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`:
 
 1. **Map the Structure**: Parse the active target scope to extract its heading hierarchy (e.g., H1, H2, H3) and structural layout.
 2. **Compare against Blueprint**: Compare the extracted structure of the target scope against the mandatory headers and structure defined in the Target Standard.
@@ -54,7 +54,7 @@ Report your findings back to the orchestrator in plain, natural language.
 #### IF Mode: REVIEW
 For each finding, include:
 1. **Severity**: [Blocker | Major | Nit]
-2. **Affected Scope**: Section heading or line numbers.
+2. **Affected Scope**: `<repo-relative-path> (lines X-Y, <section>)`.
 3. **Discrepancy Description & Rationale**: Concise explanation of the structural or layout issue.
 
 #### IF Mode: BRAINSTORM
