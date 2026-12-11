@@ -132,6 +132,8 @@ The header rounds counts above 1,000 stars to the nearest thousand.
 ## Deploy
 
 `.github/workflows/deploy-site.yml` builds and publishes `dist/` on every push
-to `main` that touches `site/`, `docs/site/`, or a skill icon. A daily
-scheduled build refreshes the star count. The workflow also supports manual dispatch.
+to `main` that touches `site/`, `docs/site/`, a skill's `SKILL.md`, or a skill
+icon. Each deploy refreshes the star count. Run the workflow by hand to refresh
+it between merges. Pull request validation builds the site, so a missing
+relative link target fails before it merges.
 `public/CNAME` pins the custom domain.

@@ -56,7 +56,18 @@ assert.equal(tree.children[1].value, '[Example](./example.md)');
 
 const fixture = '[Guide](../../docs/codex.md#verification)\n\n[Folder](../../docs/)\n\n![Inline](../../site/public/favicon.svg)\n\n![Reference][mark]\n\n[mark]: ../../site/public/favicon.svg';
 const htmlProcessor = await createMarkdownProcessor({ remarkPlugins: [remarkRepositoryLinks] });
-const rendered = await htmlProcessor.render(fixture, { fileURL: pathToFileURL(source) });
+const fileURL = pathToFileURL(source);
+const rendered = await htmlProcessor.render(fixture, { fileURL });
+// The build renders pages through this processor, so a rejection here fails the build.
+// The processor also logs the error. Mute that log so a passing run prints no stack trace.
+const originalError = console.error;
+console.error = () => {};
+try {
+  await assert.rejects(htmlProcessor.render('[Missing](missing-file.md)', { fileURL }), /ENOENT/,
+    'a missing relative repository target fails the site build');
+} finally {
+  console.error = originalError;
+}
 const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkStringify);
 const fixtureTree = markdownProcessor.parse(fixture);
 transformRepositoryMarkdown(fixtureTree, source);

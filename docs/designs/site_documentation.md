@@ -252,8 +252,11 @@ Check pending, rejected, accepted, revoked, failed-initialization, and noncanoni
 ### Deployment
 
 GitHub Pages remains the production target for `egm.dev`.
-Its build reacts to site files, website Markdown, and skill icon changes.
-A daily build refreshes public star data.
+A merge to `main` deploys the site when its inputs change: site files, website Markdown, the `SKILL.md` files that skill pages link to, and skill icons.
+A maintainer can also run the deployment by hand. There is no scheduled deployment.
+Each deployment fetches public star data, so the star count refreshes with each deploy.
+The pull request validation workflow builds the site for every pull request.
+The build rejects a missing relative repository target, so a deleted or renamed link target fails before it merges.
 
 ## Alternatives Considered
 
@@ -285,7 +288,8 @@ The selected design links to the canonical file instead.
 | Risk | Mitigation or acceptance |
 | --- | --- |
 | A skill page and its `SKILL.md` diverge. | `npm run check:docs` requires one page for each skill directory and a link from each page to its own `SKILL.md`. A content check is separate work in [#391](https://github.com/google/elephant-goldfish-model/issues/391). |
-| A `SKILL.md` change does not start a site build. | Accepted. The page text does not come from that file. The daily build finds a deleted or renamed link target. |
+| A `SKILL.md` change starts a site build that does not change the page text. | Accepted. The page text does not come from that file, and the build is short. Pull request validation finds a deleted or renamed link target before it merges. |
+| The star count is stale between deployments. | Accepted. A maintainer can run the deployment by hand to refresh it. |
 | Markdown exports and `llms.txt` carry the page text, not the assistant instructions. | Accepted. Each export links to the canonical instructions. |
 | Local search does not find terms that appear only in a `SKILL.md`. | Accepted. |
 | The Full instructions link shows `main`, which can differ from an installed plugin version. | Accepted. |
@@ -375,7 +379,7 @@ Do not commit generated output.
 | `site/src/content.config.ts` | Load the website Markdown in `docs/site/`. |
 | `site/astro.config.mjs` | Add Starlight, component overrides, code settings, exports, redirects, and the explicit sidebar. |
 | `site/package.json`, `site/package-lock.json` | Declare and lock the documentation dependencies and validation commands. |
-| `.github/workflows/deploy-site.yml` | Watch source Markdown and icons, run documentation checks, and refresh star data. |
+| `.github/workflows/deploy-site.yml` | Deploy on merges that change site inputs or by hand, run documentation checks, and refresh star data. |
 | `site/README.md` | Explain local development, content ownership, validation, and deployment. |
 
 ### Shared interface files

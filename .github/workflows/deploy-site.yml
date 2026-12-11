@@ -14,6 +14,13 @@
 
 # Build and deploy the egm.dev landing site (site/) to GitHub Pages.
 #
+# A merge to main deploys when a site input changes: the site source, the
+# website Markdown, the skill instructions those pages link to, or the skill
+# icons. Each build fetches the GitHub star count, so the count refreshes with
+# every deploy. Run the workflow by hand to refresh it between merges. The Tests
+# workflow builds the site on every pull request, so a deleted or renamed
+# relative link target fails before it can reach main.
+#
 # Analytics and Cookie Notification Bar run only when window.location.hostname
 # is 'egm.dev' and vars.PUBLIC_GA_MEASUREMENT_ID is configured on the repository,
 # so forks and local builds never send data to Google hosts.
@@ -29,11 +36,10 @@ on:
     paths:
       - 'site/**'
       - 'docs/site/**'
+      - 'skills/*/SKILL.md'
       - 'skills/*/assets/*.svg'
       - '.github/workflows/deploy-site.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '0 16 * * *'
 
 permissions:
   contents: read
