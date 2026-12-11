@@ -35,6 +35,36 @@ The EGM skills and personas are packaged as a plugin for **Antigravity**, **Clau
 2.  **Personas**: The prompts in `agents/` define isolated system instructions
     for subagents.
 
+### Check Your Install
+
+A valid manifest does not prove that the skills can reach their personas and
+standards. To check an install without changing it, run the read-only diagnostic
+from a checkout of the same version as the install:
+
+```sh
+python3 scripts/check_install.py --root <install folder>
+```
+
+Add `--host claude` or `--host openai` to also require that host's runtime
+files. The release ZIPs do not include `scripts/`, so run it from a checkout of
+the same version, which works only for releases that contain
+`scripts/check_install.py`. If the versions differ, the file and host checks
+report `UNKNOWN`, because the comparison could not run.
+
+Install folders:
+
+- **Claude Code**: the version folder
+  `~/.claude/plugins/cache/<marketplace>/egm/<version>/`
+  (see [Claude Code](claude.md)).
+- **Antigravity**: `~/.gemini/config/plugins/egm/`
+  (see [Harnesses](harnesses.md#antigravity-app-and-antigravity-for-ides)).
+- **Codex and ChatGPT**: no folder is documented. Pass the folder your host
+  reports, or the unpacked release ZIP.
+
+A host CLI on your `PATH` only shows that the CLI exists, not that EGM is
+installed in it, and static checks cannot show that reviewers start with fresh
+context. Use the live probe in `TESTING.md` in the repository for that.
+
 ## Main Workflow
 
 While EGM has a "main workflow", this process is not a prescription. The skills
