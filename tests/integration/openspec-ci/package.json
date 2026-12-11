@@ -1,0 +1,7 @@
+{
+  "name": "egm-openspec-ci-lock",
+  "private": true,
+  "dependencies": {
+    "@fission-ai/openspec": "1.2.0"
+  }
+}
