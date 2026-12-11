@@ -38,7 +38,8 @@ def test_install_preserves_resources_and_native_contract(tmp_path: Path) -> None
     assert config["default_agent"] == "egm"
     assert config["autoupdate"] is False
     assert "model" not in config
-    assert len(config["command"]) == 8
+    assert len(config["command"]) == 9
+    assert "egm" in config["command"]
     for skill in (ROOT / "skills").glob("*/SKILL.md"):
         key = ADAPTER["name"](skill)
         alias = Path(config["skills"]["paths"][0]) / key
@@ -76,6 +77,10 @@ def test_install_preserves_resources_and_native_contract(tmp_path: Path) -> None
         ("*", "allow"), ("*.env", "ask"), ("*.env.*", "ask"), ("*.env.example", "allow"),
     ]
     assert set(primary["permission"]["task"]) == {"*", *set(config["agent"]) - {"egm"}}
+    skill_rules = primary["permission"]["skill"]
+    assert v1_read_effect(skill_rules, "other") == "deny"
+    for key in config["command"]:
+        assert v1_read_effect(skill_rules, key) == "allow", key
     assert "Omit task_id" in primary["prompt"]
     assert "foreground completion" in primary["prompt"]
 
