@@ -1,0 +1,257 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Managed Agents Eval
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugin.json"
+      - ".claude-plugin/plugin.json"
+      - "skills/**"
+      - "agents/**"
+      - "rules/**"
+      - "resources/**"
+  pull_request:
+    paths:
+      - "skills/**"
+      - "agents/**"
+      - "rules/**"
+      - "resources/**"
+      - "plugin.json"
+      - ".claude-plugin/**"
+      - ".plugin/**"
+      - "tools/managed_agents_eval/**"
+      - ".github/workflows/managed-agents-eval.yml"
+  workflow_dispatch:
+    inputs:
+      skill:
+        description: "Optional skill directory name filter"
+        required: false
+        default: ""
+        type: string
+      harness_mode:
+        description: "Harness orchestration mode"
+        required: false
+        default: "both"
+        type: choice
+        options:
+          - both
+          - multiagent
+          - single-agent
+      model:
+        description: "Claude model ID"
+        required: false
+        default: "claude-sonnet-4-6"
+        type: choice
+        options:
+          - claude-sonnet-4-6
+      max_iterations:
+        description: "Max outcome evaluation iterations"
+        required: false
+        default: "1"
+        type: choice
+        options:
+          - "1"
+      max_sessions:
+        description: "Maximum live sessions per run"
+        required: false
+        default: "200"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dry-run:
+    name: Managed Agents Eval (Dry Run)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML dependency
+        run: python3 -m pip install --quiet pyyaml==6.0.3
+
+      - name: Run offline bundle and rubric validation
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/eval_results
+          SUMMARY_PATH: ${{ runner.temp }}/eval_results/summary.md
+          GH_RUN_ID: ${{ github.run_id }}
+          GH_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          python3 tools/managed_agents_eval/runner.py \
+            --repo-root=. \
+            --harness-mode=both \
+            --dry-run \
+            --run-id="gh-${GH_RUN_ID}-${GH_RUN_ATTEMPT}" \
+            --output-dir="${OUTPUT_DIR}" \
+            --markdown-summary="${SUMMARY_PATH}"
+
+      - name: Write GitHub Step Summary
+        if: always()
+        env:
+          SUMMARY_PATH: ${{ runner.temp }}/eval_results/summary.md
+        run: |
+          if [[ -f "${SUMMARY_PATH}" ]]; then
+            cat "${SUMMARY_PATH}" >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+  live-eval:
+    name: Managed Agents Eval (Live GCP)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML dependency
+        run: python3 -m pip install --quiet pyyaml==6.0.3
+
+      - name: Authenticate to Google Cloud (WIF)
+        id: gcp_auth
+        if: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - name: Run Managed Agents evaluation suite
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/eval_results
+          SUMMARY_PATH: ${{ runner.temp }}/eval_results/summary.md
+          WIF_TOKEN: ${{ steps.gcp_auth.outputs.access_token }}
+          GCP_TOKEN: ${{ secrets.GCP_ACCESS_TOKEN }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          GCS_BUCKET: ${{ vars.GCS_EVAL_RESULTS_BUCKET }}
+          ZDR_VERIFIED: ${{ vars.ANTHROPIC_ZDR_VERIFIED }}
+          HARNESS_MODE: ${{ inputs.harness_mode || 'both' }}
+          SKILL_FILTER: ${{ inputs.skill || '' }}
+          INPUT_MODEL: ${{ inputs.model || 'claude-sonnet-4-6' }}
+          INPUT_MAX_ITERATIONS: ${{ inputs.max_iterations || '1' }}
+          INPUT_MAX_SESSIONS: ${{ inputs.max_sessions || '200' }}
+          GH_RUN_ID: ${{ github.run_id }}
+          GH_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          TOKEN_FILE=""
+          cleanup() {
+            rm -f "${OUTPUT_DIR}/report.json"
+            if [[ -n "${TOKEN_FILE}" && -f "${TOKEN_FILE}" ]]; then
+              rm -f "${TOKEN_FILE}"
+            fi
+          }
+          trap cleanup EXIT
+
+          if [[ -n "${SKILL_FILTER}" && ! "${SKILL_FILTER}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+            echo "Invalid skill filter: ${SKILL_FILTER}" >&2
+            exit 2
+          fi
+          if [[ ! "${INPUT_MODEL}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+            echo "Invalid model input: ${INPUT_MODEL}" >&2
+            exit 2
+          fi
+          if [[ ! "${INPUT_MAX_ITERATIONS}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid max_iterations input: ${INPUT_MAX_ITERATIONS}" >&2
+            exit 2
+          fi
+          if [[ ! "${INPUT_MAX_SESSIONS}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid max_sessions input: ${INPUT_MAX_SESSIONS}" >&2
+            exit 2
+          fi
+
+          AUTH_TOKEN="${WIF_TOKEN:-${GCP_TOKEN}}"
+          LIVE_ENABLED="false"
+          CLEAN_BUCKET=""
+
+          if [[ -n "${AUTH_TOKEN}" && -n "${GCP_PROJECT_ID}" && -n "${WORKSPACE_ID}" && -n "${GCS_BUCKET}" && "${ZDR_VERIFIED}" == "true" ]]; then
+            CLEAN_BUCKET="${GCS_BUCKET#gs://}"
+            if [[ "${CLEAN_BUCKET}" == *".."* || ! "${CLEAN_BUCKET}" =~ ^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$ ]]; then
+              echo "Invalid GCS_EVAL_RESULTS_BUCKET: ${GCS_BUCKET}" >&2
+              exit 2
+            fi
+            TOKEN_FILE="${RUNNER_TEMP}/gcp_access_token"
+            (umask 077 && printf '%s' "${AUTH_TOKEN}" > "${TOKEN_FILE}")
+            export CLOUDSDK_AUTH_ACCESS_TOKEN_FILE="${TOKEN_FILE}"
+            export GCP_PROJECT_ID
+            export ANTHROPIC_WORKSPACE_ID="${WORKSPACE_ID}"
+            LIVE_ENABLED="true"
+          fi
+
+          RUN_ID="gh-${GH_RUN_ID}-${GH_RUN_ATTEMPT}"
+          ARGS=(
+            --repo-root=.
+            --harness-mode="${HARNESS_MODE}"
+            --model="${INPUT_MODEL}"
+            --max-iterations="${INPUT_MAX_ITERATIONS}"
+            --run-id="${RUN_ID}"
+            --output-dir="${OUTPUT_DIR}"
+            --markdown-summary="${SUMMARY_PATH}"
+          )
+          if [[ -n "${SKILL_FILTER}" ]]; then
+            ARGS+=(--skill="${SKILL_FILTER}")
+          fi
+          if [[ "${LIVE_ENABLED}" == "true" ]]; then
+            ARGS+=(
+              --zdr-verified
+              --gcs-bucket="${CLEAN_BUCKET}"
+              --max-parallel=6
+              --max-sessions="${INPUT_MAX_SESSIONS}"
+              --advisory
+            )
+          else
+            ARGS+=(--dry-run)
+          fi
+          python3 tools/managed_agents_eval/runner.py "${ARGS[@]}"
+
+      - name: Write GitHub Step Summary
+        if: always()
+        env:
+          SUMMARY_PATH: ${{ runner.temp }}/eval_results/summary.md
+        run: |
+          if [[ -f "${SUMMARY_PATH}" ]]; then
+            cat "${SUMMARY_PATH}" >> "${GITHUB_STEP_SUMMARY}"
+          fi
