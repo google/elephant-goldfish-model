@@ -6,6 +6,7 @@ operational guardrails.
 
 | Document | Author | Primary Component |
 | :------- | :----- | :---------------- |
+| [npm_installer.md](npm_installer.md)<br>Proposed one-shot `npx @google/egm install` launcher that detects local CLIs (`claude`, `codex`, `agy`) and delegates full-plugin installation to native commands. | [@sandeshsalunkhegh](https://github.com/sandeshsalunkhegh) | CLI onboarding launcher ([#606](https://github.com/google/elephant-goldfish-model/issues/606)) |
 | [fallback_doc_links.md](fallback_doc_links.md)<br>Proposed human-only `https://egm.dev/install` fallback links on unsupported-harness stops, with explicit no-fetch and zero-tracking-parameter unit tests. | [@n3wth](https://github.com/n3wth) | [`execution_instructions.md`](../../resources/execution_instructions.md), [`egm-brainstorm`](../../skills/egm-brainstorm/SKILL.md), [`egm-review`](../../skills/egm-review/SKILL.md), [`egm-review-loop`](../../skills/egm-review-loop/SKILL.md), [`egm-in-chat`](../../openai/skills/egm-in-chat/SKILL.md) (#615) |
 | [openspec.md](openspec.md)<br>Full design specification for native in-place OpenSpec Change-mode (`lite` and `full`) integration via pluggable Format Modules (`resolver`, `classic`, `openspec`, plus a trusted host-rule extension hook), zero new slash commands, multi-file Goldfish fan-out, format-neutral `egm-style` syntax guards, and CLI-free dual-format `egm-drift-report`. | [@eewing314](https://github.com/eewing314) | [`egm-brainstorm`](../../skills/egm-brainstorm/SKILL.md), [`egm-draft`](../../skills/egm-draft/SKILL.md), [`egm-review`](../../skills/egm-review/SKILL.md), [`egm-resolve`](../../skills/egm-resolve/SKILL.md), [`egm-drift-report`](../../skills/egm-drift-report/SKILL.md) (#383) |
 | [egm_router.md](egm_router.md)<br>Proposed shared entry point that selects or resumes existing workflows while preserving approval and capability boundaries. | [@n3wth](https://github.com/n3wth) | `egm` (#327) |
@@ -54,7 +55,8 @@ Proposals declined without an active implementation track:
     EGM command if a reproducible review needs live browser state and the host
     cannot supply adequate evidence within its permission model.
 *   **Plugin packaging** ([#345](https://github.com/google/elephant-goldfish-model/issues/345),
-    [#606](https://github.com/google/elephant-goldfish-model/issues/606)).
+    [#606](https://github.com/google/elephant-goldfish-model/issues/606);
+    proposed launcher in [npm_installer.md](npm_installer.md)).
     Keep the existing whole-plugin release pipeline and let onboarding delegate
     to native installers. Revisit Agent Package Manager (APM) when a concrete
     host install gap and a verified whole-plugin installation justify
