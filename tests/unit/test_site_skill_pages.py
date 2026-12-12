@@ -33,6 +33,8 @@ PAGES_DIR = pathlib.Path("docs/site/skills")
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 FENCE_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 ARTIFACT_RE = re.compile(r"`([^`\n]+)`")
+# Skills that only route to another skill and write no output of their own.
+ROUTER_SKILLS = frozenset({"egm"})
 
 
 def _repo_root() -> pathlib.Path:
@@ -117,7 +119,8 @@ def test_page_example_invokes_the_skill(name: str) -> None:
 def test_page_prose_names_documented_artifacts(name: str) -> None:
   documented = _artifact_names(_skill_text(name))
   mentioned = _artifact_names(_prose(name))
-  assert mentioned, f"{PAGES_DIR}/{name}.md names no output artifact"
+  if name not in ROUTER_SKILLS:
+    assert mentioned, f"{PAGES_DIR}/{name}.md names no output artifact"
   assert mentioned <= documented, (
       f"{PAGES_DIR}/{name}.md names artifacts that"
       f" skills/{name}/SKILL.md does not document:"
