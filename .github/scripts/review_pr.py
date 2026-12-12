@@ -146,6 +146,7 @@ DEFAULT_CLAUDE_BUNDLE_GLOBS: tuple[str, ...] = (
 MAX_PARITY_CHECK_FILES = 500
 MAX_INVENTORY_PROMPT_PATHS = 250
 INVENTORY_SKIP_DIRS: frozenset[str] = frozenset({
+    ".claude",
     ".git",
     "__pycache__",
     ".pytest_cache",
