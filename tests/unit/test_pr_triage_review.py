@@ -1463,6 +1463,69 @@ def test_plan_records_missing_patch_without_changing_live_handoff(
   assert plan["continuity"]["unresolved"][0]["reason"] == "uncertain"
 
 
+def test_unposted_finding_blocks_clean_review(
+    tmp_path: pathlib.Path, monkeypatch
+) -> None:
+  """A Minor finding is not posted, and it still blocks a clean coverage report."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "abc12345"},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: ((pr_payload, {}) if url.endswith("/pulls/501") else ({}, {})),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{
+              "filename": "scripts/check.py",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": "@@ -1 +1 @@\n+ok = 1\n",
+          }]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="abc12345",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {
+          "findings": [{
+              "severity": "Minor",
+              "path": "scripts/check.py",
+              "line": 1,
+              "summary": "Name is unclear",
+              "fix": "Rename it",
+          }]
+      },
+  )
+  assert plan["action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "completed"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+
+
 def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
   """A complete diff is completed coverage. A missing patch is never a clean review."""
   complete_files = _coverage_files("@@ -1 +1,2 @@\n+x = 1\n")
@@ -1565,6 +1628,54 @@ def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
   )
   assert no_pr["status"] == "skipped"
   assert no_pr["reviewed_files"] == []
+
+
+def test_budget_or_oversized_patch_is_not_a_clean_review() -> None:
+  """A file left out of the prompt is incomplete, including one byte over the file cap."""
+  oversized = "x" * (review_pr.MAX_FILE_PATCH_BYTES + 1)
+  too_big = review_pr.build_artifact_coverage_report(
+      _coverage_files(oversized),
+      head_sha="abc12345",
+  )
+  _text, size_notes = review_pr.build_diff_context(_coverage_files(oversized))
+  assert too_big["reviewed_files"] == []
+  assert too_big["status"] == "incomplete"
+  assert too_big["counts_as_clean_review"] is False
+  assert too_big["omitted"] == [{
+      "path": "scripts/check.py",
+      "reason": f"patch > {review_pr.MAX_FILE_PATCH_BYTES} B",
+  }]
+  assert size_notes == [
+      f"scripts/check.py (patch > {review_pr.MAX_FILE_PATCH_BYTES} B)"
+  ]
+
+  first = _coverage_files("@@ -1 +1 @@\n+a\n")
+  sent, _notes = review_pr.build_diff_context(first)
+  second = {
+      "filename": "scripts/other.py",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "patch": "@@ -1 +1 @@\n+b\n",
+  }
+  both = [*first, second]
+  limit = len(sent.encode("utf-8"))
+  diff_text, budget_notes = review_pr.build_diff_context(both, max_bytes=limit)
+  budget = review_pr.build_artifact_coverage_report(
+      both,
+      head_sha="abc12345",
+      max_bytes=limit,
+  )
+  assert "### File: scripts/check.py" in diff_text
+  assert "scripts/other.py" not in diff_text
+  assert budget_notes == ["scripts/other.py (prompt budget reached)"]
+  assert budget["reviewed_files"] == ["scripts/check.py"]
+  assert budget["omitted"] == [
+      {"path": "scripts/other.py", "reason": "prompt budget reached"}
+  ]
+  assert budget["status"] == "incomplete"
+  assert budget["counts_as_clean_review"] is False
 
 
 def test_pinned_findings_match_across_heads_and_leave_uncertain_unresolved() -> None:

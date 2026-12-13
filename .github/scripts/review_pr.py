@@ -749,16 +749,23 @@ def _diff_sort_key(file_info: Mapping[str, Any]) -> tuple[int, str]:
   return (1, filename)
 
 
-def build_diff_context(
+def _collect_review_diff(
     files: Sequence[Mapping[str, Any]],
     *,
     ignore_patterns: Sequence[str] = (),
     max_bytes: int = MAX_PROMPT_DIFF_BYTES,
-) -> tuple[str, list[str]]:
-  """Builds bounded diff text prioritized by source-file importance."""
+) -> tuple[str, list[str], list[str], list[dict[str, str]], list[dict[str, str]]]:
+  """Returns prompt text, omission notes, and the files actually sent."""
   sections: list[str] = []
-  omitted: list[str] = []
+  notes: list[str] = []
+  reviewed: list[str] = []
+  omitted: list[dict[str, str]] = []
+  ignored: list[dict[str, str]] = []
   used_bytes = 0
+
+  def record(bucket: list[dict[str, str]], path: str, reason: str) -> None:
+    if not any(row["path"] == path for row in bucket):
+      bucket.append({"path": path, "reason": reason})
 
   for file_info in sorted(files, key=_diff_sort_key):
     filename = str(file_info.get("filename", "")).strip()
@@ -767,14 +774,18 @@ def build_diff_context(
     if not filename:
       continue
     if is_ignored_path(filename, ignore_patterns):
-      omitted.append(f"{filename} (matched ignore_patterns)")
+      notes.append(f"{filename} (matched ignore_patterns)")
+      record(ignored, filename, "ignore_patterns")
       continue
     patch = file_info.get("patch")
     if not isinstance(patch, str) or not patch:
-      omitted.append(f"{filename} ({status}, {changes} changes, no text patch)")
+      notes.append(f"{filename} ({status}, {changes} changes, no text patch)")
+      record(omitted, filename, "no text patch")
       continue
     if len(patch.encode("utf-8")) > MAX_FILE_PATCH_BYTES:
-      omitted.append(f"{filename} (patch > {MAX_FILE_PATCH_BYTES} B)")
+      reason = f"patch > {MAX_FILE_PATCH_BYTES} B"
+      notes.append(f"{filename} ({reason})")
+      record(omitted, filename, reason)
       continue
     header = (
         f"### File: {filename} ({status}, "
@@ -783,12 +794,28 @@ def build_diff_context(
     block = f"{header}```diff\n{patch}\n```\n"
     block_bytes = len(block.encode("utf-8"))
     if used_bytes + block_bytes > max_bytes:
-      omitted.append(f"{filename} (prompt budget reached)")
+      notes.append(f"{filename} (prompt budget reached)")
+      record(omitted, filename, "prompt budget reached")
       continue
     sections.append(block)
     used_bytes += block_bytes
+    if filename not in reviewed:
+      reviewed.append(filename)
 
-  return "\n".join(sections), omitted
+  return "\n".join(sections), notes, reviewed, omitted, ignored
+
+
+def build_diff_context(
+    files: Sequence[Mapping[str, Any]],
+    *,
+    ignore_patterns: Sequence[str] = (),
+    max_bytes: int = MAX_PROMPT_DIFF_BYTES,
+) -> tuple[str, list[str]]:
+  """Builds bounded diff text prioritized by source-file importance."""
+  text, notes, _reviewed, _omitted, _ignored = _collect_review_diff(
+      files, ignore_patterns=ignore_patterns, max_bytes=max_bytes
+  )
+  return text, notes
 
 
 def build_artifact_coverage_report(
@@ -796,28 +823,15 @@ def build_artifact_coverage_report(
     *,
     head_sha: str,
     ignore_patterns: Sequence[str] = (),
+    max_bytes: int = MAX_PROMPT_DIFF_BYTES,
     stop_reason: str = "",
     error: str = "",
     findings: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-  """Records artifact-only coverage. A missing patch is never a clean review."""
-  reviewed: list[str] = []
-  omitted: list[dict[str, str]] = []
-  ignored: list[dict[str, str]] = []
-  for item in files:
-    name = str(item.get("filename") or "").strip()
-    if not name:
-      continue
-    if is_ignored_path(name, ignore_patterns):
-      if not any(row["path"] == name for row in ignored):
-        ignored.append({"path": name, "reason": "ignore_patterns"})
-      continue
-    patch = item.get("patch")
-    if isinstance(patch, str) and patch.strip():
-      if name not in reviewed:
-        reviewed.append(name)
-    elif not any(row["path"] == name for row in omitted):
-      omitted.append({"path": name, "reason": "no text patch"})
+  """Records artifact-only coverage. A file left out of the prompt is not reviewed."""
+  _text, _notes, reviewed, omitted, ignored = _collect_review_diff(
+      files, ignore_patterns=ignore_patterns, max_bytes=max_bytes
+  )
   reason = str(stop_reason)
   if str(error).strip():
     status = "failed"
@@ -1825,6 +1839,11 @@ def plan_pr_review(
   else:
     surviving_findings = []
 
+  recorded_findings = (
+      surviving_findings
+      if should_post_findings(pass1_candidates)
+      else pass1_candidates
+  )
   payload = (
       build_review_payload(
           current_head_sha,
@@ -1853,6 +1872,7 @@ def plan_pr_review(
         handoff,
         files,
         ignore_patterns=repo_config.ignore_patterns,
+        findings=recorded_findings,
         previous_findings=previous_findings,
     )
 
