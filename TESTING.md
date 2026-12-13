@@ -45,11 +45,11 @@ dependencies. They validate YAML frontmatter schemas and relative link
 integrity, the portable plugin manifest, shared metadata consistency, and
 marketplace/component paths.
 
-The read-hook tests require a POSIX `sh`, and the workflow-gate tests require
-`bash` on `PATH` to execute the workflow's actual shell step. On Windows, use
-Git for Windows and run the tests from Git Bash, or prepend its `bin` directory
-(containing `sh.exe` and `bash.exe`) to `PATH` in the current PowerShell
-session so it takes precedence over the `WindowsApps\bash.EXE` WSL relay. The
+The workflow-gate tests require `bash` on `PATH` to execute the workflow's
+actual shell step. On Windows, use Git for Windows and run the tests from Git
+Bash, or prepend its `bin` directory (containing `bash.exe`) to `PATH` in the
+current PowerShell session so it takes precedence over the
+`WindowsApps\bash.EXE` WSL relay. The
 symlink tests (`test_packaging.py`, `test_opencode_adapter.py`, and
 `test_pr_triage_review.py`) also require Windows Developer Mode or symlink
 creation privileges. Create
