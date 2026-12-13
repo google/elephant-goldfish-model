@@ -2,7 +2,7 @@
 
 *   **Author:** Brian Suchy ([@briansuchy](https://github.com/briansuchy))
 *   **Status:** Current
-*   **Date:** 2026-07-31
+*   **Date:** 2026-12-13
 
 --------------------------------------------------------------------------------
 
@@ -34,7 +34,8 @@ sequenceDiagram
     participant Brainstorm as egm-brainstorm Skill
     participant Synth as Synthesizer Persona (Mode: BRAINSTORM)
     participant Swarm as 7-Lens Goldfish Swarm
-    participant Artifact as Artifact: concepts_brief.md
+    participant Artifact as Scratch Working Brief: concepts_brief.md (Outside Spec Dirs)
+    participant Repo as Step 4 RFC Artifact (Per Active Format Module)
 
     Human->>Brainstorm: /egm-brainstorm (Raw Feature Idea)
     loop Multi-Turn Chat Drilling
@@ -43,13 +44,16 @@ sequenceDiagram
     end
     Brainstorm->>Human: Summarize anchored hypothesis & confirm readiness
     Human->>Brainstorm: Confirm ready for shootdown
-    Brainstorm->>Synth: invoke_subagent (Mode: BRAINSTORM, FeatureConcept)
+    Brainstorm->>Synth: invoke_subagent (Mode: BRAINSTORM, FeatureConcept, ScratchDir)
     Synth->>Swarm: Parallel shootdown across 7 lenses
     Swarm-->>Synth: Raw critiques & feasibility risks
-    Synth->>Artifact: write_to_file (concepts_brief.md)
+    Synth->>Artifact: write_to_file (ScratchDir/concepts_brief.md)
     Synth-->>Brainstorm: send_message (Completion & artifact link)
     Brainstorm->>Human: Highlight top objections & invite iteration
-    Human->>Brainstorm: Refine or handoff to /egm-draft
+    Human->>Brainstorm: Refine or finalize handoff (Step 4)
+    opt Option 0/1 Format Handoff
+        Brainstorm->>Repo: Resolve Format Module (resolver.md) -> write RFC artifact & hand off to egm-draft
+    end
 ```
 
 ### 1. Step 1: Open-Ended Problem Drilling
@@ -61,6 +65,7 @@ sequenceDiagram
     invariants, and explicit non-goals.
 *   Constructs a 2-3 sentence anchored hypothesis and requires explicit human
     approval before spawning the subagent swarm.
+*   Steps 1–3 never invoke external format CLIs.
 
 ### 2. Step 2: The 7 Goldfish Brainstorming Lenses
 
@@ -79,8 +84,10 @@ concept from distinct, conflicting perspectives:
 
 ### 3. Step 3: Synthesis into `concepts_brief.md`
 
-The synthesizer consolidates the multi-lens feedback into `concepts_brief.md` in
-the side-panel artifact directory or local workspace:
+The synthesizer receives an explicit resolved scratch directory from
+`egm-brainstorm` (per `docs/harnesses.md` `## Artifact Directory`, always
+outside format-managed specification directories) and consolidates multi-lens
+feedback into `concepts_brief.md`:
 
 *   Executive Summary & Problem Framing
 *   Multi-Lens Analysis & Risk Matrix
@@ -93,23 +100,32 @@ the side-panel artifact directory or local workspace:
 The engineer reviews the brief, addresses key objections, and decides whether
 to:
 
-*   Abandon the idea altogether.
-*   Continue refining the hypothesis with additional Goldfish shootdown passes.
-*   Transition into **`/egm-draft`** (when the concept is concrete and ready for
-    formal design doc authoring).
+*   Continue refining the hypothesis with additional Goldfish shootdown passes
+    or conclude and keep `concepts_brief.md` for later (both CLI-free).
+*   Publish the RFC or transition into **`egm-draft`**:
+    *   Reads [`resources/formats/resolver.md`](../../resources/formats/resolver.md)
+        to select and read the active Format Module (stopping if unreadable).
+    *   Executes the active Format Module's `## Stage Artifacts` (writing the
+        RFC artifact at the filename and directory dictated there),
+        `## Validation Commands` (pre-mutation preflight and fallback matrix),
+        and `## Write Boundary`, then directs handoff to `egm-draft` using the
+        host's command form.
 
 ## Implementation Files & Referenced Components
 
 The brainstorm capability is implemented via its core skill definition and
-delegates directly to the shared EGM subagent swarm and document standards:
+delegates directly to the shared EGM subagent swarm, Format Modules, and
+document standards:
 
 ### Core Skill Files
 
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
-| `skills/egm-brainstorm/SKILL.md` | Skill Definition | Implements `/egm-brainstorm` workflow, multi-turn open-ended drilling, shootdown delegation, and brief finalization. |
-| `skills/egm-brainstorm/TEST.md` | Unit Tests | Verification test scenarios validating the brainstorm ideation and multi-lens critique flow. |
-| `skills/egm-brainstorm/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating brainstorm ideation and multi-lens critique flow. |
+| `skills/egm-brainstorm/SKILL.md` | Skill Definition | Implements `/egm-brainstorm` workflow, multi-turn open-ended drilling, shootdown delegation, scratch brief delivery, and format-generic Step 4 RFC handoff. |
+| `skills/egm-brainstorm/TEST.md` | Unit Tests | Verification test scenarios validating brainstorm ideation, multi-lens critique, and Step 4 Format Module handoff. |
+| `skills/egm-brainstorm/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating brainstorm ideation, multi-lens critique, and Step 4 handoff guardrails. |
+| `resources/formats/resolver.md` | Format Resolver | Selects the active Format Module at Step 4. |
+| `resources/formats/*.md` | Format Modules | Per-format Step 4 RFC artifact paths, preflight/validation rules, and scratch directory boundaries loaded dynamically by `resolver.md`. |
 
 ### Referenced Personas & Infrastructure Components
 
@@ -135,3 +151,4 @@ specialized Goldfish personas defined in `agents/` and document standards:
 
 *   Dave Rensin, [Elephants, Goldfish, and the New Golden Age of Software Engineering](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874) (Medium, 2026).
 *   DARPA, [The Heilmeier Catechism](https://www.darpa.mil/about/heilmeier-catechism).
+*   [OpenSpec Change-Mode Integration Design](openspec.md).
