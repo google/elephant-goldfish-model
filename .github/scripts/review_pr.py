@@ -27,6 +27,7 @@ from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 import fnmatch
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -1205,7 +1206,9 @@ def _urlopen_json_with_retry(
       raise RuntimeError(
           f"HTTP {exc.code} from {req.get_method()} {req.full_url}: {detail}"
       ) from exc
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
+      # urllib wraps connect errors in URLError, but a dropped or truncated
+      # response raises RemoteDisconnected or IncompleteRead directly.
       last_exc = exc
       if attempt + 1 < max_attempts:
         sleep_fn(_retry_delay_seconds(attempt))
@@ -1316,7 +1319,7 @@ def _is_fallback_eligible_gemini_error(exc: Exception) -> bool:
   cause = exc.__cause__
   if isinstance(cause, urllib.error.HTTPError):
     return cause.code in FALLBACK_GEMINI_HTTP_STATUSES
-  if isinstance(cause, (urllib.error.URLError, TimeoutError)):
+  if isinstance(cause, (OSError, http.client.HTTPException)):
     return True
   if isinstance(exc, RuntimeError):
     msg = str(exc)
