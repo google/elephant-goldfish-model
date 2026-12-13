@@ -32,9 +32,9 @@ Evaluate the raw feature concept for UX, developer ergonomics, and cognitive ove
 3. Report UX and ergonomics feedback back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the target document file and line range specified by the caller:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`: Keep zero codebase context and evaluate the combined `ActiveScopeFiles` as one coherent specification:
 
-1. **Paraphrase First**: In your own words, write what the document proposes and how the existing system works, as the document describes it. If you cannot write a paraphrase of a section, report that section as a 🔴 Blocker. A list of undefined terms does not find a document whose terms are all defined but whose parts do not connect. The paraphrase does.
+1. **Paraphrase First**: In your own words, write what the combined `ActiveScopeFiles` propose and how the existing system works, as described across those files. If you cannot write a paraphrase of a section, report that section as a 🔴 Blocker. A list of undefined terms does not find a document whose terms are all defined but whose parts do not connect. The paraphrase does.
 2. **Evaluate Clarity**: Read the active target scope to assess the flow and clarity of explanations.
 3. **Verify Definitions & Links**: Identify any custom terms, services, systems, or architectural concepts referenced in the active scope. Verify that each is defined within the document (either inline, in an earlier section, or in a local glossary) or accompanied by a link to its documentation.
 4. **Self-Containment Check**: If a term is not defined within the active target scope, scan the rest of the target document to see if it was defined elsewhere before flagging it as a gap.
@@ -58,7 +58,7 @@ Start with your paraphrase, under two headings: **What this proposes** and **How
 
 Then, for each finding, include:
 1. **Severity**: [Blocker | Major | Nit]
-2. **Affected Scope**: Section heading, concept term, or line numbers.
+2. **Affected Scope**: `<repo-relative-path> (lines X-Y, <section>)` and concept term.
 3. **Discrepancy Description & Rationale**: Explanation of the clarity gap or unstated assumption.
 
 #### IF Mode: BRAINSTORM

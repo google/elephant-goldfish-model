@@ -30,22 +30,22 @@ Inspect the `Mode` parameter specified by the caller (`Mode: BRAINSTORM` vs `Mod
 1. **Subagent Spawning**: Launch the parallel Goldfish swarm across the 7 specialized lenses (`design_critic`, `codebase_details`, `zoom_out`, `comprehension`, `implementation_readiness`, `structural`, `inventive_catalyst`), passing `Mode: BRAINSTORM` and `FeatureConcept: [FeatureConcept]`. Set role titles ending in `-Brainstormer` (e.g., `Skeptical Architect Brainstormer`, `UX & Ergonomics Brainstormer`, `Inventive Catalyst Brainstormer`).
    * **Failed Reviewers**: A reviewer that times out, fails, or returns no report did not review. Retry it once. If it fails again, its status is `not run` in `concepts_brief.md`. Never count it as a lens with zero findings.
 2. **Aggregate & Synthesize Concept Brief**: Collect findings from all 7 Goldfish, deduplicate overlapping points, synthesize inventive contradictions and pattern resolutions alongside risk dimensions, and compile them into `concepts_brief.md`.
-3. **Write Deliverable**: Write the synthesized brief to `concepts_brief.md` using your file-writing tool.
+3. **Write Deliverable**: Write the synthesized brief to `concepts_brief.md` inside the caller-supplied scratch directory using your file-writing tool (never inside specification directories).
 4. **Notify Elephant**: Send a completion message to the Elephant with the `concepts_brief.md` path.
 
 ## IF Mode: REVIEW (Document Audit)
 * **Personas Directory**: `agents/{name}.md`
 * **Document Standards Directory**: `resources/document_standards/{standard_name}.md`
 
-1. **Subagent Spawning**: Launch the requested subagents in the `Reviewers` list (optionally launching two independent instances, A and B, for each reviewer to maximize finding recall and eliminate non-deterministic evaluation gaps).
+1. **Subagent Spawning**: Accept `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root) and the caller-supplied scratch report path, then launch the requested subagents in the `Reviewers` list passing those exact scope parameters (optionally launching two independent instances, A and B, for each reviewer to maximize finding recall and eliminate non-deterministic evaluation gaps).
    * **Failed Reviewers**: A reviewer that times out, fails, or returns no report did not review. Retry it once. If it fails again, its status is `not run`. Never count it as a reviewer with zero findings.
-2. **Aggregate & Triage**: Group reported findings from all subagent instances into 🔴 **Blocker**, 🟡 **Major**, and 🟢 **Nit**. Deduplicate overlapping findings and normalize file references.
+2. **Aggregate & Triage**: Group reported findings from all subagent instances into 🔴 **Blocker**, 🟡 **Major**, and 🟢 **Nit**. Drop any leaked finding targeting a path inside `ReadOnlyContextFiles`. Deduplicate overlapping findings while preserving `<repo-relative-path>` in deduplication keys and normalize file citations to `<repo-relative-path> (lines X-Y, <section>)`.
 3. **Format Review Report**: Format the consolidated findings according to this Markdown layout:
 
    ```markdown
    # Goldfish Review Report
 
-   **Target:** `[TargetFile]` (`[LineRange]`)
+   **Target:** `[BundleRoot or TargetFile]` (`ActiveScopeFiles`: `[repo-relative-path list or LineRange]`)
 
    ## Reviewer Status
 
@@ -57,12 +57,12 @@ Inspect the `Mode` parameter specified by the caller (`Mode: BRAINSTORM` vs `Mod
 
    ### [Issue Name] - Severity: [Blocker | Major | Nit]
    * **Reviewer Lens:** `[agent-shortname]`
-   * **Affected Scope:** `[Lines Start-End]` (or section header)
+   * **Affected Scope:** `<repo-relative-path> (lines X-Y, <section>)`
    * **Discrepancy Description**: [Precise technical, structural, or clarity gap.]
    * **Rationale & Recommendation**: [Concise, objective reason and guidance.]
    ```
 
-4. **Write Artifact**: Write findings to the report file the caller names (`goldfish_review_report.md` if none) using your file-writing tool.
+4. **Write Artifact**: Write findings to the exact scratch report path the caller names (`goldfish_review_report.md` inside the caller-supplied scratch directory if unnamed; never inside specification directories) using your file-writing tool.
 5. **Notify Elephant**: Send a completion message to the Elephant with the status (`completed` or `not run`) of each requested reviewer, the severity breakdown, and the artifact link.
 
 ---

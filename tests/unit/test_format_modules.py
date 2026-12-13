@@ -223,3 +223,49 @@ def test_symmetric_format_delegation_contract() -> None:
       assert "re-read" in text.lower(), (
           "egm-draft/SKILL.md must re-read the active Format Module across drafting turns"
       )
+
+
+STYLE_SYNTAX_GUARD_TOKENS = (
+    "ADDED",
+    "MODIFIED",
+    "REMOVED",
+    "RENAMED",
+    "SHALL",
+    "SHALL NOT",
+    "MUST",
+    "MUST NOT",
+    "SHOULD",
+    "SHOULD NOT",
+    "MAY",
+    "Requirement:",
+    "Scenario:",
+    "GIVEN",
+    "WHEN",
+    "THEN",
+    "AND",
+    "FROM:",
+    "TO:",
+    "- [ ]",
+    "- [x]",
+    "- [X]",
+    "REQ-0001",
+    "{#",
+    "<!--",
+)
+
+
+def test_style_agent_contains_structured_syntax_guard_tokens() -> None:
+  """Verifies agents/style.md preserves structured specification syntax."""
+  style_text = (ROOT / "agents/style.md").read_text(encoding="utf-8")
+  missing = [token for token in STYLE_SYNTAX_GUARD_TOKENS if token not in style_text]
+  assert not missing, f"agents/style.md missing structured-syntax tokens: {missing}"
+
+
+def test_agents_have_no_openspec_format_coupling() -> None:
+  """Verifies canonical agent prompts contain zero OpenSpec-specific coupling."""
+  agent_files = sorted((ROOT / "agents").glob("*.md"))
+  assert agent_files
+  for agent_file in agent_files:
+    text = agent_file.read_text(encoding="utf-8").lower()
+    assert "openspec/" not in text, f"{agent_file.name} must not reference openspec/"
+    assert "proposal.md" not in text, f"{agent_file.name} must not reference proposal.md"
