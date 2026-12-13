@@ -7,7 +7,8 @@ apply the sections referenced by the active skill.
 ## Plugin-Root Resource Paths
 
 Bundled personas (`agents/<file>.md`), standards
-(`resources/document_standards/<name>.md`), harness guides (`docs/*.md`), and
+(`resources/document_standards/<name>.md`), format modules
+(`resources/formats/*.md`), harness guides (`docs/*.md`), and
 this file (`resources/execution_instructions.md`) sit at the plugin root, two
 directories above each skill's folder (`<plugin-root>/skills/<skill-name>/`).
 

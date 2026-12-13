@@ -32,7 +32,7 @@ Evaluate the raw feature concept for observability, telemetry, and operational d
 3. Report observability requirements and telemetry gaps back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the target document file and line range specified by the caller:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`:
 
 1. **Map the Scope**: Parse the active target scope to identify which source files (from the provided codebase context) it describes.
 2. **Verify Code vs. Doc**: For each mapped source file, read the code and verify that all key implementation details (including public APIs, core algorithms, configuration flags, and critical logic paths) are documented in the target scope.
@@ -58,7 +58,7 @@ Report your findings back to the orchestrator in plain, natural language.
 #### IF Mode: REVIEW
 For each finding, include:
 1. **Severity**: [Blocker | Major | Nit]
-2. **Affected Scope**: Referenced filepath, API, or line numbers.
+2. **Affected Scope**: `<repo-relative-path> (lines X-Y, <section>)` and referenced API.
 3. **Discrepancy Description & Rationale**: Explanation of the codebase drift or existing library reuse opportunity discovered via code search.
 
 #### IF Mode: BRAINSTORM

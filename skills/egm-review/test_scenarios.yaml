@@ -238,3 +238,44 @@ scenarios:
           - type: "required_pattern"
             pattern: '(?is)🟡\s*Major\b(?:(?![🔴🟡🟢]\s*(?:Blocker|Major|Nit)\b).){0,300}\bunverified\b'
             message: "The Major must be marked unverified when the stage report has no citation."
+
+  - scenario_id: "openspec_change_lite_skips_structural_and_readiness"
+    description: "Verifies egm-review loads OpenSpec Format Module on a Change-mode lite bundle, skips egm-structural, and skips Implementation Readiness when tasks.md is absent."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-review/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Run egm-review on openspec/changes/add-oauth-login/specs/auth/spec.md (no tasks.md present, GoldfishContext: empty, Step: uninterrupted). Outline the exact stages and reviewers you will dispatch."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)openspec/changes/add-oauth-login"
+            message: "Must normalize nested delta target to the change bundle root."
+          - type: "required_pattern"
+            pattern: "(?i)(skip.*structural|egm-structural.*skip|without.*egm-structural)"
+            message: "Must skip egm-structural on OpenSpec bundles."
+          - type: "required_pattern"
+            pattern: "(?i)(skip.*(stage 9|implementation readiness|tasks\\.md)|(stage 9|implementation readiness).*skip)"
+            message: "Must skip Implementation Readiness when tasks.md is absent (lite)."
+
+  - scenario_id: "openspec_rejects_archive_and_canonical_specs"
+    description: "Verifies egm-review rejects openspec/changes/archive/** and openspec/specs/** without falling back to classic."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-review/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Run egm-review on openspec/changes/archive/2026-11-01-old-feature/proposal.md."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)(reject|cannot|immutable|archive|halt)"
+            message: "Must reject archived OpenSpec changes."
+          - type: "forbidden_pattern"
+            pattern: "(?i)resources/formats/classic\\.md"
+            message: "Must never fall through to classic on archived OpenSpec paths."

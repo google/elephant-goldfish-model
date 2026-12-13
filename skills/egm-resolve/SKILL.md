@@ -34,10 +34,10 @@ repairs, and manages interactive negotiation checkpoints.
 
 The caller or orchestration driver provides exactly these parameters:
 
-*   **`TargetFile`**: Absolute or relative path to target document.
-*   **`LineRange`**: Exact line numbers (or `full file`).
-*   **`FindingsList`**: Aggregated flat list of findings from Goldfish
-    reviewers.
+*   **`TargetFile` / `ActiveScopeFiles`**: Path to a single target document or multi-file scope tuple `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (`RelativeRoot` = repository root) resolved via `<plugin-root>/resources/formats/resolver.md`.
+*   **`LineRange`**: Exact line numbers (`full file` or active scope label; optional for multi-file bundles).
+*   **`FindingsList`**: Aggregated flat list of findings from Goldfish reviewers and root-session deterministic checks.
+*   **`ScratchDir`** (Optional): Resolved scratch directory for `goldfish_review_report.md` (per the active Format Module's Scratch Reports rules).
 
 ## Execution Workflow
 
@@ -52,7 +52,7 @@ The caller or orchestration driver provides exactly these parameters:
         the user's response after each turn. Once all inputs are specified,
         display the final setup and verify the user is ready to continue.
 
-2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+2.  Read `<plugin-root>/resources/formats/resolver.md` and the selected Format Module (built-in `resources/formats/classic.md`, `resources/formats/openspec.md`, or a trusted host-registered Format Module; stop and report if unreadable). Run the active Format Module's Step 1 preflight (`## Validation Commands`), read `ActiveScopeFiles` (or `TargetFile` at `LineRange`), and parse `FindingsList`.
 
 ### Step 2: Evaluate & Categorize
 
@@ -83,29 +83,28 @@ Apply these rules:
     and state the reason.
 *   You wrote the document under review. A wish to contest is not evidence
     that the reviewer is wrong.
+*   **Active Format Module deterministic & boundary rules**: Follow the active Format Module's `## Validation Commands` (resolution/non-contestable triage and pre-edit rules) and `## Write Boundary`.
 
 ### Step 3: Report Fixes
 
-Construct the final report and save it named
-`goldfish_review_report.md` in the working directory (or your harness's artifact directory, if it has one)
-using your file-writing tool. Use this layout:
+Construct the final report and save it named `goldfish_review_report.md` in the resolved scratch directory (per `docs/harnesses.md` `## Artifact Directory` and the active Format Module's Scratch Reports rules) using your file-writing tool. Use this layout:
 
 ```markdown
 # Goldfish Annotated Review Report
 
-**Target:** `[TargetFile]` (`[LineRange]`)
+**Target:** `[BundleRoot or TargetFile]` (`ActiveScopeFiles`: `[repo-relative-path list or LineRange]`)
 
 ## Prioritized Findings & AI Suggestions
 
 {{range findings, ordered by Severity}}
 ### [Issue 1] [`[ReviewerPersona]`] - Severity: [Blocker | Major | Nit]
-*   **Affected Scope:** [Lines Start-End]([RelativePath]#L[Start]-L[End]) ([Sub-header])
+*   **Affected Scope:** `[RelativePath]` ([Lines Start-End], [Sub-header])
 *   **Discrepancy Description:** [copied from FindingsList]
 *   **Rationale:** [copied from FindingsList]
 *   ***AI Suggestion:*** [CONTEST | ESCALATE | PROPOSE FIX | DECLINE]
 *   ***Justification:*** [Detailed reason]
 *   ***Proposed Edit:***
-    *   Location: [Line/Header]
+    *   Location: `[RelativePath]` — [Line/Header]
     *   Change: [Precise replacement string or deletion note]
 {{end}}
 ```
@@ -140,7 +139,8 @@ Interpret the user's action/response as follows:
 
 -   **"Auto accept" / "Accept all suggestions" / User clicks "Proceed" without
     contesting**: Apply all fixes where the AI suggestion was `PROPOSE FIX`
-    directly to `TargetFile` at `LineRange` in a single batch using
+    strictly within the active Format Module's `## Write Boundary` (and pre-edit
+    rules in `## Validation Commands`) in a single batch using
     your file-editing tool. Any items categorized as `CONTEST`, `ESCALATE`, or
     `DECLINE` are explicitly bypassed. Then proceed to Step 5.
 -   **"Continue to next phase" / "No changes"**: Do not apply any automated
@@ -182,8 +182,7 @@ Interpret the user's action/response as follows:
 
 ### Step 5: Post-Resolution Synchronization & Exit
 
-1.  **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
-    file remains structurally coherent and valid markdown.
+1.  **Re-verify Target**: If changes were applied, execute the active Format Module's post-resolution checks in `## Validation Commands` and halt with raw diagnostics if unfixed blocking errors remain.
 2.  Mark the report as resolved (add a `Status: resolved` line at the top).
 3.  **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
     with the count of accepted fixes, contested items, escalated items,

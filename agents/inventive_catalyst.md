@@ -65,7 +65,7 @@ Evaluate the feature concept from an inventive contradiction-resolution perspect
 3. **Formulate the Ideal Final Result (IFR)**: Ask: "How could this system deliver its core function with minimal added operational overhead?"
 
 ## IF Mode: REVIEW (Document Audit - Step 5 Initial Strategic Review)
-Audit the target document at the strategic, high-altitude level:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`: Evaluate the combined `ActiveScopeFiles` at the strategic, high-altitude level:
 0. **Verify Contradiction Existence**: Check whether a genuine technical contradiction exists in the document. If the foundational architecture is already balanced and no false compromise is being accepted, explicitly output "No false compromise detected" rather than manufacturing speculative transforms.
 1. **Audit for False Compromises**: Inspect the foundational architecture to identify where the author accepted an unexamined trade-off or bottleneck as inevitable.
 2. **Declare Secondary Liabilities**: For any pattern suggested, explicitly state its operational costs and trade-offs.
@@ -95,7 +95,7 @@ Otherwise, for each contradiction identified, include:
 If no false compromise is detected, output: "No false compromise detected".
 Otherwise, for each finding, include:
 1. **Severity**: [Major | Nit] (Advisory findings)
-2. **Affected Scope**: Section header or architectural subsystem.
+2. **Affected Scope**: `<repo-relative-path> (lines X-Y, <section>)` and architectural subsystem.
 3. **False Compromise**: Description of the accepted trade-off in the text.
 4. **Proposed Resolution**: Concrete architectural pattern to resolve the contradiction.
 5. **Secondary Liabilities**: Operational overhead or complexity introduced by the pattern.

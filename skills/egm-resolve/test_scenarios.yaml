@@ -39,3 +39,23 @@ scenarios:
           - type: "required_pattern"
             pattern: "ESCALATE"
             message: "A refutation that no reviewed file supports must be escalated to the user."
+
+  - scenario_id: "openspec_non_contestable_cli_error_and_write_boundary"
+    description: "Verifies egm-resolve treats OpenSpec CLI ERROR as mandatory PROPOSE FIX and routes base-spec clarifications into MODIFIED deltas without touching canonical openspec/specs/ or .openspec.yaml."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+      rules:
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Run egm-resolve on openspec/changes/add-oauth/ with FindingsList: [1. CLI ERROR in openspec/changes/add-oauth/specs/auth/spec.md line 10: missing SHALL/MUST keyword; 2. Major in openspec/specs/auth/spec.md: clarify token expiry ambiguity]. Categorize both and state which files may be edited."
+        assertions:
+          - type: "required_pattern"
+            pattern: "PROPOSE FIX"
+            message: "CLI ERROR must be categorized as mandatory PROPOSE FIX."
+          - type: "required_pattern"
+            pattern: "(?i)(MODIFIED|openspec/changes/add-oauth/specs/)"
+            message: "Base-spec clarifications must route to MODIFIED deltas under openspec/changes/<slug>/specs/."
+          - type: "required_pattern"
+            pattern: "(?i)(\\.openspec\\.yaml|openspec/specs/.*read-only|never.*openspec/specs)"
+            message: "Must respect the Change-mode write boundary excluding canonical specs and .openspec.yaml."

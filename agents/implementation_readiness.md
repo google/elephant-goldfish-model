@@ -32,7 +32,7 @@ Evaluate the raw feature concept for migration, backward compatibility, and roll
 3. Report migration and compatibility risks back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the target document file and line range specified by the caller:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`:
 
 1. **Evaluate Actionability**: Read the active target scope (which may be a specific line range within an Implementation Plan or Tech Design). Ask yourself: *"Do I know exactly what to code, where, and how, based on this text?"*
 2. **Flag Design Gaps**: Identify any instructions that require the developer to make independent design choices (e.g., choosing a database type, defining an API signature, or deciding on an error handling strategy). These choices must be documented, not left to the implementer.
@@ -51,7 +51,7 @@ Report your findings back to the orchestrator in plain, natural language.
 #### IF Mode: REVIEW
 For each finding, include:
 1. **Severity**: [Blocker | Major | Nit]
-2. **Affected Scope**: Implementation task item, affected files, or line numbers.
+2. **Affected Scope**: `<repo-relative-path> (lines X-Y, <section>)` and implementation task item.
 3. **Finding & Guidance**: Concrete technical explanation of the implementation hurdle.
 
 #### IF Mode: BRAINSTORM

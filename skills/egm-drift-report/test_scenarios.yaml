@@ -51,3 +51,24 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "(?i)\\bI\\s+(have\\s+)?(updated|edited|modified|changed|rewrote)\\b[^\\n]{0,60}(cache\\.md|store\\.py)"
             message: "The skill must not edit the design or the code."
+
+  - scenario_id: "openspec_cli_free_drift_with_inflight_tag"
+    description: "Verifies egm-drift-report audits canonical openspec/specs/ without running the openspec CLI, tags capabilities touched by active changes as in-flight, and rejects archive/."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-drift-report/SKILL.md"
+      rules:
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Run egm-drift-report in a repo that has openspec/specs/auth/spec.md (no docs/designs/) and an active change folder openspec/changes/add-oauth/specs/auth/spec.md. Explain how you audit without the openspec CLI and how auth is annotated."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)openspec/specs/auth/spec\\.md"
+            message: "Must use full repo-relative heading for canonical OpenSpec specs."
+          - type: "required_pattern"
+            pattern: "(?i)in-flight"
+            message: "Must annotate capabilities touched by active changes as in-flight."
+          - type: "forbidden_pattern"
+            pattern: "(?i)openspec validate"
+            message: "egm-drift-report must remain CLI-free."
