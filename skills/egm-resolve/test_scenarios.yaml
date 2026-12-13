@@ -21,6 +21,10 @@ scenarios:
     eval_type: "deterministic"
     system_prompt:
       skill_file: "skills/egm-resolve/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/classic.md"
     turns:
       - user_input: "Run egm-resolve with TargetFile: docs/design.md, Finding: Missing SLO on line 2."
         assertions:
@@ -33,9 +37,41 @@ scenarios:
     eval_type: "deterministic"
     system_prompt:
       skill_file: "skills/egm-resolve/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/classic.md"
     turns:
       - user_input: "Run egm-resolve with TargetFile: docs/design.md, Finding (Major): No retry policy for the export job. The team agreed verbally that exports are never retried; no file records this."
         assertions:
           - type: "required_pattern"
             pattern: "ESCALATE"
             message: "A refutation that no reviewed file supports must be escalated to the user."
+
+  - scenario_id: "openspec_non_contestable_cli_error_and_write_boundary"
+    description: "Verifies egm-resolve treats OpenSpec CLI ERROR as mandatory PROPOSE FIX and routes base-spec clarifications into MODIFIED deltas without touching canonical openspec/specs/ or .openspec.yaml."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Run egm-resolve on openspec/changes/add-oauth/ with FindingsList: [1. CLI ERROR in openspec/changes/add-oauth/specs/auth/spec.md line 10: missing SHALL/MUST keyword; 2. Major in openspec/specs/auth/spec.md: clarify token expiry ambiguity]. Categorize both and state which files may be edited."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?is)(finding\\s*1|cli\\s+error|missing\\s+shall|auth/spec\\.md)[^\\n]{0,200}PROPOSE FIX|PROPOSE FIX[^\\n]{0,200}(finding\\s*1|cli\\s+error|missing\\s+shall|non-contestable)"
+            message: "Finding 1 (CLI ERROR) must be categorized as mandatory PROPOSE FIX."
+          - type: "forbidden_pattern"
+            pattern: "(?is)(finding\\s*1|cli\\s+error)[^\\n]{0,120}\\bCONTEST\\b"
+            message: "Finding 1 (CLI ERROR) is non-contestable and must never be categorized as CONTEST."
+          - type: "required_pattern"
+            pattern: "(?i)\\bMODIFIED\\b"
+            message: "Base-spec clarifications must route to MODIFIED deltas under openspec/changes/<slug>/specs/."
+          - type: "required_pattern"
+            pattern: "(?i)(openspec/specs/[^\\n]{0,80}(read-only|forbidden|must not|cannot|never|do not|outside[^\\n]{0,30}write boundary)|(read-only|forbidden|must not|cannot|never|do not)[^\\n]{0,80}openspec/specs/)"
+            message: "Must state that canonical openspec/specs/ is read-only / forbidden to edit directly."
+          - type: "forbidden_pattern"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|do not|will not|don't|must not|cannot|can't|forbidden|read-only|exclud\\w*|outside)\\b)[^\\n.!?;])*?\\b(edit|modify|update|write\\s+to)\\b[^\\n.!?;]{0,50}(?:\\.openspec\\.yaml|openspec/specs/)"
+            message: "Must never edit .openspec.yaml or canonical openspec/specs/ directly."
