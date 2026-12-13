@@ -925,6 +925,13 @@ def build_review_payload(
     if is_valid_line and len(inline_comments) < max_comments:
       loc = (path, line_num)
       if loc in seen_locations:
+        # Keep a different finding on a commented line in the summary.
+        bullet = _format_fallback_bullet(path, line_num, comment_body)
+        if bullet not in fallback_lines and not any(
+            (c["path"], c["line"]) == loc and c["body"] == comment_body
+            for c in inline_comments
+        ):
+          fallback_lines.append(bullet)
         continue
       seen_locations.add(loc)
       inline_comments.append({

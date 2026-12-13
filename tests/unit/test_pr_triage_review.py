@@ -607,6 +607,35 @@ def test_parse_valid_right_lines_and_anchor_filtering() -> None:
   assert "untouched/other.py" not in payload["body"]
 
 
+def test_build_review_payload_keeps_distinct_findings_on_one_line() -> None:
+  def finding(severity: str, summary: str) -> dict[str, str | int]:
+    return {
+        "severity": severity,
+        "path": "a.py",
+        "line": 3,
+        "summary": summary,
+        "fix": "Fix it",
+    }
+
+  payload = review_pr.build_review_payload(
+      "abc1234",
+      [
+          finding("Major", "Unclear error"),
+          finding("Blocker", "Shell injection"),
+          finding("Major", "Unclear error"),
+          finding("Blocker", "Shell injection"),
+      ],
+      valid_right_lines={"a.py": {3}},
+      changed_paths={"a.py"},
+  )
+  # One inline comment per line; a different finding there goes to the summary.
+  assert len(payload["comments"]) == 1
+  assert "Unclear error" in payload["comments"][0]["body"]
+  assert "Unclear error" not in payload["body"]
+  assert payload["body"].count("Shell injection") == 1
+  assert "`a.py:3`" in payload["body"]
+
+
 def test_call_gemini_json_filters_thought_parts_and_retries_429(monkeypatch) -> None:
   attempts = 0
 
