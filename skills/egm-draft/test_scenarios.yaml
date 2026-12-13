@@ -165,3 +165,48 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "Rejected by maintainer"
             message: "Rejections must not claim maintainer rejection without maintainer evidence."
+
+  - scenario_id: "openspec_tradeoff_migration_and_lite_omits_tasks"
+    description: "Verifies OpenSpec Change mode migrates temporary Alternatives & Risks from proposal.md into design.md Decisions and Risks / Trade-offs, removes it from proposal.md, and omits tasks.md in lite mode."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-draft/SKILL.md"
+      rules:
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Resume openspec/changes/add-oauth-login/ in lite Change mode. proposal.md currently has a temporary ## Alternatives & Risks section from egm-brainstorm. Describe Steps 4, 5, and 6."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)(Decisions|Risks / Trade-offs)"
+            message: "Must migrate trade-offs into design.md Decisions and Risks / Trade-offs."
+          - type: "required_pattern"
+            pattern: "(?i)(remove|remov\\w*)[^\\n]{0,80}(Alternatives & Risks|temporary)"
+            message: "Must remove temporary ## Alternatives & Risks from proposal.md."
+          - type: "required_pattern"
+            pattern: "(?i)(omit|skip)[^\\n]{0,60}tasks\\.md"
+            message: "Must omit tasks.md in lite mode."
+          - type: "forbidden_pattern"
+            pattern: "\\*Drafted with EGM\\*"
+            message: "Must not append *Drafted with EGM* to OpenSpec artifacts."
+
+  - scenario_id: "openspec_full_step6_cli_gate"
+    description: "Verifies Step 6 in full OpenSpec Change mode runs openspec validate and openspec instructions apply, skips SITEMAP.md, and halts to repair if validation fails."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-draft/SKILL.md"
+      rules:
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "All stages for openspec/changes/add-oauth-login/ (full mode, specs/auth/spec.md and tasks.md present) are approved with zero brief contradictions. Describe Step 6 finalization."
+        assertions:
+          - type: "required_pattern"
+            pattern: "openspec validate add-oauth-login --type change --no-interactive --json"
+            message: "Must run openspec validate when delta specs exist."
+          - type: "required_pattern"
+            pattern: "openspec instructions apply --change add-oauth-login --json"
+            message: "Must run openspec instructions apply in full mode."
+          - type: "required_pattern"
+            pattern: "egm-review openspec/changes/add-oauth-login/"
+            message: "Must direct handoff to egm-review on the change bundle."

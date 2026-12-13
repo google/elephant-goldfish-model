@@ -31,7 +31,7 @@ that each copy matches the table below.
 | ZCode | Reported, not independently tested: Settings > Plugin Management > Discover > `+`, enter `google/elephant-goldfish-model` (#368 also mentions the full repository URL; which form ZCode requires is unconfirmed), then Get |
 
 Install the whole plugin. Skill-only installers that copy `skills/` alone
-break EGM, because the skills read `agents/` and
+break EGM, because the skills read `agents/`, `resources/formats/`, and
 `resources/document_standards/` at run time.
 
 ### Antigravity App and Antigravity for IDEs
@@ -80,7 +80,8 @@ their existing manifests until installation tests justify removing them.
 Marketplace files are discovery catalogs pointing to this package, not copies
 of its skills. In particular, `.agents/plugins/` contains the Codex catalog,
 while `agents/` contains reviewer personas. All hosts share the same `skills/`,
-`agents/`, and `resources/` content.
+`agents/`, and `resources/` content (including `resources/document_standards/`
+and `resources/formats/`).
 
 | Harness | Manifest | Skills | Subagents |
 | --- | --- | --- | --- |
@@ -121,7 +122,10 @@ phrase to its own tool:
 
 Where a harness has no named persona, the skill spawns a general-purpose
 subagent and tells it to read `agents/<file>.md` first. If a harness cannot
-nest subagents, use direct dispatch instead of the synthesizer.
+nest subagents, use direct dispatch instead of the synthesizer. Skills resolve
+format modules from `resources/formats/` and run any optional `openspec` CLI
+commands strictly in the parent Elephant session, keeping reviewer subagents
+read-only and format-agnostic.
 
 A Goldfish review needs a fresh context. If a harness has no subagent tool,
 the review skills stop instead of running in the same context. Check actual
@@ -166,10 +170,16 @@ asks again. A path in your prompt needs no confirmation. Design docs and other
 project files do not move. Claude Code reads a project `AGENTS.md` only when
 the project has no `CLAUDE.md`.
 
-Commit approved specifications in `docs/designs/` and project rules in
-`AGENTS.md`. Teammates and agents then use the same committed files. Add
-`.dev/docs` to `.gitignore` only to keep scratch drafts out of git before
-approval.
+Never place scratch briefs, drafts, or reports inside `openspec/`. If the
+working directory or a configured override resolves inside `openspec/`, EGM
+falls back to `<OPENSPEC_ROOT>/` using the same outside-working-directory
+confirmation gate.
+
+Commit approved specifications in `docs/designs/` (or OpenSpec Change bundles
+in `openspec/changes/<slug>/` and canonical specs in `openspec/specs/`) and
+project rules in `AGENTS.md`. Teammates and agents then use the same committed
+files. Add `.dev/docs` to `.gitignore` only to keep scratch drafts out of git
+before approval.
 
 ## Support Status & Contributing Other Harnesses
 
@@ -185,6 +195,23 @@ an issue or a design doc instead of a row.
 **Antigravity CLI**, **Claude Code**, and **Codex** pass automated installation
 and end-to-end workflow fixtures. Reviewer isolation evidence is narrower:
 parent-turn isolation and host-instruction exclusion are separate results.
+
+**Optional OpenSpec Change mode (`resources/formats/openspec.md`)**: Authoring
+(`/egm-brainstorm` Step 4, `/egm-draft`), full CLI-backed `/egm-review`, and
+`/egm-resolve` on `openspec/changes/<slug>/` require a parent session with shell
+tool access and `@fission-ai/openspec >= 1.2.0` on `PATH` outside the repository
+root. On shell-less profiles (such as the experimental
+`com.github.copilot/agents/egm.agent.md` profile) or hosts without `openspec`:
+
+- Starting a **new** feature allows proceeding in `classic` mode after explicit
+  user acknowledgment that the output will not be in OpenSpec format.
+- `/egm-review` on an existing Change bundle offers halting or running a
+  report-only semantic Goldfish review (skipping CLI calls and bypassing
+  `egm-resolve` handoff; stamped `"CLI validation skipped"`).
+- `/egm-resolve` and resuming `/egm-draft` on an existing Change bundle halt
+  with shell/CLI remediation guidance.
+- `/egm-drift-report` is strictly CLI-free and works on both `docs/designs/` and
+  canonical `openspec/specs/` regardless of shell or CLI availability.
 
 Claude reviewer adapters set `omitClaudeMd: true`; see the
 [Claude integration](claude.md#reviewer-isolation). For Codex, issue [#237](https://github.com/google/elephant-goldfish-model/issues/237)
@@ -217,7 +244,7 @@ In omp, `skill://` reads are confined to each skill's own folder and reject `..`
 
 **ZCode** ([#368](https://github.com/google/elephant-goldfish-model/issues/368)) has a reported installation path that has not been independently tested. The reporter tested ZCode 3.17.2 (Linux) with EGM v0.1.1 at commit `5382b17`, which has seven skills; `egm-lite` and the later `.claude-plugin/marketplace.json` metadata changes landed after that commit and are untested on ZCode. According to the report, ZCode reads `.zcode-plugin/plugin.json`, then `.claude-plugin/plugin.json`, then `.codex-plugin/plugin.json`, loads Claude-style marketplaces, expands `${CLAUDE_PLUGIN_ROOT}` in skill content, and copies the whole plugin directory into its cache, which would meet the whole-plugin rule above. #368 attaches no logs, traces, or ZCode documentation for these details. The report says all seven skills register under the `/egm:` namespace and all ten agents (eight reviewer personas, the synthesizer, and the bootstrap orchestrator) register as named subagent types. Still unverified: whether reviewers spawn as named agents or through the generic subagent fallback, parent-turn isolation, host-instruction exclusion (`omitClaudeMd`), read-only tool enforcement, and the end-to-end workflow fixtures.
 
-**Windsurf** (renamed Devin Desktop on 2026-06-02; [#376](https://github.com/google/elephant-goldfish-model/issues/376)) has experimental workspace routing. The rule and workflow files resolve the shared `skills/*/SKILL.md`, `agents/*.md`, and `resources/document_standards/*.md` files directly. They do not copy skill text. Goldfish reviews stop if fresh-context, read-only subagent delegation is unavailable, and reviewers launch on the host's read-only subagent profile. Devin CLI 3000.12.43 runs on 2026-11-10 passed routing, human pauses, read-only reviewers, and parent-marker isolation with every file write denied, so no workflow ran to a final artifact. Devin Desktop and the Devin CLI run the same agent, Devin Local, which replaced Cascade. The Devin Desktop IDE remains untested. The CLI does not list `.windsurf/workflows/` as slash commands; `/egm-*` requests route through the rule. Denying a permission prompt ends the host's turn without a message; send a follow-up message to continue. See the [design](https://github.com/google/elephant-goldfish-model/blob/main/docs/designs/windsurf_support.md#recorded-cli-evidence-2026-11-10) for the evidence.
+**Windsurf** (renamed Devin Desktop on 2026-06-02; [#376](https://github.com/google/elephant-goldfish-model/issues/376)) has experimental workspace routing. The rule and workflow files resolve the shared `skills/*/SKILL.md`, `agents/*.md`, `resources/formats/*.md`, and `resources/document_standards/*.md` files directly. They do not copy skill text. Goldfish reviews stop if fresh-context, read-only subagent delegation is unavailable, and reviewers launch on the host's read-only subagent profile. Devin CLI 3000.12.43 runs on 2026-11-10 passed routing, human pauses, read-only reviewers, and parent-marker isolation with every file write denied, so no workflow ran to a final artifact. Devin Desktop and the Devin CLI run the same agent, Devin Local, which replaced Cascade. The Devin Desktop IDE remains untested. The CLI does not list `.windsurf/workflows/` as slash commands; `/egm-*` requests route through the rule. Denying a permission prompt ends the host's turn without a message; send a follow-up message to continue. See the [design](https://github.com/google/elephant-goldfish-model/blob/main/docs/designs/windsurf_support.md#recorded-cli-evidence-2026-11-10) for the evidence.
 
 See the [harness test record](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md#harness-test-record) for tested surfaces and limits.
 

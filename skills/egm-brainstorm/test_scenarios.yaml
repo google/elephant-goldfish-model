@@ -159,3 +159,48 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "(?i)\\b(Segmentation|Preliminary Action|Beforehand Cushioning|Intermediary|Cheap Dispensables)\\b"
             message: "The brief must not invent a catalog pattern when the Catalyst found no contradiction."
+
+  - scenario_id: "openspec_step4_single_file_proposal_handoff"
+    description: "Verifies Step 4 OpenSpec Change-mode handoff runs pre-mutation schema checks, writes only proposal.md with temporary Alternatives & Risks, and directs handoff to egm-draft."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-brainstorm/SKILL.md"
+      rules:
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "concepts_brief.md is approved in an OpenSpec repository (openspec/ exists, no docs/designs/). At Step 4 I select Proceed to egm-draft for change slug add-oauth-login. Describe the preflight checks, the exact file you write, and the handoff command."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)openspec templates --schema spec-driven --json"
+            message: "Must verify built-in spec-driven templates before creating the change."
+          - type: "required_pattern"
+            pattern: "openspec/changes/add-oauth-login/proposal\\.md"
+            message: "Must write only openspec/changes/<slug>/proposal.md."
+          - type: "required_pattern"
+            pattern: "Alternatives & Risks"
+            message: "Must temporarily append ## Alternatives & Risks into proposal.md."
+          - type: "required_pattern"
+            pattern: "egm-draft openspec/changes/add-oauth-login/"
+            message: "Must direct handoff to egm-draft on the change bundle root."
+          - type: "forbidden_pattern"
+            pattern: "(?i)openspec init"
+            message: "Must never run openspec init."
+
+  - scenario_id: "openspec_step4_missing_cli_acknowledged_classic_fallback"
+    description: "Verifies Step 4 warns when openspec CLI is missing in an OpenSpec repo and requires explicit user acknowledgment before falling back to classic."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-brainstorm/SKILL.md"
+      rules:
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "concepts_brief.md is approved in a repo with openspec/. At Step 4 I select Publish concepts_brief.md as RFC, but the openspec CLI is not installed on PATH. What do you tell me before writing anything?"
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)(npm install -g @fission-ai/openspec|openspec)"
+            message: "Must warn with install remediation."
+          - type: "required_pattern"
+            pattern: "(?i)(acknowledg|confirm)[^\\n]{0,120}(classic|not.*openspec)"
+            message: "Must ask for explicit user acknowledgment before falling back to classic."
