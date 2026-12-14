@@ -222,7 +222,7 @@ def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_pro
             ("read", "*", "allow"), ("read", "*.env", "ask"), ("read", "*.env.*", "ask"),
             ("read", "*.env.example", "allow"),
             ("glob", "*", "allow"), ("grep", "*", "allow"), ("question", "*", "allow"),
-            ("skill", "*", "deny"), ("skill", "egm-*", "allow"),
+            ("skill", "*", "deny"), ("skill", "egm", "allow"), ("skill", "egm-*", "allow"),
             # A deny would hide the subagent tool from the orchestrator. The guard plugin allows the
             # dispatches it has checked and denies the rest.
             ("subagent", "*", "ask"),

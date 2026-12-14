@@ -6,9 +6,11 @@
 import json
 from pathlib import Path
 import re
+import runpy
 
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / "tests/integration/opencode_v2_required_reads.json"
+CHECKER = runpy.run_path(str(ROOT / "tests/integration/check_opencode_v2_required_reads.py"))
 
 
 def test_required_reads_match_canonical_workflows() -> None:
@@ -43,3 +45,67 @@ def test_required_reads_match_canonical_workflows() -> None:
       expected[stage][name] = paths
 
   assert json.loads(INVENTORY.read_text()) == expected
+
+
+def _session_export(dispatches: list[tuple[str, str]]) -> dict:
+  return {
+      "messages": [
+          {
+              "type": "assistant",
+              "content": [
+                  {
+                      "type": "tool",
+                      "name": "subagent",
+                      "state": {"input": {"agent": reviewer, "prompt": prompt}},
+                  }
+                  for reviewer, prompt in dispatches
+              ],
+          }
+      ]
+  }
+
+
+def test_compare_treats_reviewer_persona_as_optional(tmp_path: Path) -> None:
+  bundle = tmp_path / "bundle"
+  target = tmp_path / "design.md"
+  standard = bundle / "resources/document_standards/zoom-out-standard.md"
+  persona = bundle / "agents/zoom_out.md"
+  other_persona = bundle / "agents/style.md"
+
+  export = _session_export([
+      (
+          "egm-zoom-out",
+          f"Mode: REVIEW.\n\nEGM required reads:\n- {target}\n- {standard}",
+      ),
+      (
+          "egm-zoom-out",
+          f"Mode: REVIEW.\n\nEGM required reads:\n- {persona}\n- {target}\n- {standard}",
+      ),
+      (
+          "egm-zoom-out",
+          "Mode: BRAINSTORM.\n\nEGM required reads:",
+      ),
+  ])
+  plan = [
+      {"stage": "5", "reviewer": "egm-zoom-out", "files": [str(target)]},
+      {"stage": "5", "reviewer": "egm-zoom-out", "files": [str(target)]},
+      {"stage": "brainstorm", "reviewer": "egm-zoom-out", "files": []},
+  ]
+  report = CHECKER["compare"](export, plan, bundle)
+  assert all(row["passed"] for row in report), report
+  assert all(not row["missing"] and not row["extra"] for row in report)
+
+  bad_export = _session_export([
+      (
+          "egm-zoom-out",
+          f"Mode: REVIEW.\n\nEGM required reads:\n- {other_persona}\n- {target}",
+      ),
+  ])
+  bad_report = CHECKER["compare"](
+      bad_export,
+      [{"stage": "5", "reviewer": "egm-zoom-out", "files": [str(target)]}],
+      bundle,
+  )
+  assert bad_report[0]["passed"] is False
+  assert bad_report[0]["missing"] == [str(standard)]
+  assert bad_report[0]["extra"] == [str(other_persona)]

@@ -19,6 +19,7 @@ const REVIEWER_TOOLS = new Set(["read", "glob"])
 const READS_HEADER = "EGM required reads:"
 
 const real = (path: string) => {
+  if (!path) return undefined
   try {
     return realpathSync(path)
   } catch {

@@ -151,6 +151,16 @@ def test_v2_install_uses_native_config_and_guard(tmp_path: Path) -> None:
     # A deny would hide the subagent tool; the guard plugin allows or denies each dispatch.
     assert [(r["resource"], r["effect"]) for r in primary["permissions"] if r["action"] == "subagent"] == [("*", "ask")]
     assert "EGM required reads:" in primary["system"]
+    assert len(config["commands"]) == 9
+    assert "egm" in config["commands"]
+    skill_rules = {
+        rule["resource"]: rule["effect"]
+        for rule in primary["permissions"]
+        if rule["action"] == "skill"
+    }
+    assert v1_read_effect(skill_rules, "other") == "deny"
+    for key in config["commands"]:
+        assert v1_read_effect(skill_rules, key) == "allow", key
     for command in config["commands"].values():
         assert command["agent"] == "egm"
         assert str(bundle / "docs/opencode_v2.md") in command["template"]

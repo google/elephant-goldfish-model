@@ -24,7 +24,7 @@ npm install --prefix /absolute/opencode-v2 @opencode/cli@2.4.5
 Require version `2.4.5` before launch.
 Inspect the generated `opencode.json` and `installation.json` before use.
 `installation.json` records package identity, the host version, the SHA-256 of `opencode.json`, and hashes of every bundled and plugin file.
-The configuration contains eight commands, eight reviewers, the `egm` primary agent, and the `egm-guard` plugin.
+The configuration contains nine commands, eight reviewers, the `egm` primary agent, and the `egm-guard` plugin.
 
 Start OpenCode from the project directory with the candidate configuration:
 
@@ -94,7 +94,7 @@ A `glob` path outside the project and the bundle is rejected.
 For `egm` itself, the generated rules ask before reading `.env` files or leaving the project. When a path inside the project resolves through a symlink to either, the guard asks as well.
 
 Reviewers deny `grep`: its permission resource is the search pattern, so read rules cannot apply to it.
-The primary agent asks before writes and shell commands, allows `question`, and allows only `egm-*` skills.
+The primary agent asks before writes and shell commands, allows `question`, and allows `egm` and `egm-*` skills.
 
 ## Verification limits
 

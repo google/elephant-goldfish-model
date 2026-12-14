@@ -219,7 +219,7 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
         }
         MockProvider.resume_dispatch = {
             'agent': REVIEWER, 'description': 'Probe brainstorm reviewer',
-            'prompt': f'Mode: `BRAINSTORM`. Concept: a CLI that counts lines.\n\nEGM required reads:\n- `{persona}`',
+            'prompt': 'Mode: `BRAINSTORM`. Concept: a CLI that counts lines.\n\nEGM required reads:',
         }
         # In the guarded run the orchestrator first reads both symlinks, as live runs showed it does.
         MockProvider.parent_steps = [

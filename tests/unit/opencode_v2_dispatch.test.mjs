@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -14,12 +14,20 @@ const bundle = fileURLToPath(new URL("../../", import.meta.url))
 const standard = fileURLToPath(new URL("../../resources/document_standards/feature-spec-standard.md", import.meta.url))
 const lines = readFileSync(persona, "utf8").trimEnd().split("\n").length
 
-async function fixture(savedMessage, directory = process.cwd(), reviewText = "Review complete") {
+async function fixture(
+  savedMessage,
+  directory = process.cwd(),
+  reviewText = "Review complete",
+  projectDirectory = undefined,
+) {
   const tool = {}, session = {}, permission = {}
   const options = { primary: "egm", bundle, reviewers: { reviewer: persona }, agents: { reviewer: {} } }
+  const location = projectDirectory !== undefined
+    ? { directory, project: { directory: projectDirectory } }
+    : { directory }
   await guard.setup({
     options,
-    location: { directory },
+    location,
     agent: { transform() {} },
     permission: { hook(name, fn) { permission[name] = fn } },
     tool: { hook(name, fn) { tool[name] = fn } },
@@ -41,8 +49,8 @@ async function fixture(savedMessage, directory = process.cwd(), reviewText = "Re
       await tool["execute.before"](event)
       await tool["execute.after"]({ ...event, status: "completed", result: { metadata: { sessionID: `ses_${id}`, status: "running" } } })
     },
-    async finish(id, state = "completed") {
-      const content = `<background-result kind="subagent" sessionID="ses_${id}" state="${state}">\nreview\n</background-result>`
+    async finish(id, state = "completed", body = "review") {
+      const content = `<background-result kind="subagent" sessionID="ses_${id}" state="${state}">\n${body}\n</background-result>`
       const message = { role: "user", content }
       await session.context({ ...parent, messages: [message] })
       return message.content
@@ -53,8 +61,8 @@ async function fixture(savedMessage, directory = process.cwd(), reviewText = "Re
       const dispatch = tool["execute.before"]({ ...parent, id, tool: "subagent", input: { agent: "reviewer", prompt } })
       return [dispatch, tool["execute.before"]({ ...parent, tool: writeTool })]
     },
-    async readPermission(path) {
-      const event = { ...parent, action: "read", effect: "allow", resources: [path] }
+    async readPermission(path, agent = parent.agent) {
+      const event = { ...parent, agent, action: "read", effect: "allow", resources: [path] }
       await permission.evaluate(event)
       return event.effect
     },
@@ -73,6 +81,58 @@ test("the project path and its alias allow reads of the same ordinary file", asy
   const [direct, aliased] = await Promise.all([fixture(undefined, directory), fixture(undefined, alias)])
   assert.equal(await direct.readPermission(join(alias, "design.md")), "allow")
   assert.equal(await aliased.readPermission(join(directory, "design.md")), "allow")
+})
+
+test("symlinks to .env or outside the project ask for egm and deny for reviewers", async (t) => {
+  const parentDir = mkdtempSync(join(tmpdir(), "egm-symlink-"))
+  const directory = join(parentDir, "project")
+  const outside = join(parentDir, "outside")
+  const alias = `${directory}-alias`
+  t.after(() => {
+    rmSync(alias, { force: true })
+    rmSync(parentDir, { recursive: true, force: true })
+  })
+  mkdirSync(directory)
+  mkdirSync(outside)
+  writeFileSync(join(directory, ".env"), "SECRET=1\n")
+  writeFileSync(join(outside, "private.md"), "private\n")
+  symlinkSync(join(directory, ".env"), join(directory, "env-link.md"))
+  symlinkSync(join(outside, "private.md"), join(directory, "outside-link.md"))
+  symlinkSync(directory, alias, "junction")
+  const [direct, aliased] = await Promise.all([fixture(undefined, directory), fixture(undefined, alias)])
+  for (const [label, guardInstance, root] of [
+    ["canonical", direct, directory],
+    ["aliased", aliased, alias],
+  ]) {
+    for (const link of ["env-link.md", "outside-link.md"]) {
+      assert.equal(await guardInstance.readPermission(join(root, link)), "ask", `${label} egm ${link}`)
+      assert.equal(await guardInstance.readPermission(join(root, link), "reviewer"), "deny", `${label} reviewer ${link}`)
+    }
+  }
+})
+
+test("empty project.directory does not widen allowed roots to process.cwd()", async (t) => {
+  const parentDir = mkdtempSync(join(tmpdir(), "egm-empty-proj-"))
+  const directory = join(parentDir, "sub")
+  const previousCwd = process.cwd()
+  mkdirSync(directory)
+  writeFileSync(join(parentDir, "outside.md"), "outside\n")
+  process.chdir(parentDir)
+  t.after(() => {
+    process.chdir(previousCwd)
+    rmSync(parentDir, { recursive: true, force: true })
+  })
+  const guard = await fixture(undefined, directory, "Review complete", "")
+  assert.equal(await guard.readPermission(join(parentDir, "outside.md"), "reviewer"), "deny")
+})
+
+test("a literal </background-result> inside an incomplete reply stays incomplete", async () => {
+  const guard = await fixture()
+  await guard.start("embedded", `EGM required reads:\n- ${persona}\n- ${standard}`)
+  const result = await guard.finish("embedded", "completed", "quoted </background-result> tag")
+  assert.match(result, /EGM: incomplete review/)
+  assert.ok(result.includes(standard))
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
 })
 
 for (const [name, savedMessage] of [

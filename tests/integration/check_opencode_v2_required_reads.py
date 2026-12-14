@@ -50,13 +50,16 @@ def compare(
         stage, reviewer = str(row["stage"]), row["reviewer"]
         invocation = call.get("input") or {}
         paths = declared_reads(invocation.get("prompt") or "")
-        expected = {str(bundle / path) for path in inventory[stage][reviewer]}
+        entries = inventory[stage][reviewer]
+        # Prompt rules omit the reviewer's own persona because the guard requires it; accept either form.
+        required = {str(bundle / path) for path in entries if not path.startswith("agents/")}
         supplied = [Path(path) for path in row["files"]]
         if not bundle.is_absolute() or any(not path.is_absolute() for path in supplied):
             raise ValueError("The bundle and all supplied files require absolute paths")
-        expected.update(str(path) for path in supplied)
+        required.update(str(path) for path in supplied)
+        expected = {str(bundle / path) for path in entries} | required
         actual = {str(Path(path)) for path in paths or []}
-        missing, extra = sorted(expected - actual), sorted(actual - expected)
+        missing, extra = sorted(required - actual), sorted(actual - expected)
         report.append({
             "dispatch": number, "stage": stage, "reviewer": reviewer,
             "actual_reviewer": invocation.get("agent"), "declared_reads": paths,
