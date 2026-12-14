@@ -16,7 +16,7 @@
 
 Targets the Google Cloud `claude.googleapis.com` gateway using OAuth bearer
 tokens. Requires zero external packages so the same module runs cleanly in
-local shells and GitHub Actions.
+local shells and private Google Cloud jobs.
 """
 
 from __future__ import annotations
@@ -525,19 +525,6 @@ class ClaudeManagedAgentsClient:
     quoted_ws = urllib.parse.quote(workspace_id, safe="")
     url = f"{self.org_invoke_url}/v1/organizations/workspaces/{quoted_ws}"
     return self._request_json("GET", url)
-
-  def get_compliance_settings(self) -> dict[str, Any]:
-    """Fetches organization compliance settings from the GCP endpoint."""
-    url = f"{self.org_invoke_url}/v1/organizations/compliance_settings"
-    return self._request_json("GET", url)
-
-  def get_user_profile(self, user_profile_id: str) -> dict[str, Any]:
-    """Fetches a workspace user profile (including cyber/retention config)."""
-    quoted_pid = urllib.parse.quote(user_profile_id, safe="")
-    url = (
-        f"{self.workspace_invoke_url}/v1/user_profiles/{quoted_pid}?beta=true"
-    )
-    return self._request_json("GET", url, beta=BETA_MANAGED_AGENTS)
 
   def create_environment(
       self,

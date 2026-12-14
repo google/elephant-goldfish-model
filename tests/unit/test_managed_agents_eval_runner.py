@@ -21,6 +21,7 @@ import io
 import json
 import os
 import pathlib
+import sys
 import tarfile
 import tempfile
 import threading
@@ -28,10 +29,12 @@ from typing import Any
 import unittest
 from unittest import mock
 
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+  sys.path.insert(0, str(REPO_ROOT))
+
 from tools.managed_agents_eval import client as ma_client
 from tools.managed_agents_eval import runner
-
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _create_synthetic_repo(root: pathlib.Path) -> None:
@@ -120,7 +123,6 @@ class _RunnerMockState:
     self.gcs_queued_statuses: list[int] = []
     self.workspace_detail: dict[str, Any] = {
         "id": "wrkspc_test01",
-        "data_retention": False,
     }
     self.fail_on_session_title: str | None = None
     self.session_titles: dict[str, str] = {}
@@ -156,9 +158,6 @@ def _make_runner_handler(state: _RunnerMockState):
       _ = self._read_body()
       if self.path.endswith("/v1/organizations/workspaces"):
         self._send_json(200, {"data": [{"id": "wrkspc_test01"}]})
-        return
-      if self.path.endswith("/v1/organizations/compliance_settings"):
-        self._send_json(200, {"zdr_enabled": True})
         return
       if "/v1/organizations/workspaces/" in self.path:
         self._send_json(200, state.workspace_detail)
@@ -662,7 +661,6 @@ class RunnerTest(unittest.TestCase):
         state.workspace_detail = {
             "id": "wrkspc_test01",
             "archived_at": "2026-01-01T00:00:00Z",
-            "data_retention": False,
         }
         with self.assertRaises(RuntimeError):
           runner.run_eval_suite(
@@ -672,8 +670,27 @@ class RunnerTest(unittest.TestCase):
           )
         state.workspace_detail = {
             "id": "wrkspc_test01",
-            "data_retention": False,
         }
+
+        padded_report = runner.run_eval_suite(
+            repo_root=root,
+            harness_mode="single-agent",
+            target_scenario="sample_pass_case",
+            zdr_verified=True,
+            client_instance=self._make_client(
+                state, base_origin, workspace_id=" wrkspc_test01 "
+            ),
+        )
+        self.assertEqual(padded_report.workspace_id, "wrkspc_test01")
+
+        with self.assertRaises(ValueError):
+          runner.run_eval_suite(
+              repo_root=root,
+              zdr_verified=True,
+              client_instance=self._make_client(
+                  state, base_origin, workspace_id="   "
+              ),
+          )
 
         with self.assertRaises(ValueError):
           runner.run_eval_suite(repo_root=root, dry_run=True, max_iterations=0)
@@ -1383,28 +1400,23 @@ scenarios:
 
     mock_client.reset_mock()
     mock_client.get_workspace.side_effect = None
-    mock_client.get_workspace.return_value = {
-        "id": "wrkspc_1",
-        "user_profile_id": "prof_1",
-    }
-    mock_client.get_user_profile.return_value = {
-        "cyber_requirements": {"data_retention": True}
-    }
-    with self.assertRaises(RuntimeError):
-      runner._verify_zdr_workspace(mock_client, "wrkspc_1")
-
-    mock_client.reset_mock()
     mock_client.get_workspace.return_value = {"id": "wrkspc_1"}
-    mock_client.get_compliance_settings.return_value = {"zdr_enabled": False}
-    with self.assertRaises(RuntimeError):
-      runner._verify_zdr_workspace(mock_client, "wrkspc_1")
-
-    mock_client.reset_mock()
-    mock_client.get_compliance_settings.return_value = {
-        "cyber_requirements": {"data_retention": "disabled"}
-    }
     runner._verify_zdr_workspace(mock_client, "wrkspc_1")
-    mock_client.get_compliance_settings.assert_called_once_with()
+    mock_client.get_workspace.assert_called_once_with("wrkspc_1")
+
+    for bad_payload in (
+        ["not-a-dict"],
+        {},
+        {"id": "wrkspc_other"},
+        {"id": "wrkspc_1", "archived_at": "2026-01-01T00:00:00Z"},
+        {"id": "wrkspc_1", "data_retention": True},
+        {"id": "wrkspc_1", "data_retention_enabled": True},
+        {"id": "wrkspc_1", "zdr_enabled": False},
+    ):
+      mock_client.reset_mock()
+      mock_client.get_workspace.return_value = bad_payload
+      with self.assertRaises(RuntimeError):
+        runner._verify_zdr_workspace(mock_client, "wrkspc_1")
 
 
 if __name__ == "__main__":

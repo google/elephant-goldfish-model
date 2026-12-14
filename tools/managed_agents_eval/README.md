@@ -12,7 +12,7 @@ The runner packages the repository into a clean archive without evaluation rubri
 
 - **Endpoint (`gcp` only):** Targets `https://claude.googleapis.com` over `/v1/projects/{project}/locations/{location}/workspaces/{workspace}/invoke/v1/...` (`location=global`, `api_version=v1`, `model=claude-sonnet-4-6`). Direct `api.anthropic.com` and `ANTHROPIC_API_KEY` authentication are unsupported.
 - **Token resolution:** Checks `CLOUDSDK_AUTH_ACCESS_TOKEN_FILE`, then `GOOGLE_OAUTH_ACCESS_TOKEN`, then `gcloud auth application-default print-access-token` / `gcloud auth print-access-token`, and finally the GCE/Cloud Run metadata server (`metadata.google.internal` with `Metadata-Flavor: Google`) without logging secret values.
-- **Zero Data Retention (ZDR) and workspace ownership gate:** Live runs require `--zdr-verified` or `ANTHROPIC_ZDR_VERIFIED=true` confirming GCP project workspace retention and ZDR controls, and fail closed if workspace metadata reports `data_retention` enabled.
+- **Zero Data Retention (ZDR) and workspace ownership gate:** Live runs require out-of-band ZDR attestation via `--zdr-verified` or `ANTHROPIC_ZDR_VERIFIED=true` confirming GCP project workspace retention and ZDR controls. Preflight queries `GET /v1/organizations/workspaces/{id}` and fails closed if the workspace ID mismatches, `archived_at` is set, or explicit retention-enabled flags (`data_retention`, `data_retention_enabled`, or `zdr_enabled=False`) appear.
 - **Explicit workspace:** Live runs require `--workspace-id` (`ANTHROPIC_WORKSPACE_ID` or `ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID`) unless `--discover-workspace` is explicitly passed locally.
 - **Post-run remote deletion:** As defense-in-depth alongside verified ZDR/retention policy, `try...finally` teardown calls `terminate_session`, `delete_session`, `delete_agent`, `delete_skill`, `delete_file`, and `delete_environment` by default so stateful resources do not linger on the hosted service (pass `--retain-remote-resources` only for local debugging).
 - **Grader isolation:** The built-in grader (`user.define_outcome`) evaluates Claude execution on public repo files and synthetic prompts solely for Claude compatibility. Never use it to grade Gemini outputs, and never use Claude outputs or judge explanations to train models or optimize Gemini prompts or skills to mimic Claude.
@@ -133,7 +133,7 @@ python3 tools/managed_agents_eval/runner.py \
 
 ## Private Google Cloud Execution
 
-Live evaluations run exclusively inside the owning Google Cloud project (for example, as a Cloud Run Job using Application Default Credentials via an attached service account) and post zero public GitHub Actions workflows, checks, artifacts, step summaries, or PR comments referencing Claude.
+Live evaluations run exclusively inside the owning Google Cloud project (for example, as a Cloud Run Job using Application Default Credentials via an attached service account) and post zero public GitHub Actions workflows, checks, artifacts, step summaries, or PR comments reporting live eval verdicts.
 
 Example Cloud Run Job invocation using ADC (`gcloud auth application-default` metadata server token):
 

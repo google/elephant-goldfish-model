@@ -760,45 +760,18 @@ def _filter_suites(
   return filtered
 
 
-def _is_bool_value(payload: dict[str, Any], key: str, expected: bool) -> bool:
-  val = payload.get(key)
-  return isinstance(val, bool) and val == expected
-
-
-def _retention_flags_status(payload: dict[str, Any]) -> tuple[bool, bool]:
-  """Returns (retention_enabled, explicit_zdr_confirmed) from an API mapping."""
-  if (
-      _is_bool_value(payload, "data_retention", True)
-      or _is_bool_value(payload, "data_retention_enabled", True)
-      or _is_bool_value(payload, "zdr_enabled", False)
-  ):
-    return True, False
-  confirmed = (
-      _is_bool_value(payload, "data_retention", False)
-      or _is_bool_value(payload, "data_retention_enabled", False)
-      or _is_bool_value(payload, "zdr_enabled", True)
-  )
-  cyber = payload.get("cyber_requirements")
-  if isinstance(cyber, dict) and "data_retention" in cyber:
-    val = cyber.get("data_retention")
-    if isinstance(val, bool):
-      if val:
-        return True, False
-      confirmed = True
-    elif isinstance(val, str):
-      low = val.strip().lower()
-      if low in ("disabled", "none", "zero", "zero_data_retention", "zdr"):
-        confirmed = True
-      elif low:
-        return True, False
-  return False, confirmed
-
-
 def _verify_zdr_workspace(
     client_instance: ma_client.ClaudeManagedAgentsClient,
     workspace_id: str,
 ) -> None:
-  """Fails closed unless workspace and compliance metadata confirm ZDR."""
+  """Verifies workspace existence, active status, ID match, and no retention flags.
+
+  ZDR itself is attested out-of-band via `--zdr-verified` /
+  `ANTHROPIC_ZDR_VERIFIED=true`, because GCP `claude.googleapis.com` workspace
+  responses under `roles/claude.user` omit compliance fields. This preflight
+  fails closed if the workspace lookup fails, returns an unexpected or
+  archived workspace, or reports explicit retention-enabled flags.
+  """
   ws_meta = client_instance.get_workspace(workspace_id)
   if not isinstance(ws_meta, dict):
     raise RuntimeError(
@@ -809,43 +782,23 @@ def _verify_zdr_workspace(
     raise RuntimeError(
         f"Workspace {workspace_id!r} is archived; aborting live run."
     )
-  ws_ret, ws_zdr = _retention_flags_status(ws_meta)
-  if ws_ret:
+  returned_id = str(
+      ws_meta.get("id") or ws_meta.get("workspace_id") or ""
+  ).strip()
+  if returned_id != workspace_id:
+    raise RuntimeError(
+        f"Workspace lookup returned mismatched or missing id {returned_id!r} "
+        f"(expected {workspace_id!r}); aborting live run."
+    )
+  if (
+      ws_meta.get("data_retention") is True
+      or ws_meta.get("data_retention_enabled") is True
+      or ws_meta.get("zdr_enabled") is False
+  ):
     raise RuntimeError(
         f"Workspace {workspace_id!r} reports data retention enabled or ZDR "
         "disabled; aborting live run."
     )
-
-  confirmed = ws_zdr
-  user_profile_id = ws_meta.get("user_profile_id")
-  if isinstance(user_profile_id, str) and user_profile_id.strip():
-    profile_meta = client_instance.get_user_profile(user_profile_id.strip())
-    if not isinstance(profile_meta, dict):
-      raise RuntimeError(
-          f"User profile {user_profile_id!r} lookup returned invalid metadata; "
-          "aborting live run."
-      )
-    prof_ret, prof_zdr = _retention_flags_status(profile_meta)
-    if prof_ret:
-      raise RuntimeError(
-          f"User profile {user_profile_id!r} reports data retention enabled; "
-          "aborting live run."
-      )
-    confirmed = confirmed or prof_zdr
-
-  if not confirmed:
-    comp_meta = client_instance.get_compliance_settings()
-    if not isinstance(comp_meta, dict):
-      raise RuntimeError(
-          "Organization compliance settings lookup returned invalid metadata; "
-          "aborting live run."
-      )
-    comp_ret, comp_zdr = _retention_flags_status(comp_meta)
-    if comp_ret or not comp_zdr:
-      raise RuntimeError(
-          f"Workspace {workspace_id!r} could not confirm ZDR / no data "
-          "retention via workspace or compliance settings; aborting live run."
-      )
 
 
 def run_eval_suite(
@@ -972,8 +925,11 @@ def run_eval_suite(
           workspace_id=cleaned_workspace_id,
           location=location,
       )
-    elif cleaned_workspace_id and not client_instance.workspace_id:
-      client_instance.workspace_id = cleaned_workspace_id
+    else:
+      existing_ws = (client_instance.workspace_id or "").strip()
+      client_instance.workspace_id = existing_ws or None
+      if cleaned_workspace_id and not client_instance.workspace_id:
+        client_instance.workspace_id = cleaned_workspace_id
 
     if not client_instance.workspace_id:
       if not discover_workspace:
@@ -989,14 +945,20 @@ def run_eval_suite(
       first_ws = workspaces[0]
       discovered_id = str(
           first_ws.get("id") or first_ws.get("workspace_id") or ""
-      )
+      ).strip()
       if not discovered_id:
         raise RuntimeError(
             "Workspace discovery response did not include an 'id' field."
         )
       client_instance.workspace_id = discovered_id
 
-    effective_workspace_id = client_instance.workspace_id
+    effective_workspace_id = client_instance.workspace_id.strip()
+    if not effective_workspace_id:
+      raise ValueError(
+          "workspace_id is required for live runs. Pass --workspace-id, set "
+          "ANTHROPIC_WORKSPACE_ID, or pass --discover-workspace."
+      )
+    client_instance.workspace_id = effective_workspace_id
     _verify_zdr_workspace(client_instance, effective_workspace_id)
   else:
     effective_workspace_id = cleaned_workspace_id or ""
