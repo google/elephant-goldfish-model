@@ -1,4 +1,5 @@
 // @ts-check
+import { fileURLToPath } from 'node:url';
 import { defineConfig, fontProviders } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLlmsTxt from 'starlight-llms-txt';
@@ -32,6 +33,7 @@ export default defineConfig({
     title: 'Elephant-Goldfish Model',
     description: 'Develop ideas with context and review documents with fresh eyes.',
     favicon: '/favicon.svg',
+    disable404Route: true,
     credits: false,
     expressiveCode: { defaultProps: { frame: 'none' }, styleOverrides: { borderRadius: '8px', borderColor: 'var(--md-sys-color-outline-variant)', codeBackground: 'var(--md-sys-color-surface-container-low)', frames: { shadowColor: 'transparent' } } },
     customCss: ['./src/styles/docs.css'],
@@ -55,6 +57,7 @@ export default defineConfig({
       ] },
       { label: 'Skills', items: [
         { label: 'Overview', slug: 'skills' },
+        { label: 'Start with /egm', slug: 'skills/egm' },
         { label: 'Brainstorm', slug: 'skills/egm-brainstorm' },
         { label: 'Draft', slug: 'skills/egm-draft' },
         { label: 'Review', slug: 'skills/egm-review' },
@@ -77,6 +80,7 @@ export default defineConfig({
   markdown: { processor: unified({ remarkPlugins: [remarkRepositoryLinks] }) },
 
   redirects: {
+    '/docs/skills/egm': '/skills/egm',
     '/docs': '/guide',
     '/docs/getting-started': '/getting-started',
     '/docs/workflow': '/workflow',
@@ -122,7 +126,7 @@ export default defineConfig({
 
   vite: {
     // Worktrees share dependencies, but each dev server needs its own cache.
-    cacheDir: new URL('./.astro/vite', import.meta.url).pathname,
+    cacheDir: fileURLToPath(new URL('./.astro/vite', import.meta.url)),
     build: {
       // Keep light-dark(), @layer, relative color syntax and @property untouched.
       // The gBreeze stylesheets rely on them and scoped color-scheme flips need

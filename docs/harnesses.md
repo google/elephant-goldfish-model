@@ -6,6 +6,14 @@ text.
 
 ## Install
 
+This section lists each host with install steps, its native commands, and its
+known limits. The README quickstart, the [website install page](https://egm.dev/install)
+(`docs/site/install.md`), and the homepage (`site/src/components/Home.astro`)
+show the common commands. The [Claude Code](claude.md), [Codex](codex.md), and
+Muse (`docs/muse.md`) guides also show host-specific commands. Change commands here
+first, then update the affected copies. `tests/unit/test_install_docs.py` checks
+that each copy matches the table below.
+
 | Harness | Install |
 | --- | --- |
 | ChatGPT desktop | Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) (desktop-only listing); see [packaging](codex.md#test-a-local-package) for personal testing |
@@ -127,6 +135,16 @@ turns; they do not establish that project or user instructions are excluded.
 Keep stable workspace conventions in instruction files. State review
 assumptions that the Goldfish must challenge as explicit review criteria.
 
+## Question Gates
+
+Skills say "ask one question and wait for the answer". Where a harness has a
+structured question tool, the skill uses it; otherwise it asks in plain chat.
+Some harnesses run every tool call in one model response as a batch. On such
+a harness, a question tool called with other tools, or with more than one
+question (`len(questions) > 1`), may not pause for the user. Finish file reads
+and writes in an earlier step, then call the question tool alone with one
+question.
+
 ## Artifact Directory
 
 Skills write briefs, drafts, and reports to the working directory, or to the
@@ -155,6 +173,15 @@ approval.
 
 ## Support Status & Contributing Other Harnesses
 
+The
+[harness test record](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md#harness-test-record)
+lists each recorded run. The full reports are in the PR descriptions. Each
+row gives the install, brainstorm, draft, review, parent-turn isolation, and
+instruction-file exclusion results in separate columns, and the record defines
+values such as `Not tested` and `Unverified`. The summary below explains those
+rows and does not replace them. It also covers harnesses whose evidence is in
+an issue or a design doc instead of a row.
+
 **Antigravity CLI**, **Claude Code**, and **Codex** pass automated installation
 and end-to-end workflow fixtures. Reviewer isolation evidence is narrower:
 parent-turn isolation and host-instruction exclusion are separate results.
@@ -168,6 +195,17 @@ host-instruction leaks, not evidence that parent conversation turns leaked.
 The Codex test and recorded Antigravity run check parent-turn isolation only;
 neither verifies instruction-file exclusion. No host-specific exclusion
 control is verified here for Codex or Antigravity.
+
+To test that exclusion, put a benign instruction marker only in a host
+instruction file, such as `AGENTS.md` or `GEMINI.md`. Have the marker tell the
+model to report a unique token when asked, and keep it out of the parent turn
+and the review target. Run a control check where the file is known to load
+to confirm the probe reports the token. Run the control in a separate session
+or after the reviewer run. Ask the reviewer to list every marker it can see
+without using tools. Inspect both
+the reviewer report and the child transcript to confirm no tool calls ran and
+the token does not appear. Record the result separately for each host and
+version. Those results are not recorded here.
 
 **Claude Cowork** ([#105](https://github.com/google/elephant-goldfish-model/issues/105)) and **ChatGPT Work** ([#106](https://github.com/google/elephant-goldfish-model/issues/106)) have working installation paths with open cloud trace verification gaps. The README's prefix guidance covers only Antigravity (agy CLI), Claude Code, and Codex. For ChatGPT workspace imports, the skills are reached through `@egm` (see [ChatGPT](codex.md#chatgpt)); the command form in Claude Cowork is not recorded yet.
 

@@ -39,6 +39,10 @@ codex plugin add egm@egm
 agy plugin install https://github.com/google/elephant-goldfish-model
 ```
 
+## Other applications and limits
+
+This page covers the common applications. The [install guide](https://github.com/google/elephant-goldfish-model/blob/main/docs/harnesses.md#install) lists every supported application, including the Antigravity App, omp, Muse, and ChatGPT workspace imports, with full commands and known limits.
+
 ## Before your first review
 
 Install the whole plugin, not just the skills. Reviews need separate AI reviewers with fresh conversation contexts.
@@ -49,4 +53,4 @@ Cloud review support has limits. See [application support](https://github.com/go
 
 Follow [Getting started](/getting-started) to develop an idea or review a document.
 
-Need help? Check the [installation guide](https://github.com/google/elephant-goldfish-model/blob/main/docs/harnesses.md#install) or [report an issue](https://github.com/google/elephant-goldfish-model/issues).
+Need help? [Report an issue](https://github.com/google/elephant-goldfish-model/issues).

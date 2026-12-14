@@ -37,6 +37,8 @@ TESTS_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "tests.yml"
 CODEOWNERS_PATH = ROOT / ".github" / "CODEOWNERS"
 CONFIG_PATH = ROOT / ".gemini" / "config.yaml"
 
+# review_pr.py imports its sibling pr_template.py, as it does when run as a script.
+sys.path.insert(0, str(SCRIPT_PATH.parent))
 _SPEC = importlib.util.spec_from_file_location("egm_review_pr", SCRIPT_PATH)
 assert _SPEC and _SPEC.loader
 review_pr = importlib.util.module_from_spec(_SPEC)
@@ -288,6 +290,46 @@ def test_evaluate_sweep_gate_uses_author_association_dynamically() -> None:
   )
   assert not same_sha.should_review
   assert same_sha.reason == "SKIP_SHA_ALREADY_REVIEWED:deadbeef"
+
+  triage_bot = {
+      "user": {"login": "egm-triage-bot", "type": "User"},
+      "author_association": "MEMBER",
+      "body": "<!-- egm-triage-review:sha=deadbeef -->",
+  }
+  for reviews, issue_comments in (([triage_bot], []), ([], [triage_bot])):
+    bot_marker = review_pr.evaluate_sweep_gate(
+        {
+            "state": "open",
+            "draft": False,
+            "body": VALID_PR_BODY,
+            "user": {"login": "alice"},
+            "head": {"sha": "deadbeef"},
+        },
+        reviews=reviews,
+        issue_comments=issue_comments,
+        files=[{"filename": "README.md", "changes": 4}],
+    )
+    assert bot_marker.reason == "SKIP_SHA_ALREADY_REVIEWED:deadbeef"
+
+  spoofed = {
+      "user": {"login": "alice", "type": "User"},
+      "author_association": "CONTRIBUTOR",
+      "body": "<!-- egm-triage-review:sha=deadbeef -->",
+  }
+  for reviews, issue_comments in (([spoofed], []), ([], [spoofed])):
+    human_marker = review_pr.evaluate_sweep_gate(
+        {
+            "state": "open",
+            "draft": False,
+            "body": VALID_PR_BODY,
+            "user": {"login": "alice"},
+            "head": {"sha": "deadbeef"},
+        },
+        reviews=reviews,
+        issue_comments=issue_comments,
+        files=[{"filename": "README.md", "changes": 4}],
+    )
+    assert human_marker.should_review
 
 
 def test_sanitization_nonce_boundary_and_source_first_diff_packing() -> None:
@@ -1263,3 +1305,33 @@ def test_repo_inventory_and_false_positive_filter_prevent_pr_410_regressions(
       parity_checked_deterministically=True,
   )
   assert len(kept) == 2
+
+
+def test_false_positive_filter_keeps_hidden_directory_prefix() -> None:
+  assert review_pr._extract_concrete_repo_paths(
+      "`.github/x.yml` `./skills/a.md` `/.gemini/config.yaml`"
+  ) == [".github/x.yml", "skills/a.md", ".gemini/config.yaml"]
+
+  existing = {".github/PULL_REQUEST_TEMPLATE.md", ".gemini/config.yaml"}
+
+  def finding(path: str) -> dict[str, object]:
+    return {
+        "severity": "Major",
+        "path": "README.md",
+        "line": 1,
+        "summary": f"Links to `{path}`, which does not exist",
+        "fix": "Remove the link",
+    }
+
+  # Claims that a hidden-directory file is missing are false and dropped.
+  assert not review_pr.filter_false_positive_findings(
+      [finding(".github/PULL_REQUEST_TEMPLATE.md"),
+       finding(".gemini/config.yaml")],
+      existing_repo_paths=existing,
+      files=[],
+  )
+  # A hidden-directory path that really is missing is still reported.
+  kept = review_pr.filter_false_positive_findings(
+      [finding(".github/missing.md")], existing_repo_paths=existing, files=[]
+  )
+  assert len(kept) == 1

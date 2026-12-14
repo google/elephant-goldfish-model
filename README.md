@@ -8,6 +8,7 @@
   <a href="#install">Install</a> &ensp;·&ensp;
   <a href="#try-your-first-design">Quickstart</a> &ensp;·&ensp;
   <a href="docs/getting_started.md">Documentation</a> &ensp;·&ensp;
+  <a href="https://securityscorecards.dev/viewer/?repo=github.com/google/elephant-goldfish-model">OpenSSF Scorecard</a> &ensp;·&ensp;
   <a href="https://egm.dev">Website</a>
 </p>
 
@@ -17,7 +18,9 @@ Develop ideas with context and review documents with fresh eyes. EGM is an open-
 
 **Elephant** holds your project context and drafts the specification. **Goldfish** reviewers examine the draft and referenced source material without the earlier conversation, helping expose unstated assumptions and blind spots. **You** make the architectural trade-offs and approve the specification before implementing.
 
-The built-in draft and design-review workflow targets software specifications. For other documents, choose reviewers and standards with `/egm-review-loop`. Bootstrap and drift reporting apply to software codebases.
+Start with `/egm` and describe your task. It selects or resumes a workflow from the conversation, relevant project context, and supplied documents. Guidance adapts to your stated preferences and familiarity with EGM; approval and review requirements stay the same.
+
+The built-in draft and design-review workflow targets software specifications. For other documents, choose reviewers and standards with `/egm-review-loop` (`/egm:egm-review-loop` in Antigravity and Claude Code). Bootstrap and drift reporting apply to software codebases.
 
 https://github.com/user-attachments/assets/93c799a2-10a3-4266-af02-eb79dd33a9a2
 
@@ -32,7 +35,7 @@ An automated pull request review later found that a chart had lost its standard 
 
 ## Install
 
-Choose your coding agent. Install the complete plugin so its skills can read the reviewer prompts and document standards.
+Choose your coding agent. Install the complete plugin so its skills can read the reviewer prompts and document standards. This quickstart covers the common hosts. The [install guide](docs/harnesses.md#install) lists every host, its full commands, and its known limits.
 
 ### ChatGPT and Codex desktop
 
@@ -44,7 +47,7 @@ Open the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec8
 agy plugin install https://github.com/google/elephant-goldfish-model
 ```
 
-For the **Antigravity App** and **Antigravity for IDEs** (Visual Studio Code extension), run `/plugin` or see the [installation instructions](docs/harnesses.md#antigravity-app-and-antigravity-for-ides).
+For the **Antigravity App** and **Antigravity for IDEs** (Visual Studio Code extension), run `/plugin` or see the [install guide](docs/harnesses.md#antigravity-app-and-antigravity-for-ides).
 
 ### Claude Code
 
@@ -60,7 +63,7 @@ codex plugin marketplace add google/elephant-goldfish-model
 codex plugin add egm@egm
 ```
 
-Start a new session after installation. For **Claude Cowork** and **ChatGPT Work**, see the [setup guide](docs/harnesses.md).
+Start a new session after installation. For **Claude Cowork**, **ChatGPT Work**, omp, Muse, and other hosts, and for what each host does not support yet, see the [install guide](docs/harnesses.md#install).
 
 Then choose a starting point:
 
@@ -69,7 +72,9 @@ Then choose a starting point:
 
 ## Try a 60-second review on existing code
 
-Review an existing design document, README, or PR plan against the live code. You do not need to write a new specification. The commands below use the `/egm:` prefix for Antigravity (agy CLI) and Claude Code. In Codex, select the corresponding EGM skill from the skill picker. A review requires a session that can create fresh subagents; see [supported environments and verification limits](docs/harnesses.md#support-status--contributing-other-harnesses).
+Review an existing design document, README, or PR plan against the live code. The commands below use the `/egm:` prefix for Antigravity (agy CLI) and Claude Code. In Codex, select the corresponding specialist in the skill picker. To let EGM select the workflow, describe the same task with `/egm` (`/egm:egm` in namespaced hosts).
+
+A review requires a session that can create fresh subagents. See [supported environments and verification limits](docs/harnesses.md#support-status--contributing-other-harnesses).
 
 <img src="skills/egm-review/assets/icon.svg" width="20" height="20" align="top" alt=""> **Review an existing document**
 
@@ -93,7 +98,7 @@ The agent compares each document in the folder with the current source code and 
 
 Open your project in your coding agent and choose a feature that needs design decisions. This example adds webhook delivery: what should happen when a delivery fails, or the same event arrives twice?
 
-The commands below are shown without a prefix. In Antigravity (agy CLI) and Claude Code, add the `/egm:` prefix, for example `/egm:egm-brainstorm`. On agy CLI 1.4.10 an unprefixed name is completed to the prefixed command ([#220](https://github.com/google/elephant-goldfish-model/issues/220)), but 1.4.8 does not ([#196](https://github.com/google/elephant-goldfish-model/issues/196)), so keep the prefix. In Codex, select the corresponding EGM skill from the skill picker. Brainstorming and review require a session that can create fresh subagents.
+The examples use specialist commands. In Antigravity (agy CLI) and Claude Code, add the `/egm:` prefix, for example `/egm:egm-brainstorm`. On agy CLI 1.4.10 an unprefixed name is completed to the prefixed command ([#220](https://github.com/google/elephant-goldfish-model/issues/220)), but 1.4.8 does not ([#196](https://github.com/google/elephant-goldfish-model/issues/196)), so keep the prefix. In Codex, select the corresponding specialist in the skill picker. Brainstorming and review require a session that can create fresh subagents.
 
 <img src="skills/egm-brainstorm/assets/icon.svg" width="20" height="20" align="top" alt=""> **Explore the idea**
 
@@ -138,11 +143,12 @@ Goldfish reviews require fresh subagent contexts. If your agent cannot create th
 
 ## Choose a skill
 
-You can use each skill when you need it. You do not have to follow the full sequence.
+Start with `/egm` to select or resume the next workflow. You can also name an action or invoke a specialist directly. You do not have to follow the full sequence.
 
 <table>
   <thead><tr><th align="left">Skill</th><th align="left">Use it to…</th></tr></thead>
   <tbody>
+    <tr valign="top"><td width="160" valign="top"><a href="skills/egm/SKILL.md">/egm</a></td><td>Start or resume the next workflow from your task and project context.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-brainstorm/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-brainstorm/SKILL.md">Brainstorm</a></td><td>Test an idea and write a concept brief.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-draft/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-draft/SKILL.md">Draft</a></td><td>Turn a brief or existing notes into a design document.</td></tr>
     <tr valign="top"><td width="160" valign="top"><img src="skills/egm-resolve/assets/icon.svg" width="20" height="20" alt="" align="top">&nbsp;<a href="skills/egm-resolve/SKILL.md">Resolve</a></td><td>Work through review findings and agree on changes.</td></tr>

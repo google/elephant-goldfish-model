@@ -1,109 +1,507 @@
-# Native In-Place OpenSpec Integration via Pluggable Format Modules
+# Native In-Place OpenSpec Integration via Checked-In Format Modules
 
-* **Author:** Elise Ewing ([@eewing314](https://github.com/eewing314))
-* **Status:** Draft RFC
-* **Date:** 2026-12-01
+**Author**: Elise Ewing (`@eewing314`)
+**Date**: 2026-12-11
+**Status**: Proposed Design — Full Specification (Expands merged Stage 1 RFC [PR #450](https://github.com/google/elephant-goldfish-model/pull/450) in place; Tracking [Issue #383](https://github.com/google/elephant-goldfish-model/issues/383))
+
+---
 
 ## Overview
 
-Developers using [`@fission-ai/openspec`](https://github.com/Fission-AI/OpenSpec) organize specifications around two patterns: **Change mode**, where active feature work lives in multi-file delta bundles under `openspec/changes/<slug>/` (`proposal.md`, `design.md`, optional `tasks.md`, and `specs/<capability>/spec.md` deltas merged into `openspec/specs/<capability>/spec.md` via `openspec archive`), and **Living-spec mode**, where canonical specifications and companion architecture docs are edited directly in place under `openspec/specs/<capability>/{spec.md, design.md}` and validated with `openspec validate --specs`. Today, the Elephant-Goldfish Model (`google/elephant-goldfish-model`) hardcodes a single Markdown file (`docs/designs/<feature>.md`) split by line numbers (`FeatureRange` vs. `DetailedRange`).
+This document specifies native, in-place [`@fission-ai/openspec`](https://github.com/Fission-AI/OpenSpec) Change-mode support inside **Elephant-Goldfish Model (EGM)** through checked-in **Format Modules** (`resources/formats/`). Today, EGM couples every lifecycle skill and reviewer persona to a single-file Markdown design document under `docs/designs/<feature>.md`, partitioned at `## Detailed Implementation Plan` into a high-level feature specification (`FeatureRange`, audited by `egm-zoom-out`, `egm-inventive-catalyst`, `egm-design`, `egm-structural`, and `egm-style`) and an implementation plan (`DetailedRange`, audited in the Implementation Readiness pass by `egm-implementation-readiness`, `egm-codebase-details`, and `egm-style`), with `egm-comprehension` reviewing the full document. OpenSpec instead organizes each proposed change into a multi-file directory (`openspec/changes/<slug>/`) containing `proposal.md`, delta capability files (`specs/<capability>/spec.md`), `design.md`, and optional `tasks.md`, which `openspec archive` merges into canonical `openspec/specs/<capability>/spec.md`.
 
-This RFC integrates OpenSpec directly in place—without PR #382's import/export translation bridge, checkbox snapshot diffing, Export Fidelity Goldfish, duplicate Python validator, new slash commands, or copied OpenSpec standard files—through five coordinated changes:
+Rather than building an import/export translation bridge or adding parallel slash commands, this design introduces four changes across two delivery phases:
 
-1. **Checked-in Pluggable Format Modules (`resources/formats/`) with Zero New Slash Commands**: Extracts format-specific layout detection, artifact routing, review scope mapping, validation hooks, and write fences into checked-in Markdown descriptors (`resources/formats/classic.md` and `resources/formats/openspec.md`). Existing commands (`/egm-brainstorm`, `/egm-draft`, `/egm-review`, `/egm-review-loop`, `/egm-resolve`, `/egm-drift-report`) stay fixed, moving classic line-split routing out of `skills/egm-review/SKILL.md` to preserve headroom under the `24,000`-byte skill load limit (`tests/unit/test_skill_load_limits.py`) and giving downstream distributions an extension seam without forking core skills.
-2. **OpenSpec Format Module Supporting Both Change Mode (`lite`/`full`) and Living-Spec Mode**:
-   * **Change mode (`openspec/changes/<slug>/`)**: `/egm-brainstorm` Step 4 creates the change via `openspec new change` and writes `proposal.md` (with a concise `## Alternatives & Risks` section so brainstorm trade-offs carry into Stage 1 review and fresh-session drafting). `/egm-draft` pulls templates and `openspec/config.yaml` rules live via `openspec status --json` and `openspec instructions <artifact> --change "<slug>" --json`, supporting two depth profiles on top of OpenSpec's built-in `spec-driven` schema: **`lite`** (decisions-only `design.md`, one scenario per requirement, `tasks.md` omitted) and **`full`** (full `design.md` plus Zero-Decision `tasks.md`).
-   * **Living-spec mode (`openspec/specs/<capability>/{spec.md, design.md}`)**: `/egm-brainstorm` stays in the scratch `concepts_brief.md` artifact (no orphan `changes/` folder), and `/egm-draft` authors permanent `spec.md` (`## Purpose` + `## Requirements`) and companion `design.md` (pulling the live `design.md` template path from `openspec templates --json` and mirroring sibling `openspec/specs/*/spec.md` conventions), validated via `openspec validate <capability> --type spec --json`.
-3. **Greenfield OpenSpec Default with Legacy `classic` Preservation**: Existing repositories auto-select their native layout without prompts (`openspec/changes/` → Change mode; `openspec/specs/` without `changes/` → Living-spec mode; `docs/designs/` → `classic`), and an optional config setting lets teams or distributions pin a checked-in module, mode, and profile directly. On greenfield repositories where `openspec` (`>= 1.2.0`) is installed, EGM presents one single-select choice recommending OpenSpec alongside `classic` single-file docs; when `openspec` is absent or in a shellless harness, EGM warns and offers installing `@fission-ai/openspec` or falling back to `classic`.
-4. **Multi-File Goldfish Fan-Out, `egm-structural` Skip, Format-Neutral `egm-style`, and Mode-Scoped Write Fences**: Keeps EGM's 5-stage multi-subagent fan-out (`agents/*.md`) and scratch artifacts (`concepts_brief.md`, `design_draft.md`) intact while accepting named multi-file bundles, citing findings by `(RelativeFilePath, SectionOrHeading, LineRange)`, skipping `egm-structural` in favor of main-flow `openspec` CLI + cross-file parity checks, keeping `egm-style` via a 2-sentence format-neutral syntax guard, skipping Stage 9 cleanly when `tasks.md` is absent (`lite` or Living-spec mode), and enforcing mode-scoped write fences in `egm-resolve`.
-5. **Dual-Format `egm-drift-report` & Automated Format Module Tests**: Audits `docs/designs/*.md` + package `README.md` contracts (`classic`), canonical `openspec/specs/<capability>/spec.md` trees (`openspec`), and hybrid repositories, backed by `tests/unit/` schema, write-fence, load-limit, and live `openspec validate` fixture tests.
+1.  **Checked-In Format Modules, Shared Resolver & Trusted Extension Hook (`resources/formats/`)**: Extracts format detection, host/distribution module registration, and greenfield/hybrid selection into `resources/formats/resolver.md`, and isolates per-format artifact paths, authoring procedures, review-scope mapping, validation hooks, and write boundaries into `resources/formats/classic.md` and `resources/formats/openspec.md`. Existing slash-command names ([`egm-brainstorm`](../../skills/egm-brainstorm/SKILL.md), [`egm-draft`](../../skills/egm-draft/SKILL.md), [`egm-review`](../../skills/egm-review/SKILL.md), [`egm-review-loop`](../../skills/egm-review-loop/SKILL.md), [`egm-resolve`](../../skills/egm-resolve/SKILL.md), and [`egm-drift-report`](../../skills/egm-drift-report/SKILL.md)) stay unchanged (`6` modified skills out of `7` total, with [`egm-bootstrap`](../../skills/egm-bootstrap/SKILL.md) out of scope). Skills retain `classic` single-file authoring as their built-in default baseline and delegate non-`classic` authoring, scoping, and validation to the active Format Module resolved via `resources/formats/resolver.md`, keeping every `SKILL.md` body well below the `24,000`-byte limit enforced by [`test_skill_load_limits.py`](../../tests/unit/test_skill_load_limits.py) and letting trusted host/distribution rules plug in additional Format Modules without forking core skills. `classic` remains the first option on greenfield repositories because EGM does not bundle the `openspec` CLI.
+2.  **OpenSpec Change Mode (`lite` + `full`) on Built-In `spec-driven`**: Supports upstream Change mode (`openspec/changes/<slug>/`) with **`lite`** (omits `tasks.md`, skips the Implementation Readiness pass) and **`full`** (includes `tasks.md`, runs Implementation Readiness review via `egm-implementation-readiness`, `egm-codebase-details`, and `egm-style`) profiles on OpenSpec's built-in `spec-driven` schema.
+3.  **Official CLI Delegation with Zero Copied Standards**: Invokes `@fission-ai/openspec` (`>= 1.2.0`) exclusively from `PATH` inside the stateful root session (**Elephant**) for change scaffolding, live templates/instructions, task parsing, and schema validation. Stateless, read-only reviewer subagents (**Goldfish**) stay shell-less and format-neutral. EGM copies zero OpenSpec templates or standards into `resources/document_standards/`, skips [`egm-structural`](../../agents/structural.md) on OpenSpec bundles in favor of root-session CLI and parity checks, and retains [`egm-style`](../../agents/style.md) protected by a concise format-neutral syntax guard.
+4.  **Multi-File Goldfish Fan-Out, Scoped Write Boundaries & CLI-Free Drift Auditing**: Generalizes all [`agents/`](../../agents/) prompts around `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)`, limits [`egm-resolve`](../../skills/egm-resolve/SKILL.md) edits to the active change bundle's Markdown artifacts (excluding `.openspec.yaml` and canonical `openspec/specs/`), and extends [`egm-drift-report`](../../skills/egm-drift-report/SKILL.md) without requiring the `openspec` CLI to audit `docs/designs/`, canonical `openspec/specs/`, or hybrid repositories.
 
-## Analysis
+### Key Terminology
 
-Evaluating this design against `google/elephant-goldfish-model` and `@fission-ai/openspec` (`>= 1.2.0`) clarifies how to align upstream OpenSpec workflows, living-spec workflows, and EGM's multi-agent review rigor without duplicating OpenSpec's schema or bloating `SKILL.md` prompts.
+| Term | Meaning in EGM |
+| :--- | :--- |
+| **Elephant / Goldfish** | Stateful root coding session (**Elephant**, holds shell/write tools) vs. stateless, read-only, shell-less reviewer subagents (**Goldfish** under [`agents/`](../../agents/)). |
+| **Review Passes vs. Steps vs. Phases** | **Review Passes** (`egm-review` pipeline) = Initial Strategic Review (`egm-zoom-out`, `egm-inventive-catalyst`), Comprehension Test (`egm-comprehension`), Critic Review (`egm-design`, `egm-structural`, `egm-style`), Intermediate Zoom Out (`egm-zoom-out`), and Implementation Readiness Test (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`). **Step** = numbered procedure inside a skill. **Phase** (`1`–`2`) = delivery PR milestone. |
+| **`FeatureRange` / `DetailedRange`** | In `classic` single-file designs, lines before vs. at/after `## Detailed Implementation Plan`. In OpenSpec Change mode, mapped to `FeatureScope` (`proposal.md`, `design.md`, `specs/*/spec.md`) and `DetailedScope` (`tasks.md`). |
+| **`lite` vs. `full`** | OpenSpec Change-mode depth profiles on built-in `spec-driven`: `lite` writes `proposal.md`, `specs/`, and a decisions-only `design.md` (no `tasks.md`, skipping the Implementation Readiness pass); `full` adds `tasks.md` and runs the Implementation Readiness pass (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`). |
+| **`PROPOSE FIX` / `CONTEST`** | `/egm-resolve` triage actions: apply an edit addressing a finding (`PROPOSE FIX`) or decline/waive a finding with rationale (`CONTEST`). |
+| **Scratch reports** | Transient workflow outputs (`concepts_brief.md`, `design_draft.md`, `*_report.md`, `goldfish_review_report.md`, `{YYYY-MM-DD}_DRIFT_REPORT.md`) written to the harness artifact directory (`EGM artifact directory:` override) or working directory outside `openspec/`, never inside `openspec/`. |
 
-### 1. Format Resolution & Pluggable Format Modules (`resources/formats/`)
+---
 
-EGM skills are Markdown instructions subject to a hard `24,000`-byte body ceiling (`tests/unit/test_skill_load_limits.py`), and `skills/egm-review/SKILL.md` currently sits within ~113 bytes of that cap. Adding inline OpenSpec branching directly inside `SKILL.md` would breach the ceiling and create maintenance friction for downstream extensions.
+## The Problem
 
-Instead, every lifecycle skill resolves **one** checked-in descriptor from `resources/formats/` at Step 1 and loads only that descriptor:
+Teams adopting OpenSpec already author structured multi-file change bundles (`proposal.md`, delta `specs/*/spec.md`, `design.md`, and optional `tasks.md`), yet EGM's current skills assume every feature lives in a single `docs/designs/<feature>.md` file. Today:
 
-1. **Explicit flag or target path**: `openspec/changes/<slug>` → `openspec` (Change mode); `openspec/specs/<capability>` → `openspec` (Living-spec mode); `docs/designs/<feature>.md` or another standalone `.md` file → `classic`.
-2. **Optional repo or distribution config** (e.g., `.egm.yaml` or distribution defaults): May select a checked-in module name (`openspec` | `classic`), mode (`change` | `living`), and profile (`lite` | `full`) to bypass interactive prompts. **Security boundary**: External repositories can select *which checked-in module* to activate, never supply arbitrary prompt files or custom write fences—eliminating untrusted-repo prompt injection.
-3. **Detected repository markers**: `openspec/changes/` → `openspec` (Change mode); `openspec/specs/` without `openspec/changes/` → `openspec` (Living-spec mode); `docs/designs/` → `classic`. If both `openspec/` and `docs/designs/` exist, prompt once.
-4. **Greenfield default**: When no layout exists and `openspec` (`>= 1.2.0`) is installed, present one single-select choice rather than chaining multiple prompts:
-   * `(Recommended) OpenSpec — Change bundle (lite)` (`openspec/changes/<slug>/`: `proposal.md`, `specs/`, decisions-only `design.md`)
-   * `OpenSpec — Change bundle (full)` (adds Zero-Decision `tasks.md` for Stage 9 implementation readiness)
-   * `OpenSpec — Living spec pair` (`openspec/specs/<capability>/`: permanent `spec.md` + `design.md` directly)
-   * `Classic EGM single-file` (`docs/designs/<feature>.md`)
+*   Teams must manually translate between EGM's single-file layout and OpenSpec bundles, creating two diverging sources of truth.
+*   Running existing EGM review or drift skills directly on an `openspec/` tree breaks or emits false positives across multiple skills.
+*   Duplicating OpenSpec branching inline across six `skills/*/SKILL.md` files scatters format logic and erodes headroom under the `24,000`-byte skill body cap enforced by [`test_skill_load_limits.py`](../../tests/unit/test_skill_load_limits.py).
 
-   When `openspec` is not installed (or in a shellless harness), warn that OpenSpec requires `@fission-ai/openspec` and offer either installing it or proceeding with `classic`.
+### Concrete Example: What Breaks Today (`add-oauth-login`)
 
-| Stage | `classic` (Existing/Opt-Out) | `openspec` — Change Mode (`lite` / `full`) | `openspec` — Living-Spec Mode |
+Consider an engineer working on an OpenSpec change at `openspec/changes/add-oauth-login/`:
+
+```text
+openspec/
+├── specs/auth/spec.md                         # Canonical base spec (already merged)
+└── changes/add-oauth-login/
+    ├── .openspec.yaml                         # Schema metadata (schema: spec-driven)
+    ├── proposal.md                            # Why, What Changes, Capabilities, Impact
+    ├── design.md                              # Context, Goals/Non-Goals, Decisions, Risks
+    ├── tasks.md                               # Optional (present in full, omitted in lite)
+    └── specs/auth/spec.md                     # ## ADDED / ## MODIFIED Requirements delta
+```
+
+Running EGM against this bundle today fails in six ways:
+
+1.  **Single-file split breaks**: `/egm-review` expects one file split at `## Detailed Implementation Plan`; targeting `specs/auth/spec.md` leaves `proposal.md`, `design.md`, `tasks.md`, and the canonical base spec `openspec/specs/auth/spec.md` omitted from the review.
+2.  **`egm-structural` spams false blockers**: Checking `proposal.md` or `specs/auth/spec.md` against [`feature-spec-standard.md`](../../resources/document_standards/feature-spec-standard.md) flags missing EGM headings instead of validating OpenSpec's schema.
+3.  **`egm-style` breaks OpenSpec parsers**: Tightening RFC-2119 keywords (`SHALL`, `MUST`), rewording `### Requirement:` titles, or flattening `#### Scenario:` (`WHEN`/`THEN`) bullets causes `openspec validate` or `openspec archive` to fail.
+4.  **Implementation Readiness review fails on `lite` changes**: Omitting `tasks.md` breaks the Implementation Readiness pass (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`) instead of skipping it cleanly.
+5.  **`/egm-resolve` lacks change-bundle scoping**: Without explicit write boundaries, resolution can edit canonical `openspec/specs/auth/spec.md` or `.openspec.yaml` directly instead of authoring `MODIFIED` deltas inside `openspec/changes/add-oauth-login/specs/`.
+6.  **`/egm-drift-report` misses `openspec/specs/`**: It scans only `docs/designs/` and directory `README.md` contracts, ignoring canonical OpenSpec specifications.
+
+---
+
+## Goals
+
+*   **G1 — Pluggable Format Module Seam**: Isolate format routing and a trusted host/distribution extension hook in `resources/formats/resolver.md`, keep `classic` as the in-skill default baseline, move non-`classic` per-format authoring and validation rules into descriptors (`resources/formats/classic.md` and `resources/formats/openspec.md`), keep all existing slash-command names unchanged, and keep every `skills/*/SKILL.md` body `<= 24,000` bytes.
+*   **G2 — Native OpenSpec Change Mode (`lite` + `full`)**: Support in-place brainstorming, drafting, multi-file review, and resolution on `openspec/changes/<slug>/` using built-in `spec-driven`, with `lite` omitting `tasks.md` (skipping Implementation Readiness review) and `full` including `tasks.md` and the Implementation Readiness pass (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`).
+*   **G3 — Official CLI Delegation Without Bundling**: Delegate schema validation, scaffolding, template retrieval, and task parsing to `@fission-ai/openspec` (`>= 1.2.0`) from `PATH` in the root Elephant session without bundling Node.js or `@fission-ai/openspec` in EGM releases.
+*   **G4 — Safe Fallback & Zero Regression on Classic Repos**: Preserve `classic` as the first greenfield option and leave existing `docs/designs/` repositories untouched. On missing shell or CLI, provide explicit remediation (allowing acknowledged `classic` fallback for new features and optional semantic-only `/egm-review` on existing change bundles).
+*   **G5 — Zero Copied OpenSpec Standards & Format-Neutral Personas**: Keep [`agents/`](../../agents/) free of OpenSpec-specific paths or dialect terms, store zero copied OpenSpec templates or standards in [`resources/document_standards/`](../../resources/document_standards/), skip [`egm-structural`](../../agents/structural.md) on OpenSpec bundles, and guard normative syntax inside [`egm-style`](../../agents/style.md).
+*   **G6 — CLI-Free Drift Auditing & Cross-Platform Tests**: Extend [`egm-drift-report`](../../skills/egm-drift-report/SKILL.md) to audit `docs/designs/`, canonical `openspec/specs/`, or hybrid repositories with zero CLI dependency, backed by static unit tests (no Node/`openspec` required in `tests.yml`) and a dedicated cross-platform (`ubuntu-24.04` + `windows-2025`) live CLI fixture workflow.
+
+---
+
+## Non-Goals
+
+*   **NG1 — Static Fallback Validator or Custom OpenSpec Schemas in v1**: EGM will not ship a Python re-implementation of `openspec validate`, copy an `openspec-standard.md` into `resources/document_standards/`, or support custom `openspec/schemas/` topologies (including repo-local `openspec/schemas/spec-driven/` shadowing). v1 runs strictly on OpenSpec's built-in `package`-sourced `spec-driven` schema.
+*   **NG2 — Untrusted Repository Format Modules or `.egm.yaml` in v1**: User repositories cannot supply arbitrary prompt descriptors or custom write boundaries; only checked-in descriptors under `resources/formats/` or descriptors explicitly registered by trusted host/distribution instruction rules load. Repository-level `.egm.yaml` pinning is deferred past v1 (`## Future Improvements`).
+*   **NG3 — New Top-Level Skills or Reviewer Personas**: No `/egm-draft-openspec`, `/egm-review-openspec`, or `egm-openspec` persona will be added.
+*   **NG4 — Living-Spec Mode / Direct Editing of `openspec/specs/` in v1**: Authoring, reviewing, or resolving canonical `openspec/specs/<capability>/` files directly in place (including nested multi-level `openspec/specs/` trees) is out of scope for v1; canonical specs are updated via Change mode + `openspec archive` and audited read-only by `/egm-drift-report`.
+*   **NG5 — Flipping Greenfield Default Ordering to OpenSpec**: EGM will not bundle the `openspec` CLI with its plugin; `classic` remains the first option in the greenfield selector permanently.
+*   **NG6 — Organization-Specific Decorators & Unrelated Skills**: Downstream metadata headers or requirement-ID decorators stay outside this public repository (downstream distributions can extend `resources/formats/` separately). [`egm-bootstrap`](../../skills/egm-bootstrap/SKILL.md) is out of scope.
+
+---
+
+## Critical User Journeys (CUJs)
+
+### CUJ 1: Greenfield Feature in Change Mode (`lite`)
+
+*   **Given**: A repository with neither `openspec/` nor `docs/designs/`, a shell-capable harness, and `@fission-ai/openspec` (`>= 1.2.0`) installed on `PATH`.
+*   **When**: The user runs `/egm-brainstorm` for a new feature, selects `OpenSpec — Change bundle (lite)` at the greenfield gate (where `classic` appears first), completes ideation, then runs `/egm-draft` followed by `/egm-review`.
+*   **Then**:
+    1.  `/egm-brainstorm` keeps ideation in scratch `concepts_brief.md`. At Step 4 handoff, it verifies the built-in `spec-driven` schema, calls `openspec new change` directly (without running `openspec init`), and outputs one file: `openspec/changes/<slug>/proposal.md` with a temporary `## Alternatives & Risks` section preserving brainstorm trade-offs.
+    2.  `/egm-draft` queries live `openspec instructions` for `specs` and `design`, writes delta `specs/<capability>/spec.md` and a decisions-only `design.md` (migrating alternatives and risks into `design.md`'s native `## Decisions` and `## Risks / Trade-offs` sections and removing the temporary section from `proposal.md`), skips `tasks.md`, and runs `openspec validate --type change` when delta files exist.
+    3.  `/egm-review` runs Initial Strategic Review, Comprehension Test, Critic Review, and Intermediate Zoom Out across `[proposal.md, design.md, specs/*/spec.md]` (skipping `egm-structural`, running root-session CLI + parity checks, keeping `egm-style`), writes scratch reports outside `openspec/`, and skips the Implementation Readiness pass (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`) because `tasks.md` is absent.
+
+### CUJ 2: Existing OpenSpec Repo in Change Mode (`full`) with Delta Review & Resolution
+
+*   **Given**: A repository with canonical `openspec/specs/auth/spec.md` and an active `full` change bundle `openspec/changes/add-oauth-login/` (including `tasks.md`).
+*   **When**: The user runs `/egm-review openspec/changes/add-oauth-login/specs/auth/spec.md` and then `/egm-resolve`.
+*   **Then**:
+    1.  `/egm-review` normalizes the nested file target to bundle root `openspec/changes/add-oauth-login/`, warns if a sibling active change (excluding `archive/`) also touches `auth`, and supplies `openspec/specs/auth/spec.md` in `ReadOnlyContextFiles` with instructions to read it selectively to catch dropped scenarios or contradictions.
+    2.  Reviewers cite repo-relative paths without emitting findings against `ReadOnlyContextFiles`. Critic Review runs `egm-design` and `egm-style` alongside root-session `openspec validate --type change`, capability parity (`proposal.md` vs. `specs/`), and base-spec delta-header existence checks; the Implementation Readiness pass (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`) audits `tasks.md` alongside `openspec instructions apply`.
+    3.  `/egm-resolve` treats CLI `ERROR`s as non-contestable blockers (while `WARNING`s remain contestable without deadlock), routes normative base-spec clarifications to `MODIFIED` deltas under `openspec/changes/add-oauth-login/specs/`, keeps edits inside the bundle's prompt-enforced write boundary (excluding `.openspec.yaml`), and re-validates before exiting.
+
+### CUJ 3: Legacy `classic` Repository or Missing-Shell / Missing-CLI Environment
+
+*   **Given**: Either (a) a repository containing `docs/designs/` and no `openspec/`, or (b) an OpenSpec or greenfield repository inside a shell-less harness (such as Copilot CLI's `egm:egm` agent) or without `openspec >= 1.2.0` on `PATH`.
+*   **When**: The user runs `/egm-brainstorm`, `/egm-draft`, `/egm-review`, or `/egm-resolve`.
+*   **Then**:
+    1.  In case (a), EGM loads `resources/formats/classic.md` with unchanged single-file behavior.
+    2.  In case (b), EGM distinguishes missing shell access from a missing/outdated `openspec` binary. When starting a **new** feature (even in an existing OpenSpec repo), EGM prints a clear warning and allows proceeding in `classic` (`docs/designs/<feature>.md`) after explicit user acknowledgment that the output will not be in OpenSpec format. When targeting an **existing** OpenSpec change bundle, `/egm-review` offers aborting vs. running semantic-only Goldfish review stamped with a `"CLI validation skipped"` banner, while `/egm-resolve` and resuming an existing change in `/egm-draft` halt with remediation steps.
+
+### CUJ 4: Hybrid Repository Drift Audit
+
+*   **Given**: A repository containing both `docs/designs/` and canonical `openspec/specs/` (plus an active unarchived change under `openspec/changes/` touching `auth`).
+*   **When**: The user runs `/egm-drift-report` with no arguments (even inside a shell-less harness without `openspec` installed).
+*   **Then**:
+    1.  EGM presents one single-select choice (`Audit docs/designs/`, `Audit openspec/specs/`, `Audit both`).
+    2.  Using host file/search tools sequentially in the active session (zero CLI calls), EGM audits canonical `openspec/specs/<capability>/spec.md`, inspects active `openspec/changes/<slug>/specs/<capability>/` folder presence (excluding `archive/`) read-only solely to tag overlapping capabilities as `in-flight`, and formats report sections with full relative paths.
+
+---
+
+## Technical Plan (Architecture)
+
+### 1. Checked-In Format Module Seam
+
+EGM distributes skills as Markdown instructions packaged into host runtimes by [`scripts/pack_plugin.py`](../../scripts/pack_plugin.py) (and [`adapters/opencode/install.py`](../../adapters/opencode/install.py)). To avoid circular layering and keep per-format descriptors isolated, cross-format resolution lives in a small shared descriptor (`resources/formats/resolver.md`) loaded before dispatching to **one** format descriptor:
+
+```mermaid
+flowchart TD
+    U["User invokes /egm-{brainstorm,draft,review,resolve,drift-report}"] --> R["resources/formats/resolver.md<br/>0. Trusted host/distribution Format Modules<br/>1. Explicit target path or user-stated format<br/>2. Directory markers (openspec/ vs docs/designs/)<br/>3. Greenfield / hybrid single-select gate (classic first)"]
+    R -->|"host-registered"| H["Trusted Host/Distribution Format Module<br/>7-section contract (registered via host rules only;<br/>never untrusted repository files)"]
+    R -->|"classic"| C["resources/formats/classic.md<br/>docs/designs/&lt;feature&gt;.md<br/>Line-split Feature/Detailed<br/>Critic Review: egm-structural enabled<br/>Write boundary: target file"]
+    R -->|"openspec"| O["resources/formats/openspec.md<br/>openspec/changes/&lt;slug&gt;/ (lite | full)<br/>Multi-file Feature/Detailed<br/>Critic Review: CLI + parity checks (no egm-structural)<br/>Write boundary: active bundle Markdown files"]
+```
+
+**Format Resolution Order (strict precedence):**
+
+0.  **Trusted host/distribution Format Modules**: Instruction rules installed with the host harness or downstream distribution (never files inside untrusted user repositories) may register additional Format Module descriptors implementing the mandatory 7-section contract (`## Identity` through `## Drift Scope`). When a host-registered module's detection markers or explicit path rules match, select it ahead of the built-in descriptors.
+1.  **Explicit target path or user-stated format**: Paths are classified reject-first (rejecting `openspec/changes/archive/**`, metadata/config files, `openspec/specs/**` outside `/egm-drift-report`, and bare `openspec/` directories; matching `openspec/changes/<slug>/**` to Change mode; routing paths outside `openspec/` to `classic`). Explicit format requests in the user's prompt (e.g., `"use openspec"` or `"use classic"`) also resolve here.
+2.  **Repository directory markers**: `openspec/` without `docs/designs/` selects `openspec`; `docs/designs/` without `openspec/` selects `classic`. If both exist with no explicit target, EGM prompts once.
+3.  **Greenfield / hybrid single-select gate**: When no layout exists (or both exist with no explicit target), EGM presents **one** three-option single-select gate (`classic` first, complying with EGM's rule omitting `(Recommended)` prefixes):
+    *   `Classic — Single design doc under docs/designs/<feature>.md`
+    *   `OpenSpec — Change bundle (lite): proposal, delta specs, and decisions-only design`
+    *   `OpenSpec — Change bundle (full): adds tasks.md and Implementation Readiness review`
+
+Exact path classification rules live in `## Detailed Implementation Plan` (Contract B).
+
+### 2. Why EGM Uses the Official `@fission-ai/openspec` CLI
+
+OpenSpec's validator, delta parser, and schema templates evolve upstream; re-implementing them in Python or static Markdown prompts would create permanent drift. EGM delegates all OpenSpec-specific mechanics to the official CLI (`>= 1.2.0`, verified on `1.2.0`) invoked strictly in the root Elephant session from `PATH` (outside the repository root):
+
+| CLI Subcommand | Purpose in EGM | Key Upstream Boundary |
+| :--- | :--- | :--- |
+| `openspec --version` | Verify `>= 1.2.0` during preflight. | Plain semver stdout. |
+| `openspec templates --schema spec-driven --json` | Pre-mutation check confirming all 4 artifacts resolve from built-in `source == "package"`. | Rejects repo-local `openspec/schemas/` shadowing. |
+| `openspec new change <slug> --schema spec-driven` | Creates `openspec/changes/<slug>/` (including parent dirs) and `.openspec.yaml` without running `openspec init`. | Exits `1` if change already exists; does not write Markdown files. |
+| `openspec status --change <slug> --json` | Confirms `schemaName == "spec-driven"` and artifact states for review preflight and draft resume. | `isComplete` stays `false` in `lite` (no `tasks.md`) and zero-delta refactors (no `specs/`). |
+| `openspec instructions <artifact> --change <slug> --json` | Fetches live built-in template, dependency states, and `openspec/config.yaml` `context`/`rules` during authoring (`/egm-brainstorm` Step 4, `/egm-draft`) and `/egm-resolve` `PROPOSE FIX`. | `context`/`rules` are returned as separate JSON fields and never loaded during read-only `/egm-review`. |
+| `openspec instructions apply --change <slug> --json` | Parses `tasks.md` during Implementation Readiness review (`full` mode) and reports `state` and `progress`. | `openspec validate` never reads `tasks.md`. |
+| `openspec validate <slug> --type change --no-interactive --json` | Validates `specs/<capability>/spec.md` delta syntax, opening-line `SHALL`/`MUST`, and scenarios. | Never reads `proposal.md`, `design.md`, `tasks.md`, or canonical `openspec/specs/`; exits `1` on empty `specs/` (skipped on zero-delta refactors). |
+
+Because Goldfish subagents remain read-only and shell-less across supported harnesses (`Claude Code`, `Codex`, `Cursor`, `OpenCode`, `Copilot CLI`), all CLI calls run strictly in the root Elephant session. Exact subprocess contracts and the full missing-shell / missing-CLI failure matrix are specified in `## Detailed Implementation Plan` (Contracts A and C).
+
+### 3. Stage-by-Stage Lifecycle Mapping
+
+| Lifecycle Step / Stage | `classic` (`docs/designs/`) | `openspec` — Change Mode (`lite` / `full`) |
+| :--- | :--- | :--- |
+| **Brainstorm** (`/egm-brainstorm`) | Scratch `concepts_brief.md` (optionally published as RFC to `docs/designs/<feature>.md`) | Steps 1–3 in scratch `concepts_brief.md`; Step 4 verifies built-in `spec-driven`, runs `openspec new change`, writes 1 file: `proposal.md` (temporarily carrying `## Alternatives & Risks`) |
+| **Draft** (`/egm-draft`) | Single `docs/designs/<feature>.md` (`*Drafted with EGM*` footer) | `specs/<capability>/spec.md` deltas + `design.md` (migrating alternatives/risks into `## Decisions` & `## Risks / Trade-offs` and trimming the temporary section from `proposal.md`); `lite` omits `tasks.md`, `full` adds `tasks.md`; no `*Drafted with EGM*` footer |
+| **Preflight** (`/egm-review`, `/egm-resolve`) | Confirm target `.md` readable | Validate `<slug>`, `PATH` `openspec >= 1.2.0` (outside repo root), built-in `spec-driven` status, warn on sibling active changes (excluding `archive/`) |
+| **Initial Strategic Review** (`egm-zoom-out`, `egm-inventive-catalyst`) | `FeatureRange` | `FeatureScope = [proposal.md, design.md, specs/*/spec.md]` + `ReadOnlyContextFiles` base-spec paths (selective read) |
+| **Comprehension Test** (`egm-comprehension`, no codebase context) | Full single file | `FeatureScope` + `DetailedScope` (if present) + `ReadOnlyContextFiles` base-spec paths |
+| **Critic Review** (`egm-design`, `egm-structural`, `egm-style`) | `egm-design`, `egm-structural`, `egm-style` | `egm-design`, `egm-style` + root-session `openspec validate --type change` (if `>= 1` delta), capability parity, base-spec delta-header existence |
+| **Intermediate Zoom Out** (`egm-zoom-out`) | `FeatureRange` | `FeatureScope` + `ReadOnlyContextFiles` base-spec paths (selective read) |
+| **Implementation Readiness Test** (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`) | `DetailedRange` | `DetailedScope = [tasks.md]` with `FeatureScope` read-only + `openspec instructions apply` (`full` only; skipped when `tasks.md` absent) |
+| **Orchestration** (`/egm-review-loop`) | Passes single-file ranges to `egm-synthesizer` | Passes `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` and resolved scratch directory to `egm-synthesizer`, filters `egm-structural` before dispatch, and runs stage deterministic checks before Step 2.3/2.4 |
+| **Resolve Write Boundary** (`/egm-resolve`) | Target `.md` file only | Prompt-enforced boundary: `openspec/changes/<slug>/{proposal.md, design.md, tasks.md, specs/<capability>/spec.md}` only (excludes `.openspec.yaml`, `openspec/specs/**`, `archive/**`) |
+| **Drift Audit** (`/egm-drift-report`) | `docs/designs/` + directory `README.md` contracts | Sequential CLI-free audit of canonical `openspec/specs/<capability>/spec.md`; active `openspec/changes/<slug>/specs/<capability>/` folder presence tags capabilities as `in-flight` |
+
+### 4. Format-Neutral Reviewer Interface & Style Guard
+
+*   **Uniform Multi-File Input Contract**: All `8` reviewer personas under [`agents/`](../../agents/) (including [`structural.md`](../../agents/structural.md) for `classic` parity) and [`synthesizer.md`](../../agents/synthesizer.md) accept `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` where `RelativeRoot` is the repository root. Reviewers cite findings uniformly as `Affected Scope: <repo-relative-path> (lines X-Y, <section>)`, never emit findings against `ReadOnlyContextFiles`, and read canonical base specs selectively (focusing on `MODIFIED`/`REMOVED`/`RENAMED` targets to catch dropped scenarios or contradictions) without custom file slicing.
+*   **`Target Standard` Binding on OpenSpec Bundles**: Initial Strategic Review and Intermediate Zoom Out (`egm-zoom-out`) use [`zoom-out-standard.md`](../../resources/document_standards/zoom-out-standard.md); Critic Review (`egm-design`) applies [`feature-spec-standard.md`](../../resources/document_standards/feature-spec-standard.md) semantic criteria across the combined `ActiveScopeFiles` (ignoring classic single-file heading layout); Implementation Readiness (`egm-implementation-readiness`, `egm-codebase-details`) applies [`implementation-readiness-standard.md`](../../resources/document_standards/implementation-readiness-standard.md) to `tasks.md`.
+*   **Format-Neutral `egm-style` Syntax Guard**: A concise 2-sentence rule in [`agents/style.md`](../../agents/style.md) protects exact structured headings (`ADDED`/`MODIFIED`/`REMOVED`/`RENAMED Requirements`, `### Requirement:`, `#### Scenario:`), explicit requirement identifier prefixes and Markdown heading anchors (e.g., `REQ-0001`, `{#anchor}`), `FROM:`/`TO:` lines, opening-line RFC-2119 keyword placement (`SHALL`/`MUST`/`SHOULD`/`MAY`), bulleted `GIVEN`/`WHEN`/`THEN`/`AND` scenario steps, Markdown task checkboxes (`- [ ]`, `- [x]`, `- [X]`), HTML metadata or directive comments (`<!-- ... -->`), and fenced non-prose specification, contract, or diagram blocks, while keeping full prose clarity and claim-calibration auditing active.
+
+### 5. Authoring Continuity, Base-Spec Clarifications & Report Isolation
+
+*   **Single-File Brainstorm Handoff → Native `design.md` Consolidation**: `/egm-brainstorm` outputs only one repository file (`proposal.md`, temporarily appending `## Alternatives & Risks` so Stage 1 reviewers and fresh-session `/egm-draft` runs do not lose trade-offs). `/egm-draft` then migrates those decisions and risks into OpenSpec's native `design.md` sections (`## Decisions` and `## Risks / Trade-offs`) and removes the temporary section from `proposal.md` so the finished bundle has one authoritative home.
+*   **Base-Spec Clarifications**: During `/egm-resolve`, normative clarifications to canonical `openspec/specs/<capability>/spec.md` are authored as `MODIFIED` deltas inside `openspec/changes/<slug>/specs/<capability>/spec.md` (surviving `openspec archive`) rather than editing canonical specs directly. During Implementation Readiness resolution, `FeatureScope` stays read-only unless stepping back to Critic Review or Intermediate Zoom Out.
+*   **Provenance Watermarks & Scratch Isolation**: `*Drafted with EGM*` remains strictly in `classic` single-file designs and is omitted from OpenSpec artifacts. All EGM scratch reports (`concepts_brief.md`, `design_draft.md`, `*_report.md`, `goldfish_review_report.md`, `{YYYY-MM-DD}_DRIFT_REPORT.md`) follow `docs/harnesses.md` `## Artifact Directory` (never inside `openspec/`).
+
+### 6. Phased Delivery Strategy
+
+1.  **Phase 1 — Format Modules, Packaging, Multi-File Review, Resolution & Drift**: Ship `resources/formats/{resolver,classic,openspec}.md`, packaging updates (`scripts/pack_plugin.py`), format-neutral `agents/*.md`, updated `egm-review`, `egm-review-loop`, `egm-resolve`, and `egm-drift-report`, living doc updates, and static unit tests (no Node/`openspec` required).
+2.  **Phase 2 — OpenSpec Authoring, Live CLI Fixtures, Cross-Platform CI & Docs**: Add OpenSpec Change-mode authoring to `egm-brainstorm` and `egm-draft`, add Change-mode fixtures (`change_lite`, `change_full`, `invalid_delta`), add `.github/workflows/openspec-fixtures.yml` (`ubuntu-24.04` + `windows-2025`, pinned `1.2.0` + `workflow_dispatch` `latest` option), and update user-facing docs.
+
+---
+
+## Alternatives Considered
+
+### Alternative A: Status Quo (Keep EGM Classic-Only)
+
+*   **Pros**: Zero implementation or maintenance cost; keeps EGM free of external CLI integration.
+*   **Cons**: Teams using OpenSpec must maintain parallel specs or translate manually between EGM's single-file format and OpenSpec change bundles, and `/egm-drift-report` cannot audit `openspec/specs/`.
+*   **Reason for Rejection**: OpenSpec adoption is tracked in [Issue #383](https://github.com/google/elephant-goldfish-model/issues/383); a checked-in Format Module seam unlocks OpenSpec workflows cleanly while preserving `classic` as default.
+
+### Alternative B: Bidirectional Import/Export Translation Bridge
+
+See [PR #382](https://github.com/google/elephant-goldfish-model/pull/382).
+
+*   **Pros**: Keeps existing EGM skills completely untouched on single-file Markdown.
+*   **Cons**: Creates a lossy two-way conversion layer (`import`/`export`), duplicates state on disk, and fails to fix `/egm-review` or `/egm-drift-report` when pointed directly at an `openspec/` workspace.
+*   **Reason for Rejection**: Native in-place multi-file operation eliminates synchronization drift and extra translation commands.
+
+### Alternative C: Dedicated `/egm-draft-openspec` Skill with Inline `SKILL.md` Branching
+
+Explored in earlier [PR #450](https://github.com/google/elephant-goldfish-model/pull/450) revision `9aae829`.
+
+*   **Pros**: Avoids touching `classic` paths during drafting.
+*   **Cons**: Forks user-facing slash commands and scatters duplicated OpenSpec routing across six `SKILL.md` files (eroding `24,000`-byte skill-body headroom).
+*   **Reason for Rejection**: Extracting format descriptors under `resources/formats/` keeps slash commands uniform and reclaims `SKILL.md` byte budget.
+
+### Alternative D: Bundle Living-Spec Mode & Flip Greenfield Default in Public OSS
+
+*   **Pros**: Covers direct in-place editing of `openspec/specs/<capability>/{spec.md, design.md}` and defaults greenfield repos to OpenSpec.
+*   **Cons**: Upstream `openspec archive` does not place `design.md` under `openspec/specs/`, `openspec validate --specs` scans only 1 level deep, and defaulting greenfield users to OpenSpec creates broken onboarding unless EGM bundles the `openspec` CLI.
+*   **Reason for Rejection**: Keeping public OSS v1 focused on upstream Change mode (`lite` + `full`) with `classic` as greenfield default matches upstream OpenSpec cleanly while letting downstream internal distributions add custom Format Modules separately.
+
+### Alternative E: Keep `egm-structural` Active on OpenSpec Bundles or Copy `openspec-standard.md`
+
+*   **Pros**: Runs the same three Critic Review personas (`egm-design`, `egm-structural`, `egm-style`) on every format.
+*   **Cons**: Requires copying OpenSpec's schema grammar into EGM prompts and keeping it synchronized with upstream releases, duplicating `openspec validate`.
+*   **Reason for Rejection**: Skipping `egm-structural` on OpenSpec bundles and pairing `openspec validate --type change` with root-session capability parity and delta-header existence checks avoids maintaining duplicate structural standards.
+
+### Alternative F: Skip `egm-style` on OpenSpec Bundles
+
+*   **Pros**: Zero risk of `egm-style` flagging RFC-2119 or Gherkin tokens.
+*   **Cons**: Drops editorial clarity and claim-calibration checks across `proposal.md`, `design.md`, `specs/*/spec.md`, and `tasks.md`.
+*   **Reason for Rejection**: A concise 2-sentence format-neutral guard protects parser-sensitive tokens while retaining editorial audits.
+
+### Alternative G: Load Arbitrary Format Modules from User Repositories or Grant Goldfish Shell Access
+
+*   **Pros**: Repository-defined layouts without upstream PRs; reviewers could invoke `openspec validate` themselves.
+*   **Cons**: Loading repo-supplied prompt descriptors lets external PRs alter EGM write boundaries and instructions; granting Goldfish subagents shell access violates EGM's read-only isolation contract across harnesses.
+*   **Reason for Rejection**: Built-in descriptors stay checked into `resources/formats/` (with optional extension strictly restricted to trusted host/distribution instruction rules, never untrusted repository files), and all CLI invocations execute exclusively in the root Elephant session.
+
+---
+
+## Risks & Mitigations
+
+| Risk | Likelihood | Impact | Mitigation |
 | :--- | :--- | :--- | :--- |
-| **Brainstorm** | `docs/designs/<feature>.md` RFC | `openspec/changes/<slug>/proposal.md` (+ `## Alternatives & Risks`) | Scratch `concepts_brief.md` only (no orphan `changes/` folder) |
-| **Draft** | Single `docs/designs/<feature>.md` | `specs/<cap>/spec.md` deltas + `design.md` (`lite`: decisions-only, no `tasks.md`; `full`: adds Zero-Decision `tasks.md`) | `openspec/specs/<cap>/spec.md` (`## Purpose`, `## Requirements`) + companion `design.md` |
-| **Review (Stages 5–8)** | Line-split `FeatureRange` | `FeatureScope = [proposal.md, design.md, specs/*/spec.md]` + read-only base `openspec/specs/<cap>/spec.md` | `FeatureScope = [openspec/specs/<cap>/spec.md, design.md]` |
-| **Review (Stage 9)** | Line-split `DetailedRange` | Runs on `tasks.md` (`full`); skipped cleanly when `tasks.md` absent (`lite`) | Skipped cleanly (no checked-in `tasks.md`) |
-| **Resolve Write Fence** | Target single `.md` file | `openspec/changes/<slug>/**` only (`openspec/specs/**` read-only) | `openspec/specs/<cap>/{spec.md, design.md}` only (siblings & `changes/**` read-only) |
-| **Drift Audit** | `docs/designs/` + package `README.md` | Canonical `openspec/specs/<cap>/spec.md` (skips `changes/**` unless explicitly passed) | Canonical `openspec/specs/<cap>/spec.md` |
+| **Shell/flag injection via crafted `<slug>` or `<capability>`** | Medium | High | Validate `<slug>` and `<capability>` against strict single-segment kebab-case (`!= archive`) before any subprocess call; omit POSIX-only quoting quirks in favor of native env/argv invocation. |
+| **Execution of untrusted repo-local `openspec` binary (including Windows `cwd`-first `PATH`)** | Medium | High | Resolve `openspec` strictly from `PATH` and verify the resolved executable sits outside the repository root (never `./node_modules/.bin/openspec` or repo-root `openspec.cmd`). |
+| **Indirect prompt injection via `openspec/config.yaml`, `openspec/schemas/`, untrusted format modules, or symlinks on untrusted checkouts** | Medium | Medium | Restrict custom Format Module registration strictly to trusted host/distribution rules (never repository files). Enforce `source == "package"` on `openspec templates --schema spec-driven --json` (blocking `openspec/schemas/` shadowing). Delimit `openspec/config.yaml` `context`/`rules` as non-override project guidance during `/egm-draft` only (never read during `/egm-review`). Document clearly that repository-text prompt injection and symlinked checkouts share the host harness's workspace trust boundary (same as reading `README.md` or source code). |
+| **Upstream `@fission-ai/openspec` CLI drift beyond `1.2.0`** | Medium | Medium | Pin `1.2.0` in `tests/integration/openspec-ci/package-lock.json` for reproducible PR checks, expose a `workflow_dispatch` option to run `@fission-ai/openspec@latest` on demand across Linux and Windows, and use line-anchored JSON parsing with raw stderr reporting on parse failure. |
+| **Unintentional mutation of canonical `openspec/specs/` or `.openspec.yaml` during `/egm-resolve`** | Low | High | Enforce a prompt-enforced write boundary restricted to `openspec/changes/<slug>/{proposal.md, design.md, tasks.md, specs/<capability>/spec.md}` (paired with host-level file permissions where available). |
+| **Shell-less harness or missing/outdated `openspec` binary** | Medium | Medium | Follow the explicit failure matrix (Contract A): distinguish missing shell from missing/`< 1.2.0` CLI, allow acknowledged `classic` fallback when starting a new feature, offer semantic-only `/egm-review` (`"CLI validation skipped"` banner) on existing bundles, and keep `/egm-drift-report` CLI-free. |
+| **Context fan-out on large multi-capability changes** | Low | Medium | Pass touched canonical `openspec/specs/<capability>/spec.md` paths in `ReadOnlyContextFiles` with instructions to read selectively (rather than eagerly pasting every base spec into the prompt); note large multi-capability fan-out as a host context-window limit. |
 
-### 2. Zero Copied OpenSpec Standards: Skipping `egm-structural`, Keeping Format-Neutral `egm-style`, and Main-Flow CLI Checks
+---
 
-Inspecting `@fission-ai/openspec` reveals two CLI constraints that shape validation and template loading:
-* `openspec validate <slug> --type change` validates only `specs/*/spec.md` deltas (it ignores `proposal.md`, `design.md`, and `tasks.md`), and `getActiveChangeIds()` ignores change folders lacking `proposal.md`.
-* `openspec validate <capability> --type spec` validates canonical `openspec/specs/<capability>/spec.md` directly (checking `## Purpose`, `## Requirements`, line-1 `SHALL`/`MUST`, and at least one `#### Scenario:` per requirement) while ignoring sibling `design.md`, whereas `openspec instructions` requires an active change and `openspec templates --json` provides the `design.md` template plus a delta-only `spec.md` template.
+## Non-Functional Requirements
 
-Accordingly, EGM stores **zero** OpenSpec grammar specs or copied templates in `resources/document_standards/`:
-* **Drafting templates & rules**: Change mode queries `openspec instructions <artifact> --change "<slug>" --json` live (inheriting project `openspec/config.yaml` `context:` and `rules:`). Living-spec mode reads the live `design.md` template via `openspec templates --json`, mirrors sibling `openspec/specs/*/spec.md` files when present, notes only the two canonical top-level headers (`## Purpose`, `## Requirements`) in `resources/formats/openspec.md`, and delegates all requirement/scenario grammar validation to `openspec validate <capability> --type spec --json`.
-* **Skipping `egm-structural` uniformly in Stage 7**: Rather than feeding raw CLI templates into a rigid layout persona—which produces noisy false positives on `# H1`-less delta specs, `lite`'s trimmed `design.md`, `proposal.md`'s added `## Alternatives & Risks`, and Living-spec extensions—`egm-review` skips `egm-structural` on OpenSpec bundles and executes deterministic checks in the main Elephant flow after Stage 7 returns and after `egm-resolve` writes fixes:
-  * **Change mode**: `openspec status --change "<slug>" --json`, `openspec validate "<slug>" --type change --json`, `openspec instructions apply --change "<slug>" --json` (when `tasks.md` is present), plus a cross-file check that every capability under `proposal.md` `## Capabilities` has a matching `specs/<capability>/spec.md`.
-  * **Living-spec mode**: `openspec validate "<capability>" --type spec --json` plus `spec.md` + `design.md` pair presence.
-* **Keeping `egm-style` with a 2-sentence format-neutral syntax guard**: `agents/style.md` audits fluff, buzzwords, and uncalibrated claims (`DROP | CALIBRATE | RELOCATE | KEEP`) across `proposal.md`, `design.md`, `tasks.md`, and `specs/`. A 2-sentence format-neutral guard instructs `egm-style` never to flag or rewrite RFC-2119 normative keywords (`SHALL`, `MUST`, `SHOULD`, `MAY`), structured requirement or Given/When/Then headers/markers (`Requirement:`, `Scenario:`, `WHEN`, `THEN`, `AND`, `FROM:`, `TO:`), or Markdown checkboxes (`- [ ]`, `- [x]`), preserving OpenSpec syntax while keeping `agents/style.md` free of OpenSpec-specific coupling.
+*   **Security & Privacy**: Every `openspec` invocation sets `OPENSPEC_TELEMETRY=0` (disabling OpenSpec's documented telemetry) and `NO_COLOR=1` (plain formatting). Documented in [`docs/privacy.md`](../../docs/privacy.md), noting honestly that EGM relies on OpenSpec's documented env flag rather than sandboxing third-party CLI network calls itself.
+*   **Prompt Budget**: Every `skills/*/SKILL.md` body must remain `<= 24,000` bytes ([`tests/unit/test_skill_load_limits.py`](../../tests/unit/test_skill_load_limits.py)); moving classic routing into `resources/formats/classic.md` keeps `skills/egm-review/SKILL.md` below the cap.
+*   **Cross-Platform Compatibility**: Unit tests (`pytest tests/unit`) and live OpenSpec fixture tests (`.github/workflows/openspec-fixtures.yml`) must pass on both `ubuntu-24.04` and `windows-2025` with zero `os.symlink` dependencies and `shutil.which("openspec")` `.cmd` shim resolution.
+*   **Multi-Harness Compatibility**: OpenSpec authoring, validation, and resolution require a shell-capable root session with `openspec >= 1.2.0` on `PATH`. Shell-less profiles (such as Copilot CLI's `egm:egm` agent with `tools: ["read", "search", "edit", "agent"]`) remain supported for `classic` workflows, CLI-free `/egm-drift-report`, and optional semantic-only `/egm-review`.
+*   **Rollout & Rollback**: Delivery spans two independently mergeable, CI-green phases. Rolling back either phase reverts pure Markdown, test, and CI commits with no schema migration; any OpenSpec bundles already authored by users remain standard valid `@fission-ai/openspec` files on disk.
 
-### 3. Multi-File Goldfish Fan-Out, `lite`/`full` Depth Profiles, and Subprocess Hygiene
+---
 
-* **Stage-by-stage Goldfish fan-out**: Existing subagent personas (`agents/*.md`), `egm-review`, `egm-review-loop`, and `egm-resolve` accept either a single file or a named multi-file bundle and emit `Affected Scope: <relative_file_path> (lines X-Y or section heading)`:
-  * **Stages 5 & 8 (`egm-zoom-out`, plus `egm-inventive-catalyst` in Stage 5)**: Audit `FeatureScope` (+ read-only base `openspec/specs/<cap>/spec.md` in Change mode), excluding `tasks.md` so implementation file lists do not trigger `zoom-out-standard.md` Anti-Weeds findings.
-  * **Stage 6 (`egm-comprehension`)**: Audits all in-scope change/living files plus read-only touched canonical base specs (with codebase `GoldfishContext` withheld).
-  * **Stage 7 (`egm-design`, `egm-style` + main-flow CLI & parity checks)**: Audits `FeatureScope` (+ `GoldfishContext`) against `feature-spec-standard.md`, merging CLI diagnostics into `critic_report.md`.
-  * **Stage 9 (`egm-implementation-readiness`, `egm-codebase-details`, `egm-style`)**: Runs when `tasks.md` exists (`full` Change mode), auditing `DetailedScope = [tasks.md]` with `FeatureScope` mounted read-only. Top-level tasks use column-0 `- [ ] X.Y <summary>` checkboxes with indented non-checkbox bullets (`  - Files: Create | Modify | Delete ...`, `  - Details: ...`, `  - Verify: ...`) so Stage 9's Zero-Decision Rule passes without distorting OpenSpec's checkbox counter. Skips cleanly in `lite` Change mode, Living-spec mode, or `Feature spec only` runs.
-* **`lite` and `full` without custom OpenSpec schemas**: Both profiles run on OpenSpec's built-in `spec-driven` schema (zero custom YAML schemas copied into EGM). `lite` trims `design.md` to key decisions and omits `tasks.md` (`openspec validate <slug> --type change` passes; `openspec apply` remains gated until tasks are added); `full` authors all four artifacts.
-* **Safe CLI resolution & subprocess hygiene**: Resolve `openspec` (`>= 1.2.0`) from `PATH` only (never auto-executing untrusted repo-local `./node_modules/.bin/openspec` binaries on cloned PRs), validate `<slug>` and `<capability>` strictly against `^[a-z0-9][a-z0-9-]*$` before shell invocation, run from `<OPENSPEC_ROOT>` with `OPENSPEC_TELEMETRY=0 NO_COLOR=1` and `--no-interactive --json`, and strip any non-JSON stdout notice lines before JSON parsing. Scratch review reports (`*_report.md`, `goldfish_review_report.md`) are always written outside `openspec/changes/<slug>/` and `openspec/specs/<capability>/`.
+## Future Improvements
 
-### 4. Dual-Format `egm-drift-report` & Automated Format Module Tests
+*   **Repository Config Pinning (`.egm.yaml`)**: Allow repositories to pin `format` or default `profile` once real usage justifies a root config file.
+*   **Living-Spec Mode & Downstream Custom Format Modules**: Support direct in-place canonical `openspec/specs/` pair editing (including nested paths) or internal organizational format modules extending `resources/formats/resolver.md`.
+*   **Custom OpenSpec Schema Topologies**: Support user-defined `openspec/schemas/` that add or rename artifacts beyond built-in `spec-driven`.
+*   **Requirement-Level Sibling Collision Detection**: Refine the capability-level active-change collision advisory to flag overlapping `### Requirement:` headings specifically.
 
-* **Dual-format `egm-drift-report`**: Explicit paths audit `docs/designs/` + package `README.md` contracts, canonical `openspec/specs/<capability>/spec.md` trees, or a single explicitly targeted change folder (`openspec/changes/<slug>/`). Zero-argument runs detect `docs/designs/` and `openspec/specs/`, auto-selecting when one exists and presenting a single-select choice (`Audit docs/designs/`, `Audit openspec/specs/`, `Audit both`) in hybrid repositories. On `openspec/specs/`, traversal skips `openspec/changes/**` (flagging capabilities with `[x]` tasks in active unarchived changes as in-flight rather than unexpected drift), uses full relative paths in headings (`## openspec/specs/<capability>/spec.md`) to prevent `## spec.md` collisions, and suppresses symbol-level reverse-coverage prompts on behavioral specs.
-* **Automated tests (`tests/unit/`)**: Add unit tests validating every checked-in `resources/formats/*.md` module (required metadata fields, explicit write fences, no path traversal), preserving `test_skill_load_limits.py` (`<= 24,000` bytes across all `skills/*/SKILL.md`), and running live `openspec validate` fixture tests covering Change mode (`lite` and `full`) and Living-spec mode.
+---
 
-## Goals vs. Non-Goals
+## Additional Resources
 
-* **In-Scope Goals:**
-  * Extract format-specific routing into checked-in Format Modules (`resources/formats/classic.md`, `resources/formats/openspec.md`) while keeping the existing EGM command surface unchanged and `skills/egm-review/SKILL.md` well under the `24,000`-byte cap.
-  * Support both OpenSpec **Change mode** (`lite` and `full` profiles under `openspec/changes/<slug>/`) and **Living-spec mode** (`openspec/specs/<capability>/{spec.md, design.md}`), with OpenSpec recommended on greenfield repositories and full backward compatibility for `classic` `docs/designs/`.
-  * Delegate OpenSpec validation and Change-mode templates to the live `@fission-ai/openspec` CLI with zero copied OpenSpec standards, skipping `egm-structural` on OpenSpec bundles while keeping `egm-style` via a 2-sentence format-neutral syntax guard.
-  * Support named multi-file bundles across all existing Goldfish personas (`agents/*.md`), `egm-review`, `egm-review-loop`, and `egm-resolve` with mode-scoped write fences, plus dual-format `egm-drift-report` and automated format-module/CLI fixture tests.
-* **Out-of-Scope Non-Goals:**
-  * Copying OpenSpec schema/grammar standards (`openspec-standard.md`) or custom YAML schemas into EGM, or shipping a no-CLI static fallback validator.
-  * Loading arbitrary third-party format module prompt files from untrusted user repositories.
-  * Adding new slash commands (such as `/egm-draft-openspec`) or new reviewer subagent personas in `agents/`.
-  * Supporting custom `openspec/schemas/` DAGs that rename `proposal`, `specs`, `design`, or `tasks` in v1.
-  * Bundling organization-specific downstream spec decorators or metadata conventions in this public repository (downstream distributions can layer checked-in format modules or companion decorator skills separately).
-  * Modifying `egm-bootstrap` or adapting `egm-lite` for OpenSpec in v1 (deferred to fast-follow PRs).
+*   [Issue #383: Integrate OpenSpec with EGM](https://github.com/google/elephant-goldfish-model/issues/383)
+*   [PR #450: Propose native in-place OpenSpec integration](https://github.com/google/elephant-goldfish-model/pull/450) (original Stage 1 RFC, expanded in place in this document)
+*   [PR #382: Add OpenSpec interoperability design doc (translation-bridge alternative)](https://github.com/google/elephant-goldfish-model/pull/382)
+*   [`@fission-ai/openspec` Repository](https://github.com/Fission-AI/OpenSpec)
+*   EGM Living Specs: [`docs/designs/architecture.md`](architecture.md), [`docs/designs/brainstorm.md`](brainstorm.md), [`docs/designs/draft.md`](draft.md), [`docs/designs/review.md`](review.md), [`docs/designs/synthesizer.md`](synthesizer.md), [`docs/designs/drift_report.md`](drift_report.md)
 
-## Alternatives Weighed
+---
 
-* **Bidirectional Import/Export Translation Bridge, Checkbox Snapshot Diffing, Export Fidelity Goldfish, and Bundled Python Validator (GitHub PR #382)**: Rejected: translating between single-file EGM docs and multi-file OpenSpec folders introduces stateful sync fragility, Day-2 checkbox drift, extra fidelity review passes, and a duplicate validator.
-* **Separate `/egm-draft-openspec` Skill with Inline Format Branching in `SKILL.md` (Earlier Draft of PR #450)**: Rejected: duplicates `/egm-draft`'s interactive workflow, forces users to switch slash commands across formats, crowds `skills/egm-review/SKILL.md` past the `24,000`-byte load limit, and makes downstream format extensions fork core skills.
-* **Change-Mode-Only or Living-Spec-Only OpenSpec Support**: Rejected: Change-mode-only excludes teams that edit canonical `openspec/specs/<cap>/{spec.md, design.md}` directly in place, while Living-spec-only drops `openspec new change`, `openspec instructions`, `openspec/config.yaml` rule injection, and `openspec archive` expected by upstream OpenSpec users. Supporting both modes inside one `resources/formats/openspec.md` module reuses the same multi-file bundle review machinery.
-* **Keeping `egm-structural` Active on OpenSpec Bundles or Copying `openspec-standard.md` into `resources/document_standards/`**: Rejected: copying OpenSpec's grammar risks upstream drift, and feeding raw CLI templates into a rigid layout persona causes false positives on `# H1`-less delta specs, `lite`'s trimmed `design.md`, `proposal.md`'s `## Alternatives & Risks`, and Living-spec `spec.md` (for which `openspec templates` has no canonical template). Skipping `egm-structural` while running `openspec validate`, `openspec status`, and `Capabilities <-> specs/` parity checks in the main Elephant flow stays uniform across both modes.
-* **Skipping `egm-style` Completely on OpenSpec Bundles**: Rejected: `proposal.md`, `design.md`, `tasks.md`, and `specs/` all benefit from fluff removal and claim calibration (`DROP | CALIBRATE | RELOCATE | KEEP`), and a 2-sentence format-neutral syntax guard protects RFC-2119 keywords, scenario markers, and checkboxes without coupling `agents/style.md` to OpenSpec.
-* **Loading Arbitrary Format Modules from User Repositories**: Rejected: untrusted repository files could override review instructions or widen `egm-resolve` write fences. Restricting modules to EGM's checked-in `resources/formats/` directory (tested in CI) while allowing repo configs to select a module/mode/profile preserves safety and extensibility.
+## Detailed Implementation Plan
 
-## Key Decisions & Staging for Next Steps
+### Implementation Contracts
 
-1. **Pluggable Checked-In Format Modules (`resources/formats/`) & Unchanged Command Surface**: Move format routing out of `SKILL.md` into `resources/formats/classic.md` and `resources/formats/openspec.md`, shrinking `skills/egm-review/SKILL.md` well under `24,000` bytes and keeping `/egm-brainstorm`, `/egm-draft`, `/egm-review`, `/egm-review-loop`, `/egm-resolve`, and `/egm-drift-report` unchanged.
-2. **Dual-Mode OpenSpec (`Change` `lite`/`full` + `Living-Spec`) with Greenfield Default**: Auto-detect existing repos (`openspec/changes/`, `openspec/specs/`, `docs/designs/`), support optional repo/distribution config pinning, and present a single greenfield choice recommending OpenSpec when the `openspec` CLI (`>= 1.2.0`) is available on `PATH` (with clean fallback to `classic` when absent or shellless).
-3. **Zero Copied OpenSpec Standards (`egm-structural` Skip, Format-Neutral `egm-style`, Main-Flow CLI Checks)**: Pull Change-mode templates/rules live from `openspec instructions --json` and Living-spec `design.md` templates from `openspec templates --json`; skip `egm-structural` on OpenSpec bundles in favor of main-flow `openspec validate` / `openspec status` / `Capabilities <-> specs/` parity checks; keep `egm-style` via a 2-sentence format-neutral syntax guard.
-4. **Multi-File Goldfish Fan-Out, Mode-Scoped Write Fences, Dual-Format Drift & CI Fixture Tests**: Update `agents/*.md`, `egm-review`, `egm-review-loop`, `egm-resolve` (fenced to `openspec/changes/<slug>/**` in Change mode or `openspec/specs/<cap>/{spec.md, design.md}` in Living-spec mode), and `egm-drift-report`, verified by `tests/unit/` format-module invariant tests and live `openspec validate` fixtures.
-5. **Phased Delivery**: Land multi-file bundle support, Format Modules (`classic` + `openspec`), and `egm-drift-report` first; follow with `/egm-brainstorm` + `/egm-draft` OpenSpec authoring (`Change` `lite`/`full` + `Living-spec`) and CI fixtures; then enable the greenfield OpenSpec recommendation once fixture and review trials pass.
+#### A. Validation Patterns, Collision Handling & Failure Matrix
+
+*   **`<slug>` and `<capability>` regex** (matches OpenSpec's `validateChangeName`):
+    `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` (single segment only; `<slug>` must not equal `archive`).
+*   **Schema & Package Source Guard** (run strictly before `openspec new change` or during preflight):
+    1.  If `openspec/config.yaml` exists and sets `schema:`, require exact literal `"spec-driven"` (halt with clear message if any other schema name is configured).
+    2.  Run `openspec templates --schema spec-driven --json` and verify exact keys `== {"proposal", "specs", "design", "tasks"}` and `all(v["source"] == "package" for v in templates.values())` (rejecting repo-local `openspec/schemas/spec-driven/` shadowing).
+*   **`openspec new change` Collision Handling**: If `openspec new change <slug> --schema spec-driven` exits `1` because `openspec/changes/<slug>/` already exists, halt creation and present a single-select prompt: pick a new `<slug>`, resume the existing change in `/egm-draft`, or cancel.
+*   **Missing-Shell / Missing-CLI / Crash Failure Matrix**:
+
+| Scenario | Missing Shell Tool | Missing `openspec` or `< 1.2.0` | Non-Zero Crash / Unparseable JSON |
+| :--- | :--- | :--- | :--- |
+| **Greenfield repo (new feature)** | Warn clearly; offer `classic` (`docs/designs/<feature>.md`). | Warn with `npm install -g @fission-ai/openspec`; offer `classic`. | Halt and print command, exit code, and raw stderr/stdout. |
+| **Existing OpenSpec repo — starting a *new* feature (`/egm-brainstorm` Step 4 or new `/egm-draft`)** | Warn clearly; allow proceeding in `classic` **after explicit user acknowledgment** that output will not be in OpenSpec format. | Warn with install/upgrade hint; allow proceeding in `classic` **after explicit user acknowledgment** that output will not be in OpenSpec format. | Halt and print command, exit code, and raw stderr/stdout. |
+| **Existing Change bundle — `/egm-review`** | Offer: (1) abort with shell-profile guidance, or (2) run report-only semantic Goldfish review (skipping CLI calls and bypassing `egm-review-loop` Step 2.3 `egm-resolve` handoff; file-only parity/header/sibling checks still run) stamped with `"CLI validation skipped"`. | Offer: (1) abort with install/upgrade hint, or (2) run report-only semantic Goldfish review (skipping CLI calls and bypassing `egm-review-loop` Step 2.3 `egm-resolve` handoff; file-only parity/header/sibling checks still run) stamped with `"CLI validation skipped"`. | Halt and print command, exit code, and raw stderr/stdout. |
+| **Existing Change bundle — `/egm-resolve` or resuming `/egm-draft`** | Halt with shell-profile remediation (cannot validate or fetch templates). | Halt with `npm install -g @fission-ai/openspec` remediation. | Halt and print command, exit code, and raw stderr/stdout. |
+| **`/egm-drift-report`** | Unaffected (CLI-free). | Unaffected (CLI-free). | N/A (CLI-free). |
+
+#### B. Target Path Classification (`openspec/`)
+
+Define `<OPENSPEC_ROOT>` as the nearest ancestor directory containing `openspec/` (defaulting to repository root when creating `openspec/`). Normalize paths to POSIX `/` relative to `<OPENSPEC_ROOT>` and evaluate **top-to-bottom (reject-first)**:
+
+| Priority | Input Path Pattern | Resolved Format | Bundle Root | Behavior |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `openspec/changes/archive`, `openspec/changes/archive/**`, `openspec/config.yaml`, `openspec/schemas/**`, `openspec/changes/<slug>/.openspec.yaml` | **Reject** | — | Halt: archived changes, config, schemas, and `.openspec.yaml` are not reviewable/editable design targets; never fall through to `classic`. |
+| 2 | `openspec/specs`, `openspec/specs/**` *(outside `/egm-drift-report`)* | **Reject in v1** | — | Halt: canonical `openspec/specs/` is updated via Change mode + `openspec archive` in v1 (and audited read-only by `/egm-drift-report`). |
+| 3 | `openspec/changes/<slug>` or `openspec/changes/<slug>/**` (`<slug>` valid kebab-case, `!= archive`) | `openspec` (Change mode) | `openspec/changes/<slug>/` | For `/egm-review` and `/egm-resolve`, verify `proposal.md` exists (required for CLI discovery; halt if absent). Exempt initial creation in `/egm-brainstorm` and `/egm-draft`. |
+| 4 | Any other `openspec` or `openspec/**` path (e.g., bare `openspec/`, `openspec/changes/`) | **Reject** | — | Halt: ask the user to target a specific `openspec/changes/<slug>/`. |
+| 5 | `docs/designs/**` or any `.md` outside `openspec/` | `classic` | Target `.md` file | Existing single-file behavior via `resources/formats/classic.md`. |
+
+#### C. Verified `@fission-ai/openspec` CLI Subprocess Contracts (verified on `1.2.0`; minimum supported `>= 1.2.0`)
+
+Execute every command from `cwd = <OPENSPEC_ROOT>` using `openspec` resolved strictly from `PATH`, verifying the resolved executable sits outside the repository root (blocks both `./node_modules/.bin/openspec` and Windows `cwd`-first `openspec.cmd`). Set `OPENSPEC_TELEMETRY=0` and `NO_COLOR=1` using the host shell's native env syntax (POSIX prefix, PowerShell `$env:`, or subprocess `env=`). Pass validated kebab-case `<slug>` directly (no POSIX-only `'...'` quotes needed once validated; in Python tests use `subprocess.run([shutil.which("openspec"), ...], shell=False, env=...)`).
+
+**Line-Anchored JSON Extraction Rule**: Scan stdout lines in order for lines whose trimmed content starts with `{` or `[`; take the first candidate from which the remainder of stdout parses cleanly as valid JSON. If none parses, halt and report command, exit code, and raw stderr/stdout.
+
+| Command | Exit Codes | Exact JSON Envelope / Output | EGM Predicate |
+| :--- | :--- | :--- | :--- |
+| `openspec --version` | `0` ok | Plain semver string (e.g., `1.2.0`) | Parse `major.minor.patch >= (1, 2, 0)`. |
+| `openspec templates --schema spec-driven --json` | `0` ok; `1` error | `{[artifactId]: {path: str, source: "project"\|"user"\|"package"}}` | Run strictly **before** `openspec new change` and during preflight; assert keys `== {"proposal", "specs", "design", "tasks"}` and `all(v.source == "package")`. |
+| `openspec new change <slug> --schema spec-driven` | `0` created; `1` invalid/exists | Plain text status (no `--json`) | Creates `openspec/changes/<slug>/` (including parent dirs) and `.openspec.yaml` without running `openspec init`. On exit `1` (already exists), run Contract A collision prompt. |
+| `openspec status --change <slug> --json` | `0` ok; `1` error | `{changeName: str, schemaName: str, isComplete: bool, applyRequires: str[], artifacts: [{id: str, outputPath: str, status: "done"\|"ready"\|"blocked", missingDeps?: str[]}]}` | Assert `schemaName == "spec-driven"`, `{a.id for a in artifacts} == {"proposal", "specs", "design", "tasks"}`, and expected `outputPath`s (`proposal.md`, `specs/**/*.md`, `design.md`, `tasks.md`). Do not require `isComplete == true` (`lite` omits `tasks`; zero-delta refactors omit `specs`). |
+| `openspec instructions <artifact> --change <slug> --json` | `0` ok; `1` error | `{changeName, artifactId, schemaName, changeDir, outputPath, description, instruction, context?: str, rules?: str[], template: str, dependencies, unlocks}` | Used during authoring (`/egm-brainstorm` Step 4 `proposal`, `/egm-draft`) and `/egm-resolve` `PROPOSE FIX` (never during read-only `/egm-review`). Wrap `context`/`rules` in data-only delimiters as non-override project guidance. `<artifact>` in `{proposal, specs, design, tasks}`. |
+| `openspec instructions apply --change <slug> --json` | `0` ok; `1` error | `{changeName, changeDir, schemaName, contextFiles, progress: {total, complete, remaining}, tasks: [{id, description, done}], state: "blocked"\|"ready"\|"all_done", missingArtifacts?: str[], instruction}` | Run during Implementation Readiness review (`full` Change mode when `tasks.md` exists), `/egm-draft` Step 6 (`full` mode before handoff), and `/egm-resolve` Step 5 (when `tasks.md` was modified). `state == "ready"` (`progress.total >= 1`) → pass; `state == "all_done"` → pass with advisory `[Nit]`; `state == "blocked"` → non-contestable `[Blocker]` reporting `missingArtifacts` or `progress.total == 0` (ignoring missing `specs` only on an intentional zero-delta change with `progress.total >= 1`). |
+| `openspec validate <slug> --type change --no-interactive --json` | `0` valid; `1` invalid | `{items: [{id, type: "change", valid: bool, issues: [{level: "ERROR"\|"WARNING"\|"INFO", path: str, message: str}], durationMs: int}], summary, version: "1.0"}` | Run **only** when `>= 1` file exists under `openspec/changes/<slug>/specs/*/spec.md` (same zero-delta guard in Critic Review, `egm-draft` Step 6, and `egm-resolve` Step 5; otherwise skip with `"Zero-delta change — openspec validate skipped"`). No `--strict`: `ERROR` (exit `1`) → non-contestable `[Blocker]`; `WARNING` (exit `0`) → contestable `[Major]`; `INFO` → contestable `[Nit]`. If exit `1` with empty `issues`, halt with raw diagnostics. |
+
+#### D. Stage-Segmented Deterministic Checks, Context & Scratch Rules
+
+1.  **Step 1 Preflight** (`egm-review`, `egm-resolve`, `egm-draft`; run at **Step 4** for `egm-brainstorm`):
+    *   Verify shell availability, `openspec >= 1.2.0` on `PATH` outside repository root, and Contract A schema/package checks (applying Contract A failure matrix on failure).
+    *   Validate `<slug>` regex (`!= archive`).
+    *   On existing bundles: run `openspec status --change <slug> --json`; scan sibling active `openspec/changes/*/specs/<capability>/spec.md` (**explicitly excluding `openspec/changes/archive/`**) and emit a non-blocking advisory if another active change modifies the same capability.
+2.  **Critic Review Root-Session Checks** (run in `egm-review` and at the end of `egm-review-loop` Step `2.2` before `2.3`/`2.4`, merged into `critic_report.md` after `[egm-design, egm-style]` return; in degraded semantic-only review skip CLI validation and run the file-only checks below):
+    *   **CLI Validation**: If `>= 1` file exists under `specs/*/spec.md`, run `openspec validate <slug> --type change --no-interactive --json` (Contract C severity mapping); otherwise record `"Zero-delta change — openspec validate skipped"`.
+    *   **Capability Parity (`[Major]`)**: Every kebab-case capability slug listed under `proposal.md` `## Capabilities` must match an existing `specs/<capability>/spec.md` (and vice versa). On zero-delta changes, flag `[Major]` if `proposal.md` `## Capabilities` lists any new/modified capabilities.
+    *   **Base-Spec Delta-Header Existence (`[Blocker]`)**: For each `specs/<capability>/spec.md`, load canonical `openspec/specs/<capability>/spec.md` (if present). Apply `RENAMED` (`FROM:` → `TO:`) pairs first (`FROM:` must exist in base spec; `TO:` must not already exist) to build the post-rename header set, then assert every `MODIFIED` and `REMOVED` `### Requirement:` header exists in that post-rename set (whitespace-trimmed) and every `ADDED` header does not collide with it.
+3.  **Implementation Readiness / Authoring / Resolution `tasks.md` Check** (`full` Change mode only, when `tasks.md` exists):
+    *   Run `openspec instructions apply --change <slug> --json` per Contract C state table (no custom indented-checkbox regex). Merge findings into `implementation_readiness_report.md` during the Implementation Readiness pass (at the end of `egm-review-loop` Step `2.2` before `2.3`/`2.4`, blocking convergence on `state == "blocked"`); halt and repair before handoff in `/egm-draft` Step 6; re-verify in `/egm-resolve` Step 5 whenever `tasks.md` is edited.
+4.  **`ReadOnlyContextFiles` Selective-Read Contract**:
+    *   Bind canonical `openspec/specs/<capability>/spec.md` paths deterministically from existing `openspec/changes/<slug>/specs/<capability>/` directories (when the canonical file exists on disk). Pass paths with no custom block slicer; instruct reviewers to read them selectively (focusing on `MODIFIED`/`REMOVED`/`RENAMED` targets to detect dropped scenarios or contradictions) and emit zero findings against them.
+5.  **Scratch Report Path Rule** (aligned with `docs/harnesses.md` `## Artifact Directory` and `tests/unit/test_harnesses.py`):
+    *   Covers `concepts_brief.md`, `design_draft.md`, `*_report.md`, `goldfish_review_report.md`, and `{YYYY-MM-DD}_DRIFT_REPORT.md` (plus saved Step `1.3` raw URL pages). Never write any scratch artifact inside `openspec/`.
+    *   Resolution order: (1) host harness's native artifact directory or configured `EGM artifact directory: <path>` override (after following symbolic links, subject to the existing outside-working-directory confirmation gate, and only when resolving outside `openspec/`); (2) current working directory (`cwd`) when `cwd` is outside `openspec/`; (3) if `cwd` is inside `openspec/` (or a configured override resolves inside `openspec/`), fall back to `<OPENSPEC_ROOT>/` with the existing outside-working-directory confirmation gate.
+    *   Parent callers (`egm-review`, `egm-review-loop`, `egm-brainstorm`) MUST pass the resolved scratch directory explicitly in every `egm-synthesizer` task (matching `.claude-plugin/agents/synthesizer.md` and `docs/claude.md`).
+
+---
+
+### Target Scope & File Boundary (Implementation Write Allowlist)
+
+Only the **`59` unique repository-relative files** listed below may be created or modified (`15` Create, `44` Modify, `0` Delete). Every new Python, YAML, or Markdown workflow/test file must include the repository's Apache-2.0 copyright header (`Copyright 2026 Google LLC`).
+
+*Unchanged adapter files & packaging guardrails (verified against codebase):* [`adapters/opencode/install.py`](../../adapters/opencode/install.py) already copies `resources/` recursively via `shutil.copytree`, and thin host wrappers under `.claude-plugin/agents/`, `.cursor-plugin/agents/`, and `com.github.copilot/agents/` delegate directly to canonical `agents/*.md` — none require edits. Per `tests/unit/test_harnesses.py` (L248–262) and `tests/unit/test_packaging.py` (L78, L96–99), bundled `skills/*/SKILL.md` and `agents/*.md` edits must **never** write backticked `*` globs under `agents/`, `resources/`, or `references/` (always cite concrete paths such as `resources/formats/resolver.md`), must preserve both Claude and Codex guide links, and must never add relative Markdown links from bundled files to unbundled `docs/designs/**`.
+
+| Delivery Phase | New Files (`Create`) | Modified Files (`Modify`, first touch) | Revisited Files | Cumulative Unique Files |
+| :--- | ---: | ---: | ---: | ---: |
+| **Phase 1** — Format Modules, Packaging, Multi-File Review, Resolution & Drift | 4 | 28 | 0 | 32 |
+| **Phase 2** — OpenSpec Authoring, Live CLI Fixtures, Cross-Platform CI & Docs | 11 | 16 | 1 | 59 |
+| **Total** | **15** | **44** | — | **59** |
+
+#### Phase 1 — Format Modules, Packaging, Multi-File Review, Resolution & Drift (`4` Create, `28` Modify)
+
+1.  **`resources/formats/resolver.md`** (**Create** — Phase 1)
+    *   **Type / Scope**: Shared Cross-Format Resolver Descriptor (Markdown)
+    *   **Proposed Changes**: Define the trusted host/distribution Format Module extension hook (Priority 0 — trusted host/distribution rules only, never untrusted repository files), the 3-step built-in format resolution order (explicit target path / user-stated format → directory markers `openspec/` vs. `docs/designs/` → greenfield/hybrid single-select gate with `classic` first and no `(Recommended)` prefixes), `<OPENSPEC_ROOT>` discovery, and the reject-first 5-row Contract B path classification table.
+2.  **`resources/formats/classic.md`** (**Create** — Phase 1)
+    *   **Type / Scope**: Classic Format Module Descriptor (Markdown)
+    *   **Proposed Changes**: Define the `7` mandatory H2 sections (`## Identity`, `## Detection Markers`, `## Stage Artifacts`, `## Review Scope Mapping`, `## Validation Commands`, `## Write Boundary`, `## Drift Scope`): `name: classic`, `cli_required: false`; markers (`docs/designs/*.md`, standalone `.md` outside `openspec/`); stage artifacts (`concepts_brief.md` optionally published as RFC to `docs/designs/<feature>.md`, scratch `design_draft.md`, finalized single-file `docs/designs/<feature>.md` with `## Detailed Implementation Plan` separator and `*Drafted with EGM*` footer); line-split `FeatureRange`/`DetailedRange` with `stage7_structural: enabled`; no CLI validation; prompt-enforced write boundary on the target `.md` file (plus `docs/designs/SITEMAP.md` if present during `/egm-draft` Step 6); drift scope on `docs/designs/` (skipping `README.md`/`SITEMAP.md`) plus directory `README.md` contracts.
+3.  **`resources/formats/openspec.md`** (**Create** — Phase 1)
+    *   **Type / Scope**: OpenSpec Change-Mode Format Module Descriptor (Markdown)
+    *   **Proposed Changes**: Use the identical `7` H2 section headings as `classic.md`: `## Identity` (`name: openspec`, `mode: change`, `profiles: [lite, full]`, `cli_required: true`, `min_cli_version: 1.2.0`), `## Detection Markers` (points to `resolver.md` Contract B for `openspec/changes/<slug>/`), `## Stage Artifacts` (brainstorm single-file `proposal.md` with temporary `## Alternatives & Risks`; draft migrating trade-offs into `design.md`'s `## Decisions` & `## Risks / Trade-offs` and removing temporary section; `lite` vs. `full`; no `*Drafted with EGM*`), `## Review Scope Mapping` (`stage7_structural: skip`, stage-to-scope table, `Target Standard` bindings, selective-read `ReadOnlyContextFiles`), `## Validation Commands` (Contracts A, C, and D verbatim), `## Write Boundary` (prompt-enforced boundary limited to `openspec/changes/<slug>/{proposal.md, design.md, tasks.md, specs/<capability>/spec.md}`, excluding `.openspec.yaml`), and `## Drift Scope` (CLI-free sequential audit of canonical `openspec/specs/<capability>/spec.md`, `in-flight` tagging from active `openspec/changes/<slug>/specs/<capability>/` folder presence excluding `archive/`, full relative headings).
+4.  **`tests/unit/test_format_modules.py`** (**Create** — Phase 1; **Modify** — Phase 2)
+    *   **Type / Scope**: Python Unit Test (`pytest`, Linux + `windows-2025`, zero `os.symlink`)
+    *   **Proposed Changes**:
+        *   *Phase 1 (no Node/`openspec` required)*: Verify `resources/formats/resolver.md` exists, documents the trusted host/distribution Format Module extension hook, references `classic.md` and `openspec.md`, and lists `Classic` before `OpenSpec` with zero `(Recommended)` prefixes; verify `classic.md` and `openspec.md` define all `7` mandatory H2 headings (`## Identity`, `## Detection Markers`, `## Stage Artifacts`, `## Review Scope Mapping`, `## Validation Commands`, `## Write Boundary`, `## Drift Scope`); verify all three descriptors appear in `scripts/pack_plugin.py` `REQUIRED_SHARED`; verify `agents/style.md` contains all structured-syntax guard tokens (`ADDED`, `MODIFIED`, `REMOVED`, `RENAMED`, `SHALL`, `SHALL NOT`, `MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`, `Requirement:`, `Scenario:`, `GIVEN`, `WHEN`, `THEN`, `AND`, `FROM:`, `TO:`, `- [ ]`, `- [x]`, `- [X]`, `REQ-0001`, `{#`, `<!--`); verify `agents/*.md` contain zero literal `openspec/` or `proposal.md` coupling; verify `egm-review`, `egm-resolve`, and `egm-drift-report` (plus `egm-brainstorm` and `egm-draft` in Phase 2) delegate via `resources/formats/resolver.md`.
+        *   *Phase 2 (live CLI fixture tests)*: Add `@pytest.mark.skipif(shutil.which("openspec") is None and os.environ.get("EGM_REQUIRE_OPENSPEC_CLI") != "1", reason="openspec CLI not installed on PATH")` tests using `subprocess.run([shutil.which("openspec"), ...], shell=False, env={..., "OPENSPEC_TELEMETRY": "0", "NO_COLOR": "1"})`. Assemble `change_lite`, `change_full` (copying `change_lite/openspec/` into `tmp_path`, renaming `sample-lite` → `sample-full`, and copying `tests/fixtures/openspec/change_full/tasks.md`), and `invalid_delta` (copying `change_lite/openspec/` into `tmp_path`, renaming `sample-lite` → `bad-delta`, and replacing `specs/demo/spec.md` with `tests/fixtures/openspec/invalid_delta/spec.md`). Assert `openspec validate <slug> --type change --no-interactive --json` passes (`exit 0`, `valid == True`) on `sample-lite` and `sample-full`, fails (`exit 1`, `valid == False`) on `bad-delta`, and `openspec instructions apply --change sample-full --json` reports `state == "ready"` and `progress.total >= 1`.
+5.  **`resources/README.md`** (**Modify** — Phase 1) — Add individual file links for `formats/resolver.md`, `formats/classic.md`, and `formats/openspec.md` (matching the existing per-file link style in `resources/README.md` L7–L12).
+6.  **`scripts/pack_plugin.py`** (**Modify** — Phase 1) — Add `"resources/formats/*.md"` to `SHARED` and `"resources/formats/resolver.md"`, `"resources/formats/classic.md"`, `"resources/formats/openspec.md"` to `REQUIRED_SHARED`.
+7.  **`tests/unit/test_packaging.py`** (**Modify** — Phase 1) — Assert `resources/formats/resolver.md`, `resources/formats/classic.md`, and `resources/formats/openspec.md` are present in both `claude` and `openai` ZIP archives, seed synthetic `tests/fixtures/openspec/change_lite/openspec/config.yaml` and `tests/integration/openspec-ci/package.json` entries in `test_runtime_bundle_is_complete_and_reproducible` so exclusion assertions are non-vacuous in Phase 1, and cover the three descriptors in `test_incomplete_source_fails_before_output`.
+8.  **`.windsurf/rules/egm.md`** (**Modify** — Phase 1) — Update `# EGM Routing and Isolation Contract (Experimental)` to reference `resources/formats/resolver.md` and note that `openspec` CLI commands run only in the parent Elephant session.
+9.  **`agents/codebase_details.md`** (**Modify** — Phase 1) — Under `### IF Mode: REVIEW (Document Audit)` and `# Output Format`, generalize to `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (`RelativeRoot` = repo root), instruct selective read with zero findings on `ReadOnlyContextFiles`, and standardize `Affected Scope: <repo-relative-path> (lines X-Y, <section>)`.
+10. **`agents/comprehension.md`** (**Modify** — Phase 1) — Same `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` generalization under `### IF Mode: REVIEW (Document Audit)` and `# Output Format` (paraphrasing across all `ActiveScopeFiles`, zero codebase context, selective read of `ReadOnlyContextFiles`).
+11. **`agents/design_critic.md`** (**Modify** — Phase 1) — Same generalization under `### IF Mode: REVIEW (Document Audit)` and `# Output Format`, noting that semantic criteria in `Target Standard` may be satisfied across the combined `ActiveScopeFiles`.
+12. **`agents/implementation_readiness.md`** (**Modify** — Phase 1) — Same generalization under `### IF Mode: REVIEW (Document Audit)` and `# Output Format`.
+13. **`agents/inventive_catalyst.md`** (**Modify** — Phase 1) — Under `## IF Mode: REVIEW (Document Audit - Step 5 Initial Strategic Review)` and `## Mode: REVIEW Output`, generalize to `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` evaluating combined `ActiveScopeFiles` and citing `<repo-relative-path>`.
+14. **`agents/structural.md`** (**Modify** — Phase 1) — Under `### IF Mode: REVIEW (Document Audit)` and `# Output Format`, adopt the uniform `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` caller interface and `<repo-relative-path>` citation format so `classic` callers use the identical invocation signature across all 8 personas.
+15. **`agents/style.md`** (**Modify** — Phase 1) — Under `### IF Mode: REVIEW (Document Audit)` and `# Output Format`, apply the `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` contract (never auditing `ReadOnlyContextFiles`). Under `### Audit Vectors:`, append the 2-sentence format-neutral guard preserving exact structured headings (`ADDED`/`MODIFIED`/`REMOVED`/`RENAMED Requirements`, `### Requirement:`, `#### Scenario:`), explicit requirement identifier prefixes and heading anchors (`REQ-0001`, `{#anchor}`), `FROM:`/`TO:` rename lines, opening-line RFC-2119 keyword placement (`SHALL`, `SHALL NOT`, `MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`), bulleted `GIVEN`/`WHEN`/`THEN`/`AND` scenario steps, Markdown task checkboxes (`- [ ]`, `- [x]`, `- [X]`), HTML metadata or directive comments (`<!-- ... -->`), and fenced non-prose specification, contract, or diagram blocks.
+16. **`agents/synthesizer.md`** (**Modify** — Phase 1) — Under `## IF Mode: REVIEW (Document Audit)` and `# Output Format`, generalize caller parameters to `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)`, specify multi-file `**Target:**` header listing bundle root and each repo-relative active path, preserve `<repo-relative-path>` in deduplication keys, drop any leaked finding targeting `ReadOnlyContextFiles`, and leave `BRAINSTORM` mode unchanged (scratch `concepts_brief.md`).
+17. **`agents/zoom_out.md`** (**Modify** — Phase 1) — Same `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` generalization under `### IF Mode: REVIEW (Document Audit)` and `# Output Format`.
+18. **`skills/egm-review/SKILL.md`** (**Modify** — Phase 1; **must stay `<= 24,000` bytes body**) — Delegate all format-specific procedures by concise pointer to `resources/formats/resolver.md`, `resources/formats/classic.md`, and `resources/formats/openspec.md` (preserving Claude/Codex guide links, zero backticked `*` globs, and moving classic line-split routing out to `classic.md` so body stays well below `24,000` bytes). Update `## Execution Constraints & Delegation`, `## Inputs`, `### Step 1: Intake & Setup` (including Step `1.3` multi-file `Linked Files` scanning across `ActiveScopeFiles` with raw URL saves per Contract D.5), `### Step 2: Curated Pipeline Preset Selection`, `### Step 3: Semantic Split Discovery`, `### Stage Specifications (Stages 5-9)`, `### Subflow: Uninterrupted Full Flow` (including flat-swarm fallback), and `### Interactive Checkpoint Gates & Pause/Resume Protocol` (omitting `egm-resolve` remediation option in degraded semantic-only mode): pass `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` and resolved scratch directory across both direct-dispatch and `egm-review-loop`/`egm-synthesizer` invocations, filter `egm-structural` when `stage7_structural: skip`, merge Contract D Critic Review and Implementation Readiness root-session checks into `critic_report.md` / `implementation_readiness_report.md`, and skip the Implementation Readiness pass cleanly when `DetailedScope` is empty (`lite`).
+19. **`skills/egm-review/TEST.md`** (**Modify** — Phase 1) — Add test scenarios for Change mode (`lite` skipping Implementation Readiness review, `full` with `instructions apply`, zero-delta skipping `openspec validate`, `RENAMED`+`MODIFIED` parity, missing-CLI semantic-only review banner, `archive/**` and `openspec/specs/**` rejection, and `classic` parity).
+20. **`skills/egm-review/test_scenarios.yaml`** (**Modify** — Phase 1) — Add scenarios (`scenario_id`, `eval_type`, `turns` matching [`test_scenario_coverage.py`](../../tests/unit/test_scenario_coverage.py)) covering `TEST.md` additions.
+21. **`skills/egm-review-loop/SKILL.md`** (**Modify** — Phase 1) — Preserve existing `disable-model-invocation: true` frontmatter and manual-invocation support (`### Step 1: Intake & Configuration UX` and `### Step 3: Output Boundary & Final Checkpoint`). Update `## Inputs`, `### Step 1: Intake & Configuration UX`, and `### Step 2: The Sharpening Loop (Iterative Cycle)` (`2.1` multi-file refresh, `2.2` Synthesizer & Direct Dispatch passing `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` and resolved scratch dir while filtering `egm-structural` before dispatch, running active descriptor Critic Review / Implementation Readiness deterministic checks at the end of `2.2`, `2.3` multi-file `egm-resolve` handoff bypassed in degraded semantic-only mode, and `2.4` preventing convergence while non-contestable CLI `ERROR` or `blocked` findings remain).
+22. **`skills/egm-review-loop/TEST.md`** (**Modify** — Phase 1) — Add multi-file scope propagation and `stage7_structural: skip` tests.
+23. **`skills/egm-review-loop/test_scenarios.yaml`** (**Modify** — Phase 1) — Add scenarios (`scenario_id`, `eval_type`, `turns`) matching `TEST.md`.
+24. **`skills/egm-resolve/SKILL.md`** (**Modify** — Phase 1) — Under `## Inputs`, `### Step 1: Intake Validation & Gather Context`, `### Step 2: Evaluate & Categorize`, `### Step 3: Report Fixes`, `### Step 4: Interactive Resolution Gate`, and `### Step 5: Post-Resolution Synchronization & Exit`: load `resources/formats/resolver.md`, `resources/formats/classic.md`, and `resources/formats/openspec.md`; generalize `TargetFile`/`LineRange` to `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)`; run Step 1 preflight (halt on missing shell/CLI per Contract A); mark CLI `ERROR` and Implementation Readiness `instructions apply` `state == "blocked"` non-contestable (`PROPOSE FIX` mandatory) while keeping `WARNING`/`INFO` contestable; update Step 3 `goldfish_review_report.md` header (`**Target:**` multi-file list), per-file `Location:` citations, and Contract D.5 scratch output path; fetch `openspec instructions specs --change <slug> --json` when editing `specs/` during `PROPOSE FIX`; route normative base-spec clarifications to `MODIFIED` deltas under `changes/<slug>/specs/`; keep `FeatureScope` read-only during Implementation Readiness resolution; enforce the prompt-enforced write boundary (`proposal.md`, `design.md`, `tasks.md`, `specs/<capability>/spec.md`, excluding `.openspec.yaml`, validating `<capability>` if newly created); in Step 5 re-run `openspec validate <slug> --type change --no-interactive --json` (only if `>= 1` delta file exists) and `openspec instructions apply --change <slug> --json` (if `tasks.md` was modified), halting with raw diagnostics if unfixed `ERROR`s or `blocked` states remain.
+25. **`skills/egm-resolve/TEST.md`** (**Modify** — Phase 1) — Add Change-mode write-boundary, `.openspec.yaml` exclusion, non-contestable `ERROR` vs. contestable `WARNING`, zero-delta skip, and base-spec `MODIFIED` delta routing tests.
+26. **`skills/egm-resolve/test_scenarios.yaml`** (**Modify** — Phase 1) — Add scenarios (`scenario_id`, `eval_type`, `turns`) matching `TEST.md`.
+27. **`skills/egm-drift-report/SKILL.md`** (**Modify** — Phase 1) — Load `resources/formats/resolver.md`, `resources/formats/classic.md`, and `resources/formats/openspec.md` (zero CLI dependency) and update Steps 2, 3, and 5: for zero-argument runs auto-select `docs/designs/` or `openspec/specs/` or present a single-select choice (`Audit docs/designs/`, `Audit openspec/specs/`, `Audit both`) in hybrid repos; reject `openspec/changes/archive/**`; audit canonical `openspec/specs/<capability>/spec.md` sequentially in the active session (aligned with `.windsurf/rules/egm.md`); inspect active `openspec/changes/<slug>/specs/<capability>/` folder presence (excluding `archive/`) read-only solely to tag overlapping capabilities `in-flight (openspec/changes/<slug>/)`; allow auditing an explicit single active `openspec/changes/<slug>/` if passed directly; write `{YYYY-MM-DD}_DRIFT_REPORT.md` per Contract D.5 (never inside `openspec/`); use full relative path headings; and suppress symbol-level reverse-coverage prompts on behavioral specs.
+28. **`skills/egm-drift-report/TEST.md`** (**Modify** — Phase 1) — Add `classic`, canonical `openspec/specs/`, hybrid gate, `in-flight` folder-presence tagging, and `archive/**` rejection tests.
+29. **`skills/egm-drift-report/test_scenarios.yaml`** (**Modify** — Phase 1) — Add CLI-free drift scenarios (`scenario_id`, `eval_type`, `turns`) matching `TEST.md`.
+30. **`docs/designs/review.md`** (**Modify** — Phase 1) — Update ``## Review Pipeline Architecture (`/egm-review`)``, ``## Document Standards & Rubrics (`resources/document_standards/`)``, ``## The Interactive Resolution Engine (`egm-resolve`)``, and `## Implementation Files` for Format Module routing, multi-file scopes, degraded semantic-only review, and Change-mode write boundaries.
+31. **`docs/designs/drift_report.md`** (**Modify** — Phase 1) — Update `## Overview`, `## System Architecture & Workflow`, `### Execution Protocol` (including Contract D.5 non-`openspec/` placement of `{YYYY-MM-DD}_DRIFT_REPORT.md` and `in-flight` tagging), and `## Implementation Files` (referencing updated `TEST.md` / `test_scenarios.yaml` coverage).
+32. **`docs/designs/synthesizer.md`** (**Modify** — Phase 1) — Update `## System Architecture & Dataflow`, ``### 1. `Mode: REVIEW` (Document Audit)``, `## Inter-Agent Communication Contract` (reconciling `LineRange`, `GoldfishContext`, resolved scratch directory parameter, and repo-relative path forms), and `## Implementation Files` for `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` and multi-file `**Target:**` headers.
+
+#### Phase 2 — OpenSpec Authoring, Live CLI Fixtures, Cross-Platform CI & Docs (`11` Create, `16` New Modify + `1` Revisited)
+
+33. **`tests/fixtures/openspec/change_lite/openspec/config.yaml`** (**Create** — Phase 2) — Minimal `schema: spec-driven` config.
+34. **`tests/fixtures/openspec/change_lite/openspec/changes/sample-lite/.openspec.yaml`** (**Create** — Phase 2) — Change metadata (`schema: spec-driven`).
+35. **`tests/fixtures/openspec/change_lite/openspec/changes/sample-lite/proposal.md`** (**Create** — Phase 2) — Valid proposal (`## Why`, `## What Changes`, `## Capabilities`, `## Impact`).
+36. **`tests/fixtures/openspec/change_lite/openspec/changes/sample-lite/design.md`** (**Create** — Phase 2) — Concise decisions-only `design.md` (`## Context`, `## Goals / Non-Goals`, `## Decisions`, `## Risks / Trade-offs`, no `tasks.md`).
+37. **`tests/fixtures/openspec/change_lite/openspec/changes/sample-lite/specs/demo/spec.md`** (**Create** — Phase 2) — Valid `## ADDED Requirements` delta with opening-line `SHALL` and one `#### Scenario:`.
+38. **`tests/fixtures/openspec/change_full/tasks.md`** (**Create** — Phase 2) — Valid column-0 `- [ ] 1.1` tasks overlay assembled onto a copy of `change_lite` in `tmp_path` (`changes/sample-full/tasks.md`).
+39. **`tests/fixtures/openspec/invalid_delta/spec.md`** (**Create** — Phase 2) — Deliberately invalid delta overlay (missing `SHALL`/`MUST` and missing `#### Scenario:`) assembled onto a copy of `change_lite` in `tmp_path` (`changes/bad-delta/specs/demo/spec.md`).
+40. **`.github/workflows/openspec-fixtures.yml`** (**Create** — Phase 2) — Path-filtered workflow (`pull_request` + `push: branches: [main]` on `resources/formats/**`, `skills/**`, `tests/fixtures/openspec/**`, `tests/integration/openspec-ci/**`, `tests/unit/test_format_modules.py`, `pyproject.toml`, and itself; plus `workflow_dispatch` with optional `openspec_version` input `pinned` [default] or `latest` to test `> 1.2.0` on demand). Uses `permissions: contents: read`, `concurrency:` matching `tests.yml`, `strategy: fail-fast: false` with `matrix: os: [ubuntu-24.04, windows-2025]`, `timeout-minutes: 10`, SHA-pinned `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (`persist-credentials: false`), `actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` (`python-version: '3.12'`), and `actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1` (`node-version: '22'`). Installs `pytest` via `python -m pip install --upgrade "pip>=25.1"` and `python -m pip install --group test`, installs pinned `openspec` via `npm ci --ignore-scripts` in `tests/integration/openspec-ci/` (or `@fission-ai/openspec@latest` on `workflow_dispatch` `latest`), appends the OS-native absolute `node_modules/.bin` path to `GITHUB_PATH` in a dedicated preceding Python step, and runs `python -m pytest tests/unit/test_format_modules.py -v` with `EGM_REQUIRE_OPENSPEC_CLI=1`, `OPENSPEC_TELEMETRY=0`, `NO_COLOR=1`. Keeps `.github/workflows/tests.yml` free of Node.js and `openspec`.
+41. **`tests/integration/openspec-ci/.gitignore`** (**Create** — Phase 2) — Ignores `node_modules/` (mirrors `tests/integration/opencode-ci/.gitignore`).
+42. **`tests/integration/openspec-ci/package.json`** (**Create** — Phase 2) — Dev-only CI manifest with `"private": true` and exact `"@fission-ai/openspec": "1.2.0"` (never copied by `scripts/pack_plugin.py`).
+43. **`tests/integration/openspec-ci/package-lock.json`** (**Create** — Phase 2) — Integrity-pinned npm `lockfileVersion: 3` (`sha512`) generated via `npm install --package-lock-only --ignore-scripts`.
+44. **`skills/egm-brainstorm/SKILL.md`** (**Modify** — Phase 2) — Align `## Execution Constraints` Item 1, `### Step 2` Item 4 (pass resolved scratch dir to `egm-synthesizer`), `concepts_brief.md` template comments, and `### Step 4: Finalize & Handoff` with Contract D.5 scratch paths (never writing inside `openspec/`). Keep Steps 1–3 and Step 4 Options 2–3 free of CLI calls. Under Step 4 Option 0/1 handoff, retain `classic` as the in-skill default baseline and delegate non-`classic` formats cleanly via `resources/formats/resolver.md` to the active Format Module's `## Stage Artifacts`, `## Validation Commands`, and `## Write Boundary` (so OpenSpec Change-mode steps live canonically in `resources/formats/openspec.md` and host-registered Format Modules plug in without prompt overrides).
+45. **`skills/egm-brainstorm/TEST.md`** (**Modify** — Phase 2) — Add Step 4 handoff tests for `classic`, OpenSpec Change mode (single-file `proposal.md` + temporary `## Alternatives & Risks`, pre-mutation schema abort leaving no orphan folder, collision prompt, and acknowledged missing-CLI fallback to `classic`).
+46. **`skills/egm-brainstorm/test_scenarios.yaml`** (**Modify** — Phase 2) — Add scenarios (`scenario_id`, `eval_type`, `turns`) matching `TEST.md`.
+47. **`skills/egm-draft/SKILL.md`** (**Modify** — Phase 2) — Update `## Execution Constraints` (qualifying Constraint 1 so a non-`classic` active Format Module overrides classic-only `*Drafted with EGM*` / `references/design_doc.md`, and updating Constraint 2 to enforce Contract D.5 for `design_draft.md` while allowing active Format Module stage writes inside its write boundary), `## Inputs` (accept format-specific bundle targets alongside predecessor briefs), `### Section Approval Gate (Steps 2–5)` (gate per section in `classic` or per artifact stage defined by the active Format Module), and Steps 1–6: retain `classic` single-file authoring as the readable in-skill default baseline (preserving single-file eval parity and staying well below the `24,000`-byte body cap) while delegating format detection, preflight, stage authoring, trade-off migration, indexing/footer overrides, and Step 6 validation cleanly through `resources/formats/resolver.md` to the active Format Module (`resources/formats/openspec.md` or any trusted host-registered descriptor).
+48. **`skills/egm-draft/TEST.md`** (**Modify** — Phase 2) — Add tests for Change mode (`lite` vs. `full`, resume, zero-delta refactor, `proposal.md` → `design.md` trade-off migration, pre-mutation schema abort, acknowledged new-feature fallback to `classic`, and `classic` parity).
+49. **`skills/egm-draft/test_scenarios.yaml`** (**Modify** — Phase 2) — Add scenarios (`scenario_id`, `eval_type`, `turns`) matching `TEST.md`.
+50. **`docs/designs/brainstorm.md`** (**Modify** — Phase 2) — Update `## System Architecture & Workflow` sequence diagram, ``### 3. Step 3: Synthesis into `concepts_brief.md` `` (Contract D.5 scratch path), `### 4. Step 4: Iterative Refinement & Handoff`, and `## Implementation Files & Referenced Components`.
+51. **`docs/designs/draft.md`** (**Modify** — Phase 2) — Update `## Overview`, `## Design Principles`, `## System Architecture & Workflow`, ``## The Drafting Protocol (`/egm-draft`)``, `## Semantic Boundary Discovery`, `## Provenance Watermarking` (`classic`-only), and `## Implementation Files`.
+52. **`docs/designs/architecture.md`** (**Modify** — Phase 2) — Update `## Design Principles`, `## System Architecture & Component Model` (adding `resources/formats/`), `## End-to-End Lifecycle & Dataflow` (`Phase 1`–`Phase 5` artifact paths and write boundaries), and `## Artifact-First UX Protocol`.
+53. **`docs/designs/README.md`** (**Modify** — Phase 2) — Update the `openspec.md` index entry once implemented.
+54. **`docs/harnesses.md`** (**Modify** — Phase 2) — Update `## Manifests` and `## Delegation` (generalizing `resources/document_standards/` references to include `resources/formats/`), `## Artifact Directory` (adding `openspec/` alongside `docs/designs/` and Contract D.5's never-inside-`openspec/` rule while **preserving verbatim** all six tested confirmation phrases checked by `tests/unit/test_harnesses.py:265–284`), and `## Support Status & Contributing Other Harnesses` (documenting shell + `PATH` `openspec >= 1.2.0` requirement, shell-less profiles such as experimental `com.github.copilot/agents/egm.agent.md`, acknowledged `classic` fallback, semantic-only `/egm-review`, and CLI-free `/egm-drift-report`).
+55. **`docs/privacy.md`** (**Modify** — Phase 2) — Under `## Processing and external services`, broaden local-command framing beyond Bootstrap to include optional `openspec` CLI invocations and document `OPENSPEC_TELEMETRY=0` (disabling OpenSpec's documented telemetry) and `NO_COLOR=1` (plain output formatting).
+56. **`docs/getting_started.md`** (**Modify** — Phase 2) — Document optional OpenSpec Change mode (`lite`/`full`) alongside `classic` single-file designs under `## Main Workflow` and `## Drift Detection`.
+57. **`docs/index.md`** (**Modify** — Phase 2) — Update `## Find the right document` (L10) to mention OpenSpec Change bundles alongside `docs/designs/`, and link `../resources/README.md` (or `../resources/formats/resolver.md`) under `## Documentation & Guides` (always concrete `.md` targets, never bare directories).
+58. **`docs/faq.md`** (**Modify** — Phase 2) — Align existing workflow answers (L11–L21) with optional OpenSpec Change bundles (`lite` omitting `tasks.md`) and add concise Q&A covering OpenSpec CLI requirement, why `classic` stays default, and missing-CLI fallback behavior.
+59. **`README.md`** (**Modify** — Phase 2) — Note optional OpenSpec Change-mode support alongside `classic` single-file design docs under `## How it works` / `## Learn more`.
+
+*(Revisited in Phase 2: Item 4 `tests/unit/test_format_modules.py`.)*
+
+*(Exact deduplicated totals: **15 `Create`** [items 1–4, 33–43] + **44 `Modify`** [items 5–32, 44–59] = **59 unique repository-relative files**, `0 Delete`.)*
+
+---
+
+### Verification Plan
+
+Run at the end of **both** Phase 1 and Phase 2 from the repository root (matching [`.github/workflows/tests.yml`](../../.github/workflows/tests.yml)):
+
+*   **Python Unit Tests (no Node.js or `openspec` binary required; `ubuntu-24.04` & `windows-2025`)**:
+    ```bash
+    python -m pytest tests/unit
+    ```
+    Covers `test_format_modules.py` (static assertions), `test_skill_load_limits.py` (every `skills/*/SKILL.md` body `<= 24,000` bytes), `test_packaging.py` (reproducible Claude + OpenAI ZIPs bundling `resources/formats/{resolver,classic,openspec}.md`), `test_harnesses.py`, `test_link_integrity.py`, `test_markdown_tables.py`, `test_scenario_coverage.py`, `test_style_and_boundaries.py`, and `test_frontmatter.py`.
+*   **Live OpenSpec CLI Fixture Verification** (Phase 2 — automated on `ubuntu-24.04` & `windows-2025` in `.github/workflows/openspec-fixtures.yml`, or locally when `@fission-ai/openspec >= 1.2.0` is on `PATH`):
+    ```bash
+    openspec --version
+    EGM_REQUIRE_OPENSPEC_CLI=1 OPENSPEC_TELEMETRY=0 NO_COLOR=1 python -m pytest tests/unit/test_format_modules.py -v
+    ```
+    Confirm zero tests report `SKIPPED`, `sample-lite` and `sample-full` pass `openspec validate --type change`, `sample-full` passes `openspec instructions apply` (`state == "ready"`, `progress.total >= 1`), and `bad-delta` fails validation (`exit 1`, `valid == False`).
+*   **Static Linting & Optional Workflow Check**:
+    ```bash
+    ruff check .
+    # Optional locally if actionlint is installed (runs automatically in .github/workflows/tests.yml):
+    command -v actionlint >/dev/null && actionlint -color
+    ```
+*   **Site & Docs Validation** (Phase 2, whenever `docs/` or `README.md` changes):
+    ```bash
+    TMP_DIR="${RUNNER_TEMP:-$(mktemp -d)}"
+    npm --prefix site ci
+    npm --prefix site test
+    npm --prefix site run check
+    ASTRO_TELEMETRY_DISABLED=1 PUBLIC_GA_MEASUREMENT_ID='' npm --prefix site run build
+    cp site/dist/index.html "$TMP_DIR/egm-without-analytics.html"
+    ASTRO_TELEMETRY_DISABLED=1 PUBLIC_GA_MEASUREMENT_ID=G-TEST npm --prefix site run build
+    npm --prefix site run check:docs
+    npm --prefix site run test:browser -- "$TMP_DIR/egm-without-analytics.html"
+    ```
+*   **Packaging Smoke Test** (Phase 1):
+    ```bash
+    TMP_DIR="${RUNNER_TEMP:-$(mktemp -d)}"
+    python scripts/pack_plugin.py --target claude --output "$TMP_DIR/pack-test"
+    python scripts/pack_plugin.py --target openai --output "$TMP_DIR/pack-test"
+    ```
+    Verify `resources/formats/{resolver,classic,openspec}.md` appear inside both generated ZIP archives and `tests/fixtures/openspec/` / `tests/integration/openspec-ci/` do not.
+*   **Manual End-to-End Trial** (Phase 2 completion): Execute CUJ 1 (`change_lite`), CUJ 2 (`change_full`), CUJ 3 (`classic` + acknowledged fallback + semantic-only review banner), and CUJ 4 (hybrid drift) against sample repositories; confirm zero `egm-style` syntax regressions and zero writes outside the active bundle's prompt-enforced write boundary.
+
+--------------------------------------------------------------------------------
+
+<!-- Provenance: Indicates initial structural drafting via EGM. -->
+
+*Drafted with EGM*
