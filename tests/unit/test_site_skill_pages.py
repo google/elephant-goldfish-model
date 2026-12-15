@@ -67,9 +67,19 @@ def _prose(name: str) -> str:
   return FENCE_RE.sub("", FRONTMATTER_RE.sub("", _page(name), count=1))
 
 
+def _invokes(fence: str, command: str) -> bool:
+  """Return whether a fence runs `command` as a whole slash command.
+
+  A longer command that starts with the same text, such as /egm-review-loop for
+  /egm-review, or a path segment such as skills/egm/, is not an invocation.
+  """
+  pattern = rf"(?<![\w/-]){re.escape(command)}(?![\w-])"
+  return re.search(pattern, fence) is not None
+
+
 def _example_fence(name: str, command: str) -> str | None:
   for fence in FENCE_RE.findall(_page(name)):
-    if command in fence:
+    if _invokes(fence, command):
       return fence
   return None
 
@@ -126,3 +136,21 @@ def test_page_prose_names_documented_artifacts(name: str) -> None:
       f" skills/{name}/SKILL.md does not document:"
       f" {sorted(mentioned - documented)}"
   )
+
+
+@pytest.mark.parametrize(
+    ("fence", "command", "expected"),
+    [
+        ("/egm-review run the loop", "/egm-review", True),
+        ("> /egm-review\n", "/egm-review", True),
+        ("/egm-review-loop run the loop", "/egm-review", False),
+        ("/egm-review_extra", "/egm-review", False),
+        ("see skills/egm/SKILL.md", "/egm", False),
+        ("/egm-review", "/egm", False),
+        ("/egm look at this", "/egm", True),
+    ],
+)
+def test_invokes_needs_a_command_boundary(
+    fence: str, command: str, expected: bool
+) -> None:
+  assert _invokes(fence, command) is expected
