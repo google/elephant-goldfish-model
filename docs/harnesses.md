@@ -151,6 +151,7 @@ allows.
 | ChatGPT | Prompt only: a general-purpose agent reads the persona |
 | omp | Unverified: the personas register as native `task` agents, but whether omp limits their tools the way the Claude adapters do is unverified ([#186](https://github.com/google/elephant-goldfish-model/issues/186)) |
 | Muse | Prompt only: agent tool projections are unsupported (see the [Muse guide](https://github.com/google/elephant-goldfish-model/blob/main/docs/muse.md#fresh-context-reviewers)) |
+| ZCode | Unverified: the report says the ten agents register as named subagent types, but whether ZCode limits their tools is unverified ([#368](https://github.com/google/elephant-goldfish-model/issues/368)) |
 
 The table covers the built-in reviewer personas. On these hosts, reviewers that
 `egm-lite` starts, `egm-review-loop` reviewers loaded from a custom path, and
