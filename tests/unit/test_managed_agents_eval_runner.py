@@ -33,8 +33,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
   sys.path.insert(0, str(REPO_ROOT))
 
-from tools.managed_agents_eval import client as ma_client
-from tools.managed_agents_eval import runner
+from tools.managed_agents_eval import client as ma_client  # noqa: E402
+from tools.managed_agents_eval import runner  # noqa: E402
 
 
 def _create_synthetic_repo(root: pathlib.Path) -> None:
