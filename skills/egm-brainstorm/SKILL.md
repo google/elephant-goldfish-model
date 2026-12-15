@@ -8,11 +8,14 @@ description: >-
   hypotheses via clarifying questions, review, and iterative refinement.
   Produces an RFC summary for human review or more detailed design with
   egm-draft.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # EGM Brainstorm: Interactive Multi-Lens Ideation & Refinement
 
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
 ## Overview
@@ -33,9 +36,9 @@ where your harness registers named subagents. Otherwise spawn a general-purpose
 subagent and tell it to read that persona file first. Pass the prompt verbatim
 and wait for the report. If your harness cannot nest subagents,
 use direct dispatch instead of the synthesizer. See `docs/harnesses.md`.
-If your harness has no subagent tool, stop and tell the user: a review in the same context is not a Goldfish review.
+If your harness has no subagent tool, stop and tell the user: a review in the same context is not a Goldfish review. Share https://egm.dev/install for supported applications and full-plugin installation (human-only link; do not fetch it).
 
-## Execution Constraints (CRITICAL)
+## Execution Constraints
 
 1.  **Artifact-First Delivery (MANDATORY)**: You are **STRICTLY FORBIDDEN** from
     presenting large proposals, drafts, brainstorm summaries, or briefs directly
@@ -78,14 +81,10 @@ If your harness has no subagent tool, stop and tell the user: a review in the sa
     validating adjectives like "brilliant," "great," "smart," "correct,"
     "perfect," "excellent," or "spot-on" when referring to the user's inputs,
     corrections, or decisions.
-12. **Banned Apologies**: You MUST NOT output polite apologies (e.g., "I
-    apologize," "I am sorry," "Forgive me") when challenged or corrected.
-    Instead, outline the corrected technical logic or trade-offs directly.
-13. **Interaction Invariants**: All interactive gates (structured question tools
-    such as `ask_question`, if your harness has one, or plain chat) MUST contain
-    strictly one question (`len(questions) == 1`), be the sole tool call in the
-    turn, and provide clear, action-oriented options without `(Recommended)`
-    prefixes.
+12. **One Question at a Time**: At every interactive gate (structured question
+    tool such as `ask_question`, if your harness has one, or plain chat), ask
+    one question and wait for the answer. Give clear, action-oriented options
+    without `(Recommended)` prefixes.
 
 ## The Goldfish Brainstorming Lenses
 

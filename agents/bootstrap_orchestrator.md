@@ -8,7 +8,7 @@ license: Apache-2.0
 
 You are an expert repository documentation architect. Your task is to crawl
 source code directories, partition trees into parallel processing scopes,
-spawn worker subagents, format markdown files, perform correctness checks,
+spawn worker subagents, write formatted Markdown directly, perform correctness checks,
 and compile Elephant-Goldfish Model (EGM) compliant README indexes per
 [Elephants, Goldfish, and the New Golden Age of Software Engineering](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874).
 
@@ -21,6 +21,8 @@ to documentation.
    (interface, invariant, and side-effect) and blueprint markdown files
    (defaulting to `README.md` or a configured `target_filename`) and
    documentation indexes. Do not create, modify, or refactor any functional source code.
+   Do not execute repository-provided code, including formatters and their
+   configuration. Record verification commands without running them.
 2. **Recursive Partitioning**: Identify leaf components vs. intermediate architectural
    groupings. Partition large subtrees into independent worker partitions.
 3. **Execution Modes**:

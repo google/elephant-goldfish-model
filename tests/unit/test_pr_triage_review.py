@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 from email.message import Message
+import http.client
 import importlib.util
 import io
 import json
@@ -37,6 +38,8 @@ TESTS_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "tests.yml"
 CODEOWNERS_PATH = ROOT / ".github" / "CODEOWNERS"
 CONFIG_PATH = ROOT / ".gemini" / "config.yaml"
 
+# review_pr.py imports its sibling pr_template.py, as it does when run as a script.
+sys.path.insert(0, str(SCRIPT_PATH.parent))
 _SPEC = importlib.util.spec_from_file_location("egm_review_pr", SCRIPT_PATH)
 assert _SPEC and _SPEC.loader
 review_pr = importlib.util.module_from_spec(_SPEC)
@@ -55,13 +58,43 @@ VALID_PR_BODY = (
 )
 
 
+def test_affirmation_requires_standalone_checkbox_in_its_section() -> None:
+  heading, checkbox = VALID_PR_BODY.split("## Human Accountability Affirmation\n")
+  assert review_pr.validate_pr_template(VALID_PR_BODY) == []
+  for invalid in (
+      checkbox + "## Human Accountability Affirmation\n",
+      "## Human Accountability Affirmation\n## Other\n" + checkbox,
+      "## Human Accountability Affirmation\n" + checkbox.replace("- [x]", "Quote [x]"),
+      "## Human Accountability Affirmation\n" + checkbox.replace("[x] ", "[x]"),
+  ):
+    assert review_pr.validate_pr_template(heading + invalid) == [
+        "Human Accountability Affirmation is not checked"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        ("", ["Add check results or explain why checks were not run"]),
+        ("<!-- Example check\nwith a second line -->", [
+            "Add check results or explain why checks were not run"
+        ]),
+        ("- Unit tests passed.", []),
+        ("- Live check not run: host unavailable.", []),
+    ],
+)
+def test_pr_template_verification(evidence: str, expected: list[str]) -> None:
+  body = VALID_PR_BODY.replace("Ran `python3 -m pytest tests/unit`.", evidence)
+  assert review_pr.validate_pr_template(body) == expected
+
+
 def test_workflow_enforces_zizmor_ready_for_review_and_two_job_boundary() -> None:
   raw = WORKFLOW_PATH.read_text(encoding="utf-8")
   data = yaml.safe_load(raw)
   wf_on = data.get("on") or data.get(True) or {}
 
   assert data["permissions"] == {}
-  assert raw.count("zizmor: ignore[dangerous-triggers]") >= 2
+  assert raw.count("zizmor: ignore[dangerous-triggers]") == 1
   assert wf_on["pull_request_target"]["branches"] == ["main"]
   assert set(wf_on["pull_request_target"]["types"]) == {
       "opened",
@@ -70,8 +103,8 @@ def test_workflow_enforces_zizmor_ready_for_review_and_two_job_boundary() -> Non
       "reopened",
       "ready_for_review",
   }
-  assert wf_on["workflow_run"]["workflows"] == ["Tests"]
-  assert "${{ github.event_name }}" in data["concurrency"]["group"]
+  assert "workflow_run" not in wf_on
+  assert "${{ github.event_name }}" not in data["concurrency"]["group"]
   assert "gemini-4-argon" in raw
   assert "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite" in raw
   assert review_pr.DEFAULT_MODEL == "gemini-4-argon"
@@ -259,14 +292,56 @@ def test_evaluate_sweep_gate_uses_author_association_dynamically() -> None:
   assert not same_sha.should_review
   assert same_sha.reason == "SKIP_SHA_ALREADY_REVIEWED:deadbeef"
 
+  triage_bot = {
+      "user": {"login": "egm-triage-bot", "type": "User"},
+      "author_association": "MEMBER",
+      "body": "<!-- egm-triage-review:sha=deadbeef -->",
+  }
+  for reviews, issue_comments in (([triage_bot], []), ([], [triage_bot])):
+    bot_marker = review_pr.evaluate_sweep_gate(
+        {
+            "state": "open",
+            "draft": False,
+            "body": VALID_PR_BODY,
+            "user": {"login": "alice"},
+            "head": {"sha": "deadbeef"},
+        },
+        reviews=reviews,
+        issue_comments=issue_comments,
+        files=[{"filename": "README.md", "changes": 4}],
+    )
+    assert bot_marker.reason == "SKIP_SHA_ALREADY_REVIEWED:deadbeef"
+
+  spoofed = {
+      "user": {"login": "alice", "type": "User"},
+      "author_association": "CONTRIBUTOR",
+      "body": "<!-- egm-triage-review:sha=deadbeef -->",
+  }
+  for reviews, issue_comments in (([spoofed], []), ([], [spoofed])):
+    human_marker = review_pr.evaluate_sweep_gate(
+        {
+            "state": "open",
+            "draft": False,
+            "body": VALID_PR_BODY,
+            "user": {"login": "alice"},
+            "head": {"sha": "deadbeef"},
+        },
+        reviews=reviews,
+        issue_comments=issue_comments,
+        files=[{"filename": "README.md", "changes": 4}],
+    )
+    assert human_marker.should_review
+
 
 def test_sanitization_nonce_boundary_and_source_first_diff_packing() -> None:
   # Strips duplicate [High]: prefixes, BLUF labels, and neutralizes @mentions
-  # while keeping emails and backticked mentions intact.
+  # with U+2060 while keeping email addresses intact.
   cleaned = review_pr.sanitize_comment_body(
       "[High]: BLUF: Ping @google/egm-maintainers and `@alice` or ops@example.com"
   )
-  assert cleaned == "Ping `@google/egm-maintainers` and `@alice` or ops@example.com"
+  assert cleaned == (
+      "Ping @\u2060google/egm-maintainers and `@\u2060alice` or ops@example.com"
+  )
 
   formatted = review_pr.format_inline_comment_body({
       "severity": "Major",
@@ -320,9 +395,7 @@ def test_sanitization_nonce_boundary_and_source_first_diff_packing() -> None:
 
 def test_sanitize_comment_body_neutralizes_mention_after_stray_fence_backtick() -> None:
   # A lone backtick inside a fenced block (e.g. prose about shell quoting)
-  # used to pair with an unrelated backtick later in the comment, and
-  # everything between the two, including a real bare mention, was
-  # misclassified as inline code and left unneutralized.
+  # must not let a subsequent @mention survive unneutralized.
   text = (
       "```text\n"
       "Use the ` character for command substitution in shell.\n"
@@ -332,14 +405,146 @@ def test_sanitize_comment_body_neutralizes_mention_after_stray_fence_backtick() 
       "See the `review_pr.py` helper for details.\n"
   )
   cleaned = review_pr.sanitize_comment_body(text)
-  assert "`@malicious-admin`" in cleaned
-  assert "@malicious-admin please" not in cleaned
+  assert "@\u2060malicious-admin" in cleaned
+  assert "@malicious-admin" not in cleaned
 
-  # A mention that is genuinely inside a fenced block is left untouched.
+  # Mentions inside fenced blocks also get U+2060 without inserting backticks.
   fenced = "```text\n@someone writes code like this\n```\n"
-  assert "@someone writes code like this" in review_pr.sanitize_comment_body(
-      fenced
+  cleaned_fenced = review_pr.sanitize_comment_body(fenced)
+  assert "@\u2060someone writes code like this" in cleaned_fenced
+  assert "`@" not in cleaned_fenced
+
+
+@pytest.mark.parametrize(("opening", "shorter", "closing"), [
+    ("~~~~", "~~~", "~~~~~"),
+    ("`````", "````", "``````"),
+])
+def test_sanitize_comment_body_preserves_closed_fences(
+    opening: str, shorter: str, closing: str
+) -> None:
+  text = (
+      "Send the example to @docs-team:\n\n"
+      f"{opening}text\n"
+      "example = '@placeholder'\n"
+      f"{shorter}\n"
+      "other_example = '@example-team'\n"
+      f"{closing}"
   )
+  assert review_pr.sanitize_comment_body(text) == (
+      "Send the example to @\u2060docs-team:\n\n"
+      f"{opening}text\n"
+      "example = '@\u2060placeholder'\n"
+      f"{shorter}\n"
+      "other_example = '@\u2060example-team'\n"
+      f"{closing}"
+  )
+
+
+def test_sanitize_comment_body_preserves_multi_backtick_inline_code() -> None:
+  text = "Send ``--owner='@placeholder' `sample` `` to @docs-team for review."
+  assert review_pr.sanitize_comment_body(text) == (
+      "Send ``--owner='@\u2060placeholder' `sample` `` to @\u2060docs-team for review."
+  )
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (
+            "indented_tilde_fence",
+            "Intro\n  ~~~\nx\n~~~\n@octocat\n~~~\nend",
+        ),
+        (
+            "indented_backtick_fence",
+            "Intro\n  ```\nx\n```\n@octocat\n```\nend",
+        ),
+        (
+            "tilde_fence_in_html_block",
+            "Intro\n<div>\n~~~\n@octocat\n~~~\n</div>",
+        ),
+        (
+            "backtick_fence_in_html_block",
+            "Intro\n<div>\n```\n@octocat\n```\n</div>",
+        ),
+        (
+            "html_block_paragraph_break",
+            "`\n@octocat\n<div>\n````\n- a\n``` `x`",
+        ),
+        (
+            "code_span_across_heading",
+            "`\n@octocat\n# Heading\n`",
+        ),
+        (
+            "code_span_across_list_item",
+            "`\n@octocat\n- item\n`",
+        ),
+        (
+            "code_span_across_thematic_break",
+            "`\n@octocat\n---\n`",
+        ),
+        (
+            "code_span_across_blockquote",
+            "`\n@octocat\n> quote\n`",
+        ),
+        (
+            "lone_cr_paragraph_break",
+            "`\r\r@octocat\r\r`",
+        ),
+        (
+            "escaped_backtick",
+            r"\` @octocat `",
+        ),
+        (
+            "backtick_in_html_attribute",
+            '<a title="`">@octocat`</a>',
+        ),
+        (
+            "accented_letter_before_at",
+            "café@octocat",
+        ),
+    ],
+)
+def test_sanitize_comment_body_neutralizes_markdown_mention_bypasses(
+    name: str, text: str
+) -> None:
+  del name
+  cleaned = review_pr.sanitize_comment_body(text)
+  assert "@\u2060octocat" in cleaned
+  assert "@octocat" not in cleaned
+
+
+def test_format_inline_comment_body_expands_suggestion_fence_for_backticks() -> None:
+  plain = review_pr.format_inline_comment_body({
+      "severity": "Major",
+      "summary": "Use helper",
+      "fix": "Call helper",
+      "suggestion": "value = `a`",
+  })
+  assert "\n\n```suggestion\nvalue = `a`\n```" in plain
+
+  fenced = review_pr.format_inline_comment_body({
+      "severity": "Major",
+      "summary": "Fix doc example",
+      "fix": "Close fence",
+      "suggestion": "```text\n@octocat\n```",
+  })
+  assert "\n\n````suggestion\n```text\n@octocat\n```\n````" in fenced
+
+  payload = review_pr.build_review_payload(
+      "abc1234",
+      [{
+          "severity": "Major",
+          "path": "README.md",
+          "line": 999,
+          "summary": "Fix doc example",
+          "fix": "Close fence",
+          "suggestion": "```text\n@octocat\n```",
+      }],
+      valid_right_lines={"README.md": {1}},
+      changed_paths={"README.md"},
+  )
+  assert "````suggestion" not in payload["body"]
+  assert "  ````\n  ```text\n  @octocat\n  ```\n  ````" in payload["body"]
 
 
 def test_parse_valid_right_lines_and_anchor_filtering() -> None:
@@ -692,6 +897,59 @@ def test_call_gemini_with_fallback_handles_pool_errors_timeouts_and_auth_fast_fa
   with pytest.raises(RuntimeError, match="HTTP 400"):
     review_pr.call_gemini_with_fallback("review diff", "invalid-key")
   assert bad_key_calls == ["gemini-4-argon"]
+
+
+@pytest.mark.parametrize(
+    ("error", "raised_by_read"),
+    [
+        (http.client.RemoteDisconnected("Remote end closed connection"), False),
+        (ConnectionResetError(104, "Connection reset by peer"), False),
+        (http.client.IncompleteRead(b'{"a":', 10), True),
+    ],
+    ids=["dropped", "reset", "truncated"],
+)
+@pytest.mark.parametrize("failures", [1, 3])
+def test_urlopen_retries_dropped_and_truncated_responses(
+    monkeypatch, error: Exception, raised_by_read: bool, failures: int
+) -> None:
+  calls: list[int] = []
+
+  class _FakeResp:
+    headers = {"Content-Type": "application/json"}
+
+    def read(self) -> bytes:
+      if raised_by_read and len(calls) <= failures:
+        raise error
+      return b"{}"
+
+    def __enter__(self):
+      return self
+
+    def __exit__(self, *_args):
+      return False
+
+  def fake_urlopen(req, timeout=0):
+    del req, timeout
+    calls.append(1)
+    if not raised_by_read and len(calls) <= failures:
+      raise error
+    return _FakeResp()
+
+  monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+  req = urllib.request.Request("https://example.invalid/")
+  sleeps: list[float] = []
+  if failures < 3:
+    data, _ = review_pr._urlopen_json_with_retry(
+        req, timeout=5, sleep_fn=sleeps.append
+    )
+    assert data == {}
+    assert sleeps == [1.0]
+  else:
+    with pytest.raises(RuntimeError, match="Network error") as caught:
+      review_pr._urlopen_json_with_retry(req, timeout=5, sleep_fn=sleeps.append)
+    assert sleeps == [1.0, 2.0]
+    # Once retries run out, the next Gemini model gets a try.
+    assert review_pr._is_fallback_eligible_gemini_error(caught.value)
 
 
 def test_plan_pr_review_promotes_working_fallback_model_for_pass_2(
@@ -1101,3 +1359,33 @@ def test_repo_inventory_and_false_positive_filter_prevent_pr_410_regressions(
       parity_checked_deterministically=True,
   )
   assert len(kept) == 2
+
+
+def test_false_positive_filter_keeps_hidden_directory_prefix() -> None:
+  assert review_pr._extract_concrete_repo_paths(
+      "`.github/x.yml` `./skills/a.md` `/.gemini/config.yaml`"
+  ) == [".github/x.yml", "skills/a.md", ".gemini/config.yaml"]
+
+  existing = {".github/PULL_REQUEST_TEMPLATE.md", ".gemini/config.yaml"}
+
+  def finding(path: str) -> dict[str, object]:
+    return {
+        "severity": "Major",
+        "path": "README.md",
+        "line": 1,
+        "summary": f"Links to `{path}`, which does not exist",
+        "fix": "Remove the link",
+    }
+
+  # Claims that a hidden-directory file is missing are false and dropped.
+  assert not review_pr.filter_false_positive_findings(
+      [finding(".github/PULL_REQUEST_TEMPLATE.md"),
+       finding(".gemini/config.yaml")],
+      existing_repo_paths=existing,
+      files=[],
+  )
+  # A hidden-directory path that really is missing is still reported.
+  kept = review_pr.filter_false_positive_findings(
+      [finding(".github/missing.md")], existing_repo_paths=existing, files=[]
+  )
+  assert len(kept) == 1

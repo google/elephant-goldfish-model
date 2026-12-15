@@ -12,7 +12,8 @@ const findings = [
 ];
 const startingPoints = [
   { title: 'Develop an idea', text: 'Work through the questions and write a brief.', href: '/getting-started' },
-  { title: 'Review a document', text: 'Choose reviewers and standards for a plan you already have.', href: '/skills/egm-review-loop' },
+  { title: 'Review a design doc', text: 'Get a fresh AI review before you share it.', href: '/guides/review-a-design-doc' },
+  { title: 'Review another type of document', text: 'Choose reviewers and standards for a plan you already have.', href: '/skills/egm-review-loop' },
   { title: 'Check for drift', text: 'Compare software documentation with the current code.', href: '/skills/egm-drift-report' },
 ];
 const applications = [
@@ -57,6 +58,7 @@ const applications = [
     <h2>Where to start</h2>
     <p>Bring a class project, a design brief, a delivery plan, or a software design. Write down the goal, constraints, and decisions a reviewer needs to understand.</p>
     <a href="/guide">Read the guide</a>
+    <a href="/guides">Browse how-to guides</a>
   </div>
   <nav aria-label="Choose a starting point">
     {startingPoints.map(item => <a href={item.href}><div><h3>{item.title}</h3><p>{item.text}</p></div><Symbol name="arrow_forward" /></a>)}
@@ -114,6 +116,7 @@ const applications = [
   section+section { border-top:1px solid var(--md-sys-color-outline-variant); }
   .explanation>p { max-width:52ch; line-height:1.7; margin-bottom:20px; }
   .explanation>a { display:inline-block; margin-top:4px; }
+  .explanation>a+a { margin-inline-start:24px; }
   .actions { display:flex; flex-wrap:wrap; align-items:center; gap:24px; margin-top:32px; }
 
   .hero { display:grid; grid-template-columns:1.1fr 1fr; gap:72px; align-items:start; padding-block:64px 72px; }

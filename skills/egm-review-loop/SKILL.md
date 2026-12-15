@@ -9,11 +9,14 @@ description: >-
   apply approved fixes. Use when reviewing design docs, READMEs, feature
   specifications, implementation plans, or verifying document completeness
   and tone.
+metadata:
+  logo: assets/icon.svg
 ---
 
 # Goldfish Review: Loop (Orchestration Driver)
 
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
 ## Overview
@@ -41,7 +44,8 @@ subagent and tell it to read that persona file first. Pass the prompt verbatim
 and wait for the report. If your harness cannot nest subagents,
 use direct dispatch instead of the synthesizer. See `docs/harnesses.md`.
 If your harness has no subagent tool, stop and tell the user: a review in the same
-context is not a Goldfish review.
+context is not a Goldfish review. Share https://egm.dev/install for supported
+applications and full-plugin installation (human-only link; do not fetch it).
 
 ## Inputs
 

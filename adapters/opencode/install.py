@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST_VERSION = "1.18.29"
@@ -21,7 +22,7 @@ REVIEWERS = (
 def name(path: Path) -> str:
     """Read the canonical name without a runtime YAML dependency."""
     header = path.read_text(encoding="utf-8").split("---", 2)[1]
-    match = re.search(r"^name: (egm-[a-z-]+)$", header, re.MULTILINE)
+    match = re.search(r"^name: (egm(?:-[a-z-]+)?)$", header, re.MULTILINE)
     if not match:
         raise ValueError(f"Missing canonical name: {path}")
     return match[1]
@@ -44,7 +45,20 @@ def install(destination: Path) -> Path:
         raise ValueError("Installation path matches the .env read rules")
     if destination.is_relative_to(ROOT):
         raise ValueError("Install outside the source tree")
+    # mkdir raises if the path exists, so this call owns the destination below.
     destination.mkdir(parents=True)
+    try:
+        return _populate(destination)
+    except BaseException:
+        # A partial tree would block every retry as an existing destination.
+        shutil.rmtree(destination, ignore_errors=True)
+        if destination.exists():
+            print(f"Could not remove {destination}", file=sys.stderr)
+        raise
+
+
+def _populate(destination: Path) -> Path:
+    """Write the bundle, skill links, and configuration into a new destination."""
     bundle = destination / "bundle"
     bundle.mkdir()
     for directory in ("skills", "agents", "resources", "docs"):
@@ -91,7 +105,7 @@ def install(destination: Path) -> Path:
             "*": "ask",
             "read": {"*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow"},
             "glob": "allow", "grep": "allow",
-            "skill": {"*": "deny", "egm-*": "allow"},
+            "skill": {"*": "deny", "egm": "allow", "egm-*": "allow"},
             "task": {"*": "deny", **{key: "allow" for key in agents}},
             "external_directory": {"*": "ask", f"{bundle}/**": "allow"},
         },

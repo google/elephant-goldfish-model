@@ -101,7 +101,7 @@ mobile-starlight-toc .dropdown { box-shadow:none; border-color:var(--md-sys-colo
 .sl-markdown-content ul:has(>li>p>a[href^='/skills/egm-']) code { background:transparent; padding:0; font-size:.75rem; color:var(--md-sys-color-on-surface-variant); }
 .expressive-code .copy button { border-radius:50%; border:0; background:transparent; }
 .expressive-code .copy button::before { border:0; }
-.expressive-code .copy button::after { mask-image:url('../assets/symbols/content_copy.svg'); }
+.expressive-code .copy button::after { -webkit-mask:url('../assets/symbols/content_copy.svg') center / contain no-repeat; mask:url('../assets/symbols/content_copy.svg') center / contain no-repeat; }
 site-search dialog { background:var(--md-sys-color-surface); border:1px solid var(--md-sys-color-outline-variant); border-radius:16px; box-shadow:none; }
 site-search dialog[open]::backdrop { background:rgb(0 0 0 / 55%); backdrop-filter:none; -webkit-backdrop-filter:none; }
 site-search .dialog-frame { padding:20px; }

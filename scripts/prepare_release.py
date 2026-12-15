@@ -8,11 +8,18 @@ from pathlib import Path
 import re
 import shutil
 
-from pack_plugin import build
+from pack_plugin import build, require_object
 
 HOST_MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json",
                   ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json",
                   ".plugin/plugin.json")
+
+
+def tag_version(tag: str) -> str:
+    """Returns the version in a vMAJOR.MINOR.PATCH tag, or raises ValueError."""
+    if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
+        raise ValueError("Tag must be vMAJOR.MINOR.PATCH without leading zeroes")
+    return tag[1:]
 
 
 def version_for_tag(root: Path, tag: str) -> str:
@@ -28,11 +35,12 @@ def version_for_tag(root: Path, tag: str) -> str:
     Raises:
         ValueError: The tag is invalid or a manifest version does not match it.
     """
-    if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
-        raise ValueError("Tag must be vMAJOR.MINOR.PATCH without leading zeroes")
-    version = tag[1:]
+    version = tag_version(tag)
     for relative in HOST_MANIFESTS:
-        manifest = json.loads((root / relative).read_text(encoding="utf-8"))
+        manifest = require_object(
+            json.loads((root / relative).read_text(encoding="utf-8")),
+            relative,
+        )
         if manifest.get("version") != version:
             raise ValueError(f"{relative}: version must match {tag}")
     return version
