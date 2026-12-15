@@ -782,10 +782,8 @@ def _verify_zdr_workspace(
     raise RuntimeError(
         f"Workspace {workspace_id!r} is archived; aborting live run."
     )
-  returned_id = str(
-      ws_meta.get("id") or ws_meta.get("workspace_id") or ""
-  ).strip()
-  if returned_id != workspace_id:
+  returned_id = ws_meta.get("id")
+  if not isinstance(returned_id, str) or returned_id.strip() != workspace_id:
     raise RuntimeError(
         f"Workspace lookup returned mismatched or missing id {returned_id!r} "
         f"(expected {workspace_id!r}); aborting live run."
