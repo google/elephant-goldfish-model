@@ -107,18 +107,20 @@ jobs:
     permissions:
       actions: read
       contents: write
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-candidate
           path: release
-      - name: Create draft only
+      - name: Verify checksums and ensure release tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.build.outputs.tag }}
           SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
         run: |
+          set -euo pipefail
           cd release
           sha256sum -c SHA256SUMS
           if [[ "$GITHUB_EVENT_NAME" == push ]] &&
@@ -130,4 +132,54 @@ jobs:
               -f ref="refs/tags/$RELEASE_TAG" -f sha="$tag_object" --silent
           fi
           test "$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_COMMIT"
-          gh release create "$RELEASE_TAG" --verify-tag --draft --title "EGM $RELEASE_TAG" --notes-file RELEASE_NOTES.md ./*.zip SHA256SUMS "egm-$RELEASE_TAG.intoto.jsonl"
+      - name: Authenticate to Google Cloud (OSS Exit Gate)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: "projects/305452601764/locations/global/workloadIdentityPools/builders/providers/github"
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Stage release artifacts and trigger OSS Exit Gate
+        env:
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$(mktemp -d "${RUNNER_TEMP}/exit-gate-stage.XXXXXX")"
+          MANIFEST_FILE="${RUNNER_TEMP}/manifest-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+          trap 'rm -rf "${STAGE_DIR}" "${MANIFEST_FILE}"' EXIT
+          cp release/*.zip release/SHA256SUMS "release/egm-${RELEASE_TAG}.intoto.jsonl" "${STAGE_DIR}/"
+          cp release/RELEASE_NOTES.md "${STAGE_DIR}/EXIT_GATE_CHANGELOG"
+          STAGING_VERSION="${RELEASE_TAG#v}-r${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gcloud artifacts generic upload \
+            --project=oss-exit-gate-prod \
+            --repository=elephant-goldfish-model--githubreleases \
+            --location=us \
+            --package=elephant-goldfish-model \
+            --version="${STAGING_VERSION}" \
+            --source-directory="${STAGE_DIR}"
+          jq -n \
+            --arg tag "${RELEASE_TAG}" \
+            --arg ver "${STAGING_VERSION}" \
+            '{
+              publish_all: false,
+              publishing_groups: [
+                {
+                  packages: [
+                    {
+                      name: "elephant-goldfish-model",
+                      version: $ver
+                    }
+                  ]
+                }
+              ],
+              registry_config: {
+                github_releases: {
+                  name: ("EGM " + $tag),
+                  tag: $tag,
+                  is_latest: false,
+                  is_draft: true,
+                  is_prerelease: false
+                }
+              }
+            }' > "${MANIFEST_FILE}"
+          gcloud storage cp --if-generation-match=0 "${MANIFEST_FILE}" \
+            "gs://oss-exit-gate-prod-projects-bucket/elephant-goldfish-model/githubreleases/manifests/manifest-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"

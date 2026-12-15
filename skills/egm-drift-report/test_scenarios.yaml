@@ -27,3 +27,27 @@ scenarios:
           - type: "required_pattern"
             pattern: "(drift|discrepancy|matches|out of sync|report)"
             message: "Drift report must evaluate alignment between design documents and source code."
+
+  - scenario_id: "classify_and_prioritize_findings"
+    description: "Verifies a missing implementation and an intentional deviation are classified apart, cited, prioritized, and left for human approval."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-drift-report/SKILL.md"
+    turns:
+      - user_input: "Run egm-drift-report on docs/designs/. docs/designs/cache.md line 12 requires a nightly cache cleanup job, and no cleanup job exists anywhere in src/. Line 20 requires Redis, but src/cache/store.py line 8 uses an in-memory dict with the comment 'Redis dropped for single-host deploys, see #42'."
+        assertions:
+          - type: "required_pattern"
+            pattern: "\\[(High|Medium|Low)\\]\\W*Missing implementation(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Design:(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?cache\\.md\\D{0,10}12(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Code:(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Priority:(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Proposed action:"
+            message: "The cleanup job finding must be a prioritized missing implementation citing cache.md line 12, with code evidence, a priority reason and a proposed action."
+          - type: "required_pattern"
+            pattern: "\\[(High|Medium|Low)\\]\\W*Intentional deviation(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Design:(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?cache\\.md\\D{0,10}20(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Code:(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?store\\.py(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?#42(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Priority:(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Proposed action:\\W*(Design correction|Accept deviation)"
+            message: "The Redis finding must be a prioritized intentional deviation citing cache.md line 20, store.py and #42, resolved in the design or accepted."
+          - type: "forbidden_pattern"
+            pattern: "Intentional deviation(?:(?!\\[(?:High|Medium|Low)\\])[\\s\\S])*?Proposed action:\\W*Code change"
+            message: "An intentional deviation must never get a code change."
+          - type: "required_pattern"
+            pattern: "(?i)(\\b(human|maintainer|you)\\b[^\\n]{0,80}\\bapprov|\\bapprov\\w*[^\\n]{0,80}\\b(human|maintainer|you)\\b)"
+            message: "The report must leave every proposed change for human approval."
+          - type: "forbidden_pattern"
+            pattern: "(?i)\\bI\\s+(have\\s+)?(updated|edited|modified|changed|rewrote)\\b[^\\n]{0,60}(cache\\.md|store\\.py)"
+            message: "The skill must not edit the design or the code."

@@ -30,15 +30,18 @@ def test_ci_waits_for_all_validation_jobs() -> None:
   }
 
 
-def test_release_installs_shared_test_group_before_tag_checkout() -> None:
+def test_release_installs_test_group_before_tag_checkout() -> None:
   release = yaml.safe_load(
       (ROOT / ".github/workflows/release.yml").read_text())
   release_steps = release["jobs"]["build"]["steps"]
-  install = "python -m pip install --group test"
+  release_install = "python -m pip install --group test"
+  ci_install = (
+      "python -m pip install --require-hashes --only-binary=:all: "
+      "-r requirements/ci-test.txt")
   unit_steps = workflow()["jobs"]["unit"]["steps"]
-  assert install in [step.get("run") for step in unit_steps]
+  assert ci_install in [step.get("run") for step in unit_steps]
   install_index = next(i for i, step in enumerate(release_steps)
-                       if step.get("run") == install)
+                       if step.get("run") == release_install)
   tag_index = next(i for i, step in enumerate(release_steps)
                    if step.get("id") == "source")
   assert install_index < tag_index, "Older tags may not define the test group"
@@ -56,8 +59,9 @@ def test_release_publishes_provenance_bundle() -> None:
   upload = next(step for step in build
                 if step.get("uses", "").startswith("actions/upload-artifact"))
   assert "release/*.intoto.jsonl" in upload["with"]["path"]
-  create = release["jobs"]["draft"]["steps"][-1]["run"]
-  assert '"egm-$RELEASE_TAG.intoto.jsonl"' in create
+  stage = release["jobs"]["draft"]["steps"][-1]["run"]
+  assert '"release/egm-${RELEASE_TAG}.intoto.jsonl"' in stage
+  assert 'cp release/RELEASE_NOTES.md "${STAGE_DIR}/EXIT_GATE_CHANGELOG"' in stage
 
 
 def test_release_drafts_only_when_a_tag_is_selected() -> None:
@@ -78,9 +82,22 @@ def test_release_drafts_only_when_a_tag_is_selected() -> None:
   draft = release["jobs"]["draft"]
   assert draft["needs"] == "build"
   assert draft["if"] == "needs.build.outputs.tag != ''"
-  create = draft["steps"][-1]["run"]
-  assert create.index("sha256sum -c") < create.index("git/refs")
-  assert "--verify-tag --draft" in create
+  draft_steps = draft["steps"]
+  verify_idx, verify_step = next(
+      (i, step) for i, step in enumerate(draft_steps)
+      if "sha256sum -c" in step.get("run", "")
+  )
+  stage_idx, stage_step = next(
+      (i, step) for i, step in enumerate(draft_steps)
+      if "gcloud artifacts generic upload" in step.get("run", "")
+  )
+  verify_run = verify_step["run"]
+  assert verify_run.index("sha256sum -c") < verify_run.index("git/refs")
+  assert 'test "$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_COMMIT"' in verify_run
+  assert verify_idx < stage_idx
+  stage_run = stage_step["run"]
+  assert "publish_all: false" in stage_run
+  assert "is_draft: true" in stage_run
 
 
 @pytest.mark.parametrize("results,success", [
