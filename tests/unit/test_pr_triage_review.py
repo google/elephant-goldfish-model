@@ -1461,6 +1461,8 @@ def test_plan_records_missing_patch_without_changing_live_handoff(
   assert plan["coverage"]["counts_as_clean_review"] is False
   assert plan["continuity"]["resolved"] == []
   assert plan["continuity"]["unresolved"][0]["reason"] == "uncertain"
+  # The saved plan carries its pinned findings for a second-head replay.
+  assert plan["findings"] == []
 
 
 def test_unposted_finding_blocks_clean_review(
@@ -1524,6 +1526,8 @@ def test_unposted_finding_blocks_clean_review(
   assert plan["action"] == "clean_handoff"
   assert plan["coverage"]["status"] == "completed"
   assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["findings"][0]["evidence_sha"] == "abc12345"
+  assert plan["findings"][0]["summary"] == "Name is unclear"
 
 
 def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
@@ -1604,6 +1608,12 @@ def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
       findings=[{"severity": "Minor", "summary": "Name is unclear"}],
   )
   assert minor_finding["counts_as_clean_review"] is False
+  empty_finding = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      findings=[{}],
+  )
+  assert empty_finding["counts_as_clean_review"] is False
 
   skipped = review_pr.build_artifact_coverage_report(
       complete_files,
@@ -1797,3 +1807,277 @@ def test_pinned_findings_match_across_heads_and_leave_uncertain_unresolved() -> 
       "path": "scripts/check.py",
       "reason": "unpinned",
   }]
+
+
+def test_plan_marks_budget_omitted_file_incomplete(
+    tmp_path: pathlib.Path, monkeypatch
+) -> None:
+  """A file left out by the total prompt budget is not a clean review."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "bbb2222"},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+  files = [{
+      "filename": f"scripts/f{index}.py",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "patch": "y" * 23_000,
+  } for index in range(6)]
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: (
+          (pr_payload, {}) if url.endswith("/pulls/501") else ({}, {})
+      ),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          files if endpoint.endswith("/files") else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+  )
+  assert plan["action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "incomplete"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["coverage"]["omitted"] == [
+      {"path": "scripts/f5.py", "reason": "prompt budget reached"}
+  ]
+
+
+def test_cli_loads_previous_plan_findings(tmp_path, monkeypatch) -> None:
+  """A saved first report feeds the second head without changing live posting."""
+  prior = tmp_path / "first.json"
+  prior.write_text(json.dumps({
+      "head_sha": "aaa1111",
+      "findings": [{
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+          "evidence_sha": "aaa1111",
+      }],
+  }), encoding="utf-8")
+  captured: dict = {}
+
+  def fake_plan(**kwargs):
+    captured.update(kwargs)
+    return {
+        "action": "clean_handoff",
+        "reason": "CLEAN_HANDOFF_TO_MAINTAINERS",
+        "pr_number": 501,
+        "head_sha": "bbb2222",
+    }
+
+  monkeypatch.setattr(review_pr, "plan_pr_review", fake_plan)
+  monkeypatch.setenv("GH_TOKEN", "tok")
+  out = tmp_path / "second.json"
+  assert review_pr.main([
+      "--pr", "501",
+      "--out", str(out),
+      "--previous-plan", str(prior),
+  ]) == 0
+  assert captured["previous_findings"] == [{
+      "path": "scripts/check.py",
+      "summary": "Unused assignment returns wrong constant",
+      "evidence_sha": "aaa1111",
+  }]
+  assert json.loads(out.read_text(encoding="utf-8"))["head_sha"] == "bbb2222"
+
+
+def test_cli_rejects_unusable_previous_plan(tmp_path, monkeypatch) -> None:
+  """Replay input must exist and carry findings, so continuity is never guessed."""
+  monkeypatch.setenv("GH_TOKEN", "tok")
+  out = tmp_path / "second.json"
+  with pytest.raises(RuntimeError, match="not found"):
+    review_pr.main([
+        "--out", str(out),
+        "--previous-plan", str(tmp_path / "missing.json"),
+    ])
+  legacy = tmp_path / "legacy.json"
+  legacy.write_text(json.dumps({"head_sha": "aaa1111"}), encoding="utf-8")
+  with pytest.raises(RuntimeError, match="findings list"):
+    review_pr.main([
+        "--out", str(out),
+        "--previous-plan", str(legacy),
+    ])
+
+
+def _pilot_pr(head_sha: str) -> dict:
+  return {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": head_sha},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+
+
+def test_artifact_only_plan_never_posts_live(tmp_path, monkeypatch) -> None:
+  """Pilot mode stays artifact-only: no comment, label, or reviewer request."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: (
+          (_pilot_pr("bbb2222"), {}) if url.endswith("/pulls/501") else ({}, {})
+      ),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{"filename": "scripts/check.py", "status": "modified", "changes": 2, "patch": None}]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+      artifact_only=True,
+  )
+  assert plan["action"] == review_pr.ARTIFACT_ONLY_ACTION
+  assert plan["live_action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "incomplete"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["add_labels"] == []
+  assert plan["remove_labels"] == []
+  assert plan["team_reviewers"] == []
+  assert plan["review_payload"] == {}
+
+  posted = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+  )
+  assert posted["action"] == "clean_handoff"
+  assert posted["coverage"]["status"] == "incomplete"
+
+
+def test_artifact_only_keeps_findings_without_a_review_payload(
+    tmp_path, monkeypatch
+) -> None:
+  """A surviving finding stays in the artifact, but the plan cannot post it."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: (
+          (_pilot_pr("bbb2222"), {}) if url.endswith("/pulls/501") else ({}, {})
+      ),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{
+              "filename": "scripts/check.py",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": "@@ -1 +1,2 @@\n+x = 1\n",
+          }]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {
+          "findings": [{
+              "severity": "Blocker",
+              "path": "scripts/check.py",
+              "line": 2,
+              "summary": "Unused assignment returns wrong constant",
+              "fix": "Validate the value before returning",
+          }]
+      },
+      artifact_only=True,
+  )
+  assert plan["action"] == review_pr.ARTIFACT_ONLY_ACTION
+  assert plan["live_action"] == "post_findings"
+  assert plan["coverage"]["status"] == "completed"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["findings"][0]["evidence_sha"] == "bbb2222"
+  assert plan["review_payload"] == {}
+  assert plan["team_reviewers"] == []
+
+
+def test_cli_artifact_only_uploads_plan_without_live_action(tmp_path, monkeypatch) -> None:
+  """The CLI wires the pilot flag and keeps the artifact for an incomplete run."""
+  captured: dict = {}
+
+  def fake_plan(**kwargs):
+    captured.update(kwargs)
+    return {
+        "action": review_pr.ARTIFACT_ONLY_ACTION,
+        "reason": "CLEAN_HANDOFF_TO_MAINTAINERS",
+        "head_sha": "bbb2222",
+    }
+
+  monkeypatch.setattr(review_pr, "plan_pr_review", fake_plan)
+  monkeypatch.setenv("GH_TOKEN", "tok")
+  github_output = tmp_path / "github-output.txt"
+  monkeypatch.setenv("GITHUB_OUTPUT", str(github_output))
+  out = tmp_path / "plan.json"
+  assert review_pr.main([
+      "--artifact-only",
+      "--out", str(out),
+      "--model", "gemini-test",
+      "--fallback-models", "",
+      "--styleguide", str(out),
+      "--config", str(out),
+  ]) == 0
+  assert captured["artifact_only"] is True
+  lines = github_output.read_text(encoding="utf-8").splitlines()
+  assert "has_action=false" in lines
+  assert "upload_plan=true" in lines
+  assert "action=pilot_artifact" in lines

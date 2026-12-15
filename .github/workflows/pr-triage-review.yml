@@ -30,6 +30,11 @@ on:
         required: false
         default: false
         type: boolean
+      artifact_only:
+        description: "Pilot mode: record coverage and continuity in the artifact without posting"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.inputs.pr_number || github.event.pull_request.number || github.run_id }}
@@ -52,6 +57,7 @@ jobs:
       pull-requests: read
     outputs:
       has_action: ${{ steps.plan.outputs.has_action }}
+      upload_plan: ${{ steps.plan.outputs.upload_plan }}
       action: ${{ steps.plan.outputs.action }}
     steps:
       - name: "Checkout trusted default branch"
@@ -78,6 +84,7 @@ jobs:
           REVIEW_MODEL: ${{ vars.EGM_REVIEW_MODEL || 'gemini-4-argon' }}
           FALLBACK_MODELS: ${{ vars.EGM_FALLBACK_MODELS || 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite' }}
           FORCE_MANUAL: ${{ github.event_name == 'workflow_dispatch' && inputs.force_manual || 'false' }}
+          ARTIFACT_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.artifact_only || 'false' }}
           PLAN_OUT: ${{ runner.temp }}/review-plan.json
         run: |
           set -euo pipefail
@@ -98,10 +105,13 @@ jobs:
           if [[ "$FORCE_MANUAL" == "true" ]]; then
             ARGS+=(--force-manual)
           fi
+          if [[ "$ARTIFACT_ONLY" == "true" ]]; then
+            ARGS+=(--artifact-only)
+          fi
           python .github/scripts/review_pr.py "${ARGS[@]}"
 
       - name: "Upload review plan artifact"
-        if: steps.plan.outputs.has_action == 'true'
+        if: steps.plan.outputs.upload_plan == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: review-plan

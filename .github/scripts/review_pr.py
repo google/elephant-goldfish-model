@@ -58,6 +58,7 @@ MAX_PROMPT_DIFF_BYTES = 120_000
 MAX_FILE_PATCH_BYTES = 24_000
 CLEAN_PASS_LABEL = "triage: passed"
 MAINTAINERS_TEAM_SLUG = "egm-maintainers"
+ARTIFACT_ONLY_ACTION = "pilot_artifact"
 
 RETRYABLE_HTTP_STATUSES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 FALLBACK_GEMINI_HTTP_STATUSES: frozenset[int] = frozenset({
@@ -847,11 +848,7 @@ def build_artifact_coverage_report(
       "artifact_only": True,
       "head_sha": head_sha,
       "status": status,
-      "counts_as_clean_review": status == "completed" and not any(
-          str(item.get("summary") or "").strip()
-          or str(item.get("severity") or "").strip()
-          for item in findings
-      ),
+      "counts_as_clean_review": status == "completed" and not findings,
       "reviewed_files": reviewed,
       "omitted": omitted,
       "ignored": ignored,
@@ -974,6 +971,7 @@ def _attach_pilot(
       findings=current,
   )
   plan["coverage"] = report
+  plan["findings"] = current
   plan["continuity"] = match_pinned_findings(
       previous_findings, current, current_coverage=report
   )
@@ -1602,7 +1600,7 @@ def call_gemini_with_fallback(
   raise RuntimeError("Exhausted Gemini model chain without a response")
 
 
-def plan_pr_review(
+def _plan_pr_review_impl(
     repo: str,
     pr_number: int | None,
     head_sha: str,
@@ -1899,6 +1897,54 @@ def plan_pr_review(
   )
 
 
+def plan_pr_review(
+    repo: str,
+    pr_number: int | None,
+    head_sha: str,
+    github_token: str,
+    gemini_api_key: str,
+    *,
+    styleguide_path: pathlib.Path,
+    config_path: pathlib.Path = pathlib.Path(".gemini/config.yaml"),
+    repo_root: pathlib.Path | None = None,
+    default_branch: str = DEFAULT_BRANCH,
+    maintainers_team: str = MAINTAINERS_TEAM_SLUG,
+    model: str = DEFAULT_MODEL,
+    fallback_models: Sequence[str] = DEFAULT_FALLBACK_MODELS,
+    force_manual: bool = False,
+    llm_caller: Callable[[str], Mapping[str, Any]] | None = None,
+    previous_findings: Sequence[Mapping[str, Any]] = (),
+    artifact_only: bool = False,
+) -> dict[str, Any]:
+  """Computes the review plan. Artifact-only mode never posts live."""
+  plan = _plan_pr_review_impl(
+      repo,
+      pr_number,
+      head_sha,
+      github_token,
+      gemini_api_key,
+      styleguide_path=styleguide_path,
+      config_path=config_path,
+      repo_root=repo_root,
+      default_branch=default_branch,
+      maintainers_team=maintainers_team,
+      model=model,
+      fallback_models=fallback_models,
+      force_manual=force_manual,
+      llm_caller=llm_caller,
+      previous_findings=previous_findings,
+  )
+  if not artifact_only or plan.get("action") not in ("clean_handoff", "post_findings"):
+    return plan
+  plan["live_action"] = plan["action"]
+  plan["action"] = ARTIFACT_ONLY_ACTION
+  plan["review_payload"] = {}
+  plan["add_labels"] = []
+  plan["remove_labels"] = []
+  plan["team_reviewers"] = []
+  return plan
+
+
 def _write_github_output(outputs: Mapping[str, str]) -> None:
   output_path = os.environ.get("GITHUB_OUTPUT")
   if not output_path:
@@ -1941,12 +1987,33 @@ def main(argv: Sequence[str] | None = None) -> int:
       default=pathlib.Path("review-plan.json"),
   )
   parser.add_argument("--force-manual", action="store_true")
+  parser.add_argument("--previous-plan", type=pathlib.Path, default=None)
+  parser.add_argument("--artifact-only", action="store_true")
   args = parser.parse_args(argv)
 
   github_token = os.environ.get("GH_TOKEN", "").strip()
   if not github_token:
     raise RuntimeError("GH_TOKEN environment variable is required")
   gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+
+  previous_findings: list[Mapping[str, Any]] = []
+  if args.previous_plan is not None:
+    if not args.previous_plan.is_file():
+      raise RuntimeError(f"Previous review plan not found: {args.previous_plan}")
+    prior = json.loads(args.previous_plan.read_text(encoding="utf-8"))
+    if not isinstance(prior, Mapping) or not isinstance(prior.get("findings"), list):
+      raise RuntimeError(
+          "Previous review plan must be a JSON object with a findings list: "
+          f"{args.previous_plan}"
+      )
+    prior_head = str(prior.get("head_sha") or "")
+    for item in prior["findings"]:
+      if not isinstance(item, Mapping):
+        continue
+      copied = dict(item)
+      if not str(copied.get("evidence_sha") or "").strip() and prior_head:
+        copied["evidence_sha"] = prior_head
+      previous_findings.append(copied)
 
   plan = plan_pr_review(
       repo=args.repo,
@@ -1962,11 +2029,15 @@ def main(argv: Sequence[str] | None = None) -> int:
       model=(args.model.strip() or DEFAULT_MODEL),
       fallback_models=parse_fallback_models(args.fallback_models),
       force_manual=args.force_manual,
+      previous_findings=previous_findings,
+      artifact_only=args.artifact_only,
   )
   args.out.write_text(json.dumps(plan, indent=2), encoding="utf-8")
   has_action = plan["action"] in ("clean_handoff", "post_findings")
+  upload_plan = has_action or plan["action"] == ARTIFACT_ONLY_ACTION
   _write_github_output({
       "has_action": "true" if has_action else "false",
+      "upload_plan": "true" if upload_plan else "false",
       "action": str(plan["action"]),
       "reason": str(plan.get("reason", "")),
       "depth": str(plan.get("depth", "")),
