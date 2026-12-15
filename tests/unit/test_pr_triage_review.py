@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 from email.message import Message
+import http.client
 import importlib.util
 import io
 import json
@@ -896,6 +897,59 @@ def test_call_gemini_with_fallback_handles_pool_errors_timeouts_and_auth_fast_fa
   with pytest.raises(RuntimeError, match="HTTP 400"):
     review_pr.call_gemini_with_fallback("review diff", "invalid-key")
   assert bad_key_calls == ["gemini-4-argon"]
+
+
+@pytest.mark.parametrize(
+    ("error", "raised_by_read"),
+    [
+        (http.client.RemoteDisconnected("Remote end closed connection"), False),
+        (ConnectionResetError(104, "Connection reset by peer"), False),
+        (http.client.IncompleteRead(b'{"a":', 10), True),
+    ],
+    ids=["dropped", "reset", "truncated"],
+)
+@pytest.mark.parametrize("failures", [1, 3])
+def test_urlopen_retries_dropped_and_truncated_responses(
+    monkeypatch, error: Exception, raised_by_read: bool, failures: int
+) -> None:
+  calls: list[int] = []
+
+  class _FakeResp:
+    headers = {"Content-Type": "application/json"}
+
+    def read(self) -> bytes:
+      if raised_by_read and len(calls) <= failures:
+        raise error
+      return b"{}"
+
+    def __enter__(self):
+      return self
+
+    def __exit__(self, *_args):
+      return False
+
+  def fake_urlopen(req, timeout=0):
+    del req, timeout
+    calls.append(1)
+    if not raised_by_read and len(calls) <= failures:
+      raise error
+    return _FakeResp()
+
+  monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+  req = urllib.request.Request("https://example.invalid/")
+  sleeps: list[float] = []
+  if failures < 3:
+    data, _ = review_pr._urlopen_json_with_retry(
+        req, timeout=5, sleep_fn=sleeps.append
+    )
+    assert data == {}
+    assert sleeps == [1.0]
+  else:
+    with pytest.raises(RuntimeError, match="Network error") as caught:
+      review_pr._urlopen_json_with_retry(req, timeout=5, sleep_fn=sleeps.append)
+    assert sleeps == [1.0, 2.0]
+    # Once retries run out, the next Gemini model gets a try.
+    assert review_pr._is_fallback_eligible_gemini_error(caught.value)
 
 
 def test_plan_pr_review_promotes_working_fallback_model_for_pass_2(
