@@ -30,21 +30,20 @@ def test_ci_waits_for_all_validation_jobs() -> None:
   }
 
 
-def test_release_installs_test_group_before_tag_checkout() -> None:
+def test_release_installs_test_lock_before_tag_checkout() -> None:
   release = yaml.safe_load(
       (ROOT / ".github/workflows/release.yml").read_text())
   release_steps = release["jobs"]["build"]["steps"]
-  release_install = "python -m pip install --group test"
   ci_install = (
       "python -m pip install --require-hashes --only-binary=:all: "
       "-r requirements/ci-test.txt")
   unit_steps = workflow()["jobs"]["unit"]["steps"]
   assert ci_install in [step.get("run") for step in unit_steps]
   install_index = next(i for i, step in enumerate(release_steps)
-                       if step.get("run") == release_install)
+                       if step.get("run") == ci_install)
   tag_index = next(i for i, step in enumerate(release_steps)
                    if step.get("id") == "source")
-  assert install_index < tag_index, "Older tags may not define the test group"
+  assert install_index < tag_index, "Older tags may not have the test lock"
 
 
 def test_release_publishes_provenance_bundle() -> None:
