@@ -139,18 +139,18 @@ See `resources/formats/resolver.md` (`Target Path Classification`):
     dropped scenarios or contradictions) and emit zero findings against them.
 - **Review Pass Scope & Standards**:
   - **Initial Strategic Review** (`egm-zoom-out`, `egm-inventive-catalyst`):
-    `ActiveScopeFiles = FeatureScope` + `ReadOnlyContextFiles` base-spec paths
+    `ActiveScopeFiles = FeatureScope`, `ReadOnlyContextFiles = base-spec paths`
     (`resources/document_standards/zoom-out-standard.md`).
   - **Comprehension Test** (`egm-comprehension`, zero codebase context):
-    `ActiveScopeFiles = FeatureScope + DetailedScope` + `ReadOnlyContextFiles`
-    base-spec paths.
+    `ActiveScopeFiles = FeatureScope + DetailedScope`,
+    `ReadOnlyContextFiles = base-spec paths`.
   - **Critic Review** (`egm-design`, `egm-style`; `egm-structural` skipped):
-    `ActiveScopeFiles = FeatureScope` + `ReadOnlyContextFiles` base-spec paths;
+    `ActiveScopeFiles = FeatureScope`, `ReadOnlyContextFiles = base-spec paths`;
     apply `resources/document_standards/feature-spec-standard.md` semantic
     criteria across combined `ActiveScopeFiles` (ignoring classic heading
     layout).
   - **Intermediate Zoom Out** (`egm-zoom-out`):
-    `ActiveScopeFiles = FeatureScope` + `ReadOnlyContextFiles` base-spec paths
+    `ActiveScopeFiles = FeatureScope`, `ReadOnlyContextFiles = base-spec paths`
     (`resources/document_standards/zoom-out-standard.md`).
   - **Implementation Readiness Test** (`egm-implementation-readiness`,
     `egm-codebase-details`, `egm-style`; skipped when `tasks.md` absent):

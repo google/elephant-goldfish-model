@@ -3,9 +3,12 @@
 # EGM Cross-Format Resolver
 
 Load this descriptor first from `<plugin-root>/resources/formats/resolver.md`
-(using the plugin-root path rules in `resources/execution_instructions.md`; stop
-and report if unreadable) to determine which Format Module applies. Then read
-**only** the selected descriptor (`<plugin-root>/resources/formats/classic.md`,
+(relative from a skill: `../../resources/formats/resolver.md`; Claude Code /
+Cowork: `${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md`; pathless
+`<SKILL>` injection:
+`~/.gemini/config/plugins/egm/resources/formats/resolver.md`; stop and report if
+unreadable) to determine which Format Module applies. Then read **only** the
+selected descriptor (`<plugin-root>/resources/formats/classic.md`,
 `<plugin-root>/resources/formats/openspec.md`, or a Format Module registered by
 trusted host/distribution rules; stop and report if unreadable). `classic`
 remains the default format on greenfield repositories and requires zero external
@@ -47,8 +50,10 @@ Evaluate strictly in order:
      - `Classic — Single design doc under docs/designs/<feature>.md`
      - `OpenSpec — Change bundle (lite): proposal, delta specs, and decisions-only design`
      - `OpenSpec — Change bundle (full): adds tasks.md and Implementation Readiness review`
-   - When auto-detected in an existing OpenSpec repository during `/egm-draft`
-     with no profile specified, ask once for `lite` vs. `full`.
+   - Whenever `openspec` is selected during `/egm-draft` with no profile
+     specified (whether via Priority 1 explicit target path/user request—such as
+     `/egm-brainstorm` Step 4 handing off `openspec/changes/<slug>/`—or
+     Priority 2 repository auto-detection), ask once for `lite` vs. `full`.
 
 ## `<OPENSPEC_ROOT>` Discovery
 

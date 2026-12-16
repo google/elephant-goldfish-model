@@ -45,6 +45,11 @@ def test_resolver_lists_classic_first_and_documents_host_extension_hook() -> Non
   assert "(Recommended)" not in text
   assert "resources/formats/classic.md" in text
   assert "resources/formats/openspec.md" in text
+  assert "${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md" in text
+  assert "~/.gemini/config/plugins/egm/resources/formats/resolver.md" in text
+  assert "resources/execution_instructions.md" not in text, (
+      "resolver.md must carry self-contained path hints instead of referencing execution_instructions.md circularly"
+  )
   assert "host-registered" in text.lower()
   assert "untrusted" in text.lower()
   assert "unreadable" in text.lower()
@@ -106,6 +111,27 @@ def test_symmetric_format_delegation_contract() -> None:
     skill = skill_path.parent.name
     assert "unreadable" in text.lower(), (
         f"{skill}/SKILL.md missing blocking unreadable safeguard"
+    )
+    assert "../../resources/execution_instructions.md" in text, (
+        f"{skill}/SKILL.md must link ../../resources/execution_instructions.md directly"
+    )
+    assert "../../resources/formats/resolver.md" in text, (
+        f"{skill}/SKILL.md must link ../../resources/formats/resolver.md directly"
+    )
+    assert "${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md" in text, (
+        f"{skill}/SKILL.md must carry ${{CLAUDE_PLUGIN_ROOT}}/resources/execution_instructions.md hint"
+    )
+    assert "~/.gemini/config/plugins/egm/resources/execution_instructions.md" in text, (
+        f"{skill}/SKILL.md must carry ~/.gemini/config/plugins/egm/resources/execution_instructions.md hint"
+    )
+    assert "${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md" in text, (
+        f"{skill}/SKILL.md must carry ${{CLAUDE_PLUGIN_ROOT}}/resources/formats/resolver.md hint"
+    )
+    assert "~/.gemini/config/plugins/egm/resources/formats/resolver.md" in text, (
+        f"{skill}/SKILL.md must carry ~/.gemini/config/plugins/egm/resources/formats/resolver.md hint"
+    )
+    assert "<plugin-root>/resources/formats/resolver.md" not in text, (
+        f"{skill}/SKILL.md should use concrete relative links instead of <plugin-root>/resources/formats/resolver.md"
     )
     assert "openspec" not in text.lower(), (
         f"{skill}/SKILL.md must stay format-generic and not reference openspec"
