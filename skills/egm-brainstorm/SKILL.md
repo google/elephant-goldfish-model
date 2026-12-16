@@ -25,7 +25,7 @@ Elephant-Goldfish Model (EGM). It turns "half-baked" or raw concepts into
 hypotheses by combining **interactive clarifying questions** with an automated
 **Goldfish review**. Ideation (Steps 1–3) produces an iteratively refined
 scratch working brief (`concepts_brief.md`), followed by a format-aware Step 4
-handoff resolved via `<plugin-root>/resources/formats/resolver.md` that writes
+handoff resolved via [format resolver](../../resources/formats/resolver.md) that writes
 the RFC artifact dictated by the active Format Module into `egm-draft`.
 
 ## Delegation
@@ -250,9 +250,17 @@ The `concepts_brief.md` artifact follows this structure:
     ```
 
     *   **Format Resolution (Options 0 and 1 only)**: Before publishing or
-        initializing a repository target, read
-        `<plugin-root>/resources/formats/resolver.md` to select and read the
-        active Format Module (stop and report if unreadable).
+        initializing a repository target, read the *Plugin-Root Resource Paths*
+        section of [execution instructions](../../resources/execution_instructions.md)
+        (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md`;
+        pathless `<SKILL>`:
+        `~/.gemini/config/plugins/egm/resources/execution_instructions.md`; do
+        not apply the drafting-only section here), then read
+        [format resolver](../../resources/formats/resolver.md) (Claude Code:
+        `${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md`; pathless
+        `<SKILL>`:
+        `~/.gemini/config/plugins/egm/resources/formats/resolver.md`) to select
+        and read the active Format Module (stop and report if unreadable).
     *   **Option 0 (`Publish proposal / RFC to repository for team feedback`) &
         Option 1 (`Proceed to egm-draft (Initialize specification)`)**: Execute
         the active Format Module's `## Stage Artifacts` (writing the RFC
