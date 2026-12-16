@@ -49,6 +49,7 @@ jobs:
           cache-dependency-path: site/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: node --test ../tests/unit/opencode_v2_dispatch.test.mjs
       - run: npm run check
       - name: Build without analytics
         run: |
