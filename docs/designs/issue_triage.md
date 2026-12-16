@@ -17,7 +17,7 @@ until their permissions and credentials are verified.
 
 - Add every matching label from the fixed eight-label topical allowlist based
   on the issue title and sanitized body, across all newly opened issues
-  including web-form submissions
+  including web-form submissions.
 - Preserve existing labels and human edits, never removing labels and never
   re-adding a specific label removed by a human.
 - Run only on issue creation with least-privilege `GITHUB_TOKEN` permissions
@@ -62,7 +62,10 @@ candidates.
 ## Intake paths and classification
 
 The web issue forms (`bug_report.yml`, `feature_proposal.yml`, `task.yml`)
-declare native `type:` fields but no topical labels.
+declare native `type:` fields but no topical labels. Blank issues are hidden
+from users without write access, while maintainers, CLI, and API callers can
+open untyped issues. The pilot evaluates topical labels identically across
+all intake paths and leaves native issue types untouched.
 
 Sanitize the issue body once before matching by stripping HTML comments and
 fenced code blocks; keep the title as supplied. Evaluate each allowlisted
