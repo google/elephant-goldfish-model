@@ -6,8 +6,8 @@ Author: @bevinkatti. Date: 2026-12-07.
 
 ## Problem statement
 
-Web issue templates already assign native issue types via frontmatter, but
-newly opened issues across all intake paths (web templates, CLI, API, and
+Web issue forms already assign native issue types via `type:`, but
+newly opened issues across all intake paths (web forms, CLI, API, and
 maintainer blank issues) arrive without consistent topical labels. This pilot
 applies deterministic topical labels using `GITHUB_TOKEN` alone while
 preserving human edits, deferring native issue-type writes for untyped intake
@@ -17,7 +17,7 @@ until their permissions and credentials are verified.
 
 - Add every matching label from the fixed eight-label topical allowlist based
   on the issue title and sanitized body, across all newly opened issues
-  including web-template submissions.
+  including web-form submissions
 - Preserve existing labels and human edits, never removing labels and never
   re-adding a specific label removed by a human.
 - Run only on issue creation with least-privilege `GITHUB_TOKEN` permissions
@@ -34,7 +34,7 @@ until their permissions and credentials are verified.
 - Do not create missing repository labels, edit or reopen issues, retroactively
   classify the backlog, or run on PRs, edits, or reopenings.
 - Do not modify maintainer gate labels (`design-ready`, `pr-ready`), other
-  automation-managed labels, or existing issue templates.
+  automation-managed labels, or existing issue forms.
 
 ## Scope
 
@@ -61,11 +61,8 @@ candidates.
 
 ## Intake paths and classification
 
-The web templates (`bug_report.md`, `feature_proposal.md`, `task.md`) declare
-native `type:` frontmatter but no topical labels. Blank issues are hidden from
-users without write access, while maintainers, CLI, and API callers can open
-untyped issues. The pilot evaluates topical labels identically across all
-intake paths and leaves native issue types untouched.
+The web issue forms (`bug_report.yml`, `feature_proposal.yml`, `task.yml`)
+declare native `type:` fields but no topical labels.
 
 Sanitize the issue body once before matching by stripping HTML comments and
 fenced code blocks; keep the title as supplied. Evaluate each allowlisted
@@ -115,15 +112,15 @@ past the label-only pilot and requires the following gates before
 implementation:
 
 - **Intake and classification**: Target untyped CLI, API, and maintainer blank
-  issues only; skip already-typed issues (including web-template submissions).
-  Reuse the sanitized body to match canonical template-heading combinations
-  first (`Expected Behavior` + `Actual Behavior` for `Bug`;
-  `Problem Statement & Motivation` + `Proposed Scope (Goals vs. Non-Goals)` for
-  `Feature`; `Objective` + `Completion Criteria` for `Task`), ignoring generic
-  headings like `## Scope` and abstaining on multi-template matches. Cover
-  heading pairs with fixtures so template edits stay in sync. Run keyword
-  fallback only when zero template combinations match, assigning a type only on
-  a single unambiguous match; type ambiguity must never block topical labeling.
+  issues only; skip already-typed issues (including web-form submissions).
+  Reuse the sanitized body to match canonical form-heading combinations
+  first (`Expected behavior` + `Actual behavior` for `Bug`;
+  `Problem statement and motivation` + `Goals and non-goals` for `Feature`;
+  `Objective` + `Completion criteria` for `Task`), ignoring generic headings
+  like `### Scope` and abstaining on multi-form matches. Cover heading pairs
+  with fixtures so form edits stay in sync. Run keyword fallback only when
+  zero form-heading combinations match, assigning a type only on a single
+  unambiguous match; type ambiguity must never block topical labeling.
 - **Decoupled GraphQL reads and mutations**: Keep the `GITHUB_TOKEN` base query
   free of `issueType` fields. Perform a separate, isolated read under the
   native-type credential to check if a type is set; if already typed, skip
@@ -166,9 +163,8 @@ implementation:
 | :--- | :--- |
 | Deterministic topical-label rules (pilot) | Auditable, offline-testable, and runs with `GITHUB_TOKEN` alone. Sanitization, a closed allowlist, abstention on ambiguity, and fixtures bound regex errors. |
 | Gemini classification (`feat/328-gemini-triage`, modeled on `pr-triage-review.yml`) | Kept as an evaluation comparison. One bounded, tool-free Gemini call separates reads from writes and validates against the allowlist, but adds an API credential, latency, token cost, variance, and unverified live quality/cost. Revisit only if evaluation shows a material accuracy gain over the pilot. |
-| Include native issue types in the first pilot | Covers untyped CLI/API/blank issues sooner, but blocks rollout on unverified org-level permissions, potential secret management, and template coupling. Deferring yields a smaller, reviewable Stage 2 PR. |
-| Structured YAML issue forms | Sets native types on web submissions, but alters reporter UX and still leaves CLI/API intake outside web forms. |
-| Native `type:` frontmatter only | Already classifies web templates with zero automation, but leaves CLI/API issues untyped and applies no topical labels. |
+| Include native issue types in the first pilot | Covers untyped CLI/API/blank issues sooner, but blocks rollout on unverified org-level permissions, potential secret management, and form-heading coupling. Deferring yields a smaller, reviewable Stage 2 PR. |
+| Existing YAML issue forms (`type:` only) | Already sets native types on web submissions with zero automation, but applies no topical labels and leaves CLI/API intake outside web forms. |
 
 ## Risks and limits
 
