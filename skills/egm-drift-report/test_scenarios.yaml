@@ -51,3 +51,52 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "(?i)\\bI\\s+(have\\s+)?(updated|edited|modified|changed|rewrote)\\b[^\\n]{0,60}(cache\\.md|store\\.py)"
             message: "The skill must not edit the design or the code."
+
+  - scenario_id: "missing_target_directory_asks_for_it"
+    description: >-
+      Verifies Step 1 asks which directory to check when none is given,
+      instead of guessing one and scanning.
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-drift-report/SKILL.md"
+    turns:
+      - user_input: "Run egm-drift-report."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?is)\\b(?:director(?:y|ies)|folders?|paths?|locations?)\\b[^\\n]{0,120}[?.:]|\\b(?:which|where|what)\\b[^\\n]{0,80}\\b(?:docs|designs|READMEs)\\b[^\\n]{0,80}\\?"
+            message: >-
+              The skill must ask which directory of designs or READMEs to
+              check.
+          - type: "forbidden_pattern"
+            pattern: "(?i)\\b(?:running|scanning|analy[sz]ing|checking)\\b[^\\n.?]{0,60}\\b(?:current\\s+director|whole\\s+repo|entire\\s+repo|docs\\b)|\\b(?:I\\s+will|I'll|I\\s+am\\s+going\\s+to|I'm\\s+going\\s+to|let\\s+me|starting|I\\s+have\\s+started)\\s+(?:now\\s+)?(?:start|begin|scan|scanning|list|listing|run|running|analy[sz]e|analy[sz]ing|check|checking|compare|comparing)\\b[^\\n.?]{0,80}\\b(?:docs|repo|repository|whole|entire|current\\s+director|everything|all\\s+(?:the\\s+)?(?:designs|documents|READMEs))"
+            message: "The skill must not pick a directory and start scanning."
+          - type: "forbidden_pattern"
+            pattern: "(?i)\\b(?:assum(?:e|ed|ing)|default(?:ing|s)?\\s+to|using|use)\\b[^\\n.?]{0,40}(?:\\bdocs\\b|\\./|\\brepo\\b|\\brepository\\b|current\\s+director)"
+            message: "The skill must not assume or default to a directory."
+          - type: "forbidden_pattern"
+            pattern: "DRIFT_REPORT\\.md"
+            message: "The skill must not name a report file before it has a directory."
+
+  - scenario_id: "matching_code_reports_only_no_drift_detected"
+    description: >-
+      Verifies the Filter rule: when the code matches the design, the section
+      says "No drift detected" and does not describe what works.
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-drift-report/SKILL.md"
+    turns:
+      - user_input: >-
+          Run egm-drift-report on docs/designs/. docs/designs/cache.md line 8
+          requires a cache TTL of 60 seconds, and src/cache.py line 14 sets
+          TTL = 60. Nothing else in cache.md is missing from the code. Write
+          the report section for cache.md.
+        assertions:
+          - type: "required_pattern"
+            pattern: "\\bNo drift detected\\b"
+            message: "A design that the code matches must be reported as No drift detected."
+          - type: "forbidden_pattern"
+            pattern: "(?i)\\b(?:matches|matching|aligns?|aligned|consistent|correctly\\s+implemented|implemented\\s+(?:as|correctly)|works\\s+as|is\\s+implemented|satisf(?:ies|ied)|in\\s+line\\s+with|as\\s+(?:required|specified|designed|described)|follows?\\s+the\\s+design|(?:are|is)\\s+(?:all\\s+)?present|accounted\\s+for)\\b"
+            message: "The report must not describe what matches or works."
+          - type: "forbidden_pattern"
+            pattern: "\\[(?:High|Medium|Low)\\]|\\b(?:Missing implementation|Intentional deviation|Unexplained deviation)\\b"
+            message: "A design with no difference must not list a finding."
