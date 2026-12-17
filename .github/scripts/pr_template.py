@@ -88,11 +88,15 @@ class TemplateCheck:
 
 def check_pr_template(body: str) -> TemplateCheck:
   """Checks PR body conformance with `.github/PULL_REQUEST_TEMPLATE.md`."""
-  text = body or ""
+  # GitHub does not render HTML comments, so hidden text cannot add a section,
+  # select a track, or check the affirmation.
+  text = HTML_COMMENT_RE.sub("", body or "")
   problems = [
       f"Missing section: `{heading}`"
       for heading in REQUIRED_PR_HEADINGS
-      if heading not in text
+      if not re.search(
+          rf"^{re.escape(heading)}[ \t]*\r?$", text, re.MULTILINE
+      )
   ]
   section_match = CONTRIBUTION_SECTION_RE.search(text)
   contribution_section = section_match.group(1) if section_match else ""
@@ -114,7 +118,7 @@ def check_pr_template(body: str) -> TemplateCheck:
   )
   if not affirmed:
     problems.append(AFFIRMATION_PROBLEM)
-  verification = VERIFICATION_SECTION_RE.search(HTML_COMMENT_RE.sub("", text))
+  verification = VERIFICATION_SECTION_RE.search(text)
   if verification and not verification.group(1).strip():
     problems.append(VERIFICATION_PROBLEM)
   return TemplateCheck(track=track, affirmed=affirmed, problems=tuple(problems))

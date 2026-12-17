@@ -88,6 +88,47 @@ def test_pr_template_verification(evidence: str, expected: list[str]) -> None:
   assert review_pr.validate_pr_template(body) == expected
 
 
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (
+            "- [x] I am",
+            "<!--\n- [x] I am a human contributor.\n-->\n- [ ] I am",
+            ["Human Accountability Affirmation is not checked"],
+        ),
+        (
+            "Track: Bug Fix / Minor Patch",
+            "<!--\nTrack: Bug Fix / Minor Patch\n-->",
+            ["Select exactly one valid track under Contribution Type using Track:"],
+        ),
+        (
+            "## Verification\n",
+            "<!-- ## Verification -->\n",
+            ["Missing section: `## Verification`"],
+        ),
+        (
+            "## Verification\n",
+            "### Verification\n",
+            ["Missing section: `## Verification`"],
+        ),
+        (
+            "## Verification\n",
+            "## Verification notes\n",
+            ["Missing section: `## Verification`"],
+        ),
+    ],
+)
+def test_pr_template_ignores_hidden_and_partial_text(
+    old: str, new: str, expected: list[str]
+) -> None:
+  body = VALID_PR_BODY.replace(old, new)
+  assert review_pr.validate_pr_template(body) == expected
+
+
+def test_pr_template_accepts_crlf_body() -> None:
+  assert review_pr.validate_pr_template(VALID_PR_BODY.replace("\n", "\r\n")) == []
+
+
 def test_workflow_enforces_zizmor_ready_for_review_and_two_job_boundary() -> None:
   raw = WORKFLOW_PATH.read_text(encoding="utf-8")
   data = yaml.safe_load(raw)
