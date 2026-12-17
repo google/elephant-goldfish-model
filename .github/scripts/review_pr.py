@@ -58,6 +58,7 @@ MAX_PROMPT_DIFF_BYTES = 120_000
 MAX_FILE_PATCH_BYTES = 24_000
 CLEAN_PASS_LABEL = "triage: passed"
 MAINTAINERS_TEAM_SLUG = "egm-maintainers"
+ARTIFACT_ONLY_ACTION = "pilot_artifact"
 
 RETRYABLE_HTTP_STATUSES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 FALLBACK_GEMINI_HTTP_STATUSES: frozenset[int] = frozenset({
@@ -749,16 +750,23 @@ def _diff_sort_key(file_info: Mapping[str, Any]) -> tuple[int, str]:
   return (1, filename)
 
 
-def build_diff_context(
+def _collect_review_diff(
     files: Sequence[Mapping[str, Any]],
     *,
     ignore_patterns: Sequence[str] = (),
     max_bytes: int = MAX_PROMPT_DIFF_BYTES,
-) -> tuple[str, list[str]]:
-  """Builds bounded diff text prioritized by source-file importance."""
+) -> tuple[str, list[str], list[str], list[dict[str, str]], list[dict[str, str]]]:
+  """Returns prompt text, omission notes, and the files actually sent."""
   sections: list[str] = []
-  omitted: list[str] = []
+  notes: list[str] = []
+  reviewed: list[str] = []
+  omitted: list[dict[str, str]] = []
+  ignored: list[dict[str, str]] = []
   used_bytes = 0
+
+  def record(bucket: list[dict[str, str]], path: str, reason: str) -> None:
+    if not any(row["path"] == path for row in bucket):
+      bucket.append({"path": path, "reason": reason})
 
   for file_info in sorted(files, key=_diff_sort_key):
     filename = str(file_info.get("filename", "")).strip()
@@ -767,14 +775,18 @@ def build_diff_context(
     if not filename:
       continue
     if is_ignored_path(filename, ignore_patterns):
-      omitted.append(f"{filename} (matched ignore_patterns)")
+      notes.append(f"{filename} (matched ignore_patterns)")
+      record(ignored, filename, "ignore_patterns")
       continue
     patch = file_info.get("patch")
     if not isinstance(patch, str) or not patch:
-      omitted.append(f"{filename} ({status}, {changes} changes, no text patch)")
+      notes.append(f"{filename} ({status}, {changes} changes, no text patch)")
+      record(omitted, filename, "no text patch")
       continue
     if len(patch.encode("utf-8")) > MAX_FILE_PATCH_BYTES:
-      omitted.append(f"{filename} (patch > {MAX_FILE_PATCH_BYTES} B)")
+      reason = f"patch > {MAX_FILE_PATCH_BYTES} B"
+      notes.append(f"{filename} ({reason})")
+      record(omitted, filename, reason)
       continue
     header = (
         f"### File: {filename} ({status}, "
@@ -783,12 +795,187 @@ def build_diff_context(
     block = f"{header}```diff\n{patch}\n```\n"
     block_bytes = len(block.encode("utf-8"))
     if used_bytes + block_bytes > max_bytes:
-      omitted.append(f"{filename} (prompt budget reached)")
+      notes.append(f"{filename} (prompt budget reached)")
+      record(omitted, filename, "prompt budget reached")
       continue
     sections.append(block)
     used_bytes += block_bytes
+    if filename not in reviewed:
+      reviewed.append(filename)
 
-  return "\n".join(sections), omitted
+  return "\n".join(sections), notes, reviewed, omitted, ignored
+
+
+def build_diff_context(
+    files: Sequence[Mapping[str, Any]],
+    *,
+    ignore_patterns: Sequence[str] = (),
+    max_bytes: int = MAX_PROMPT_DIFF_BYTES,
+) -> tuple[str, list[str]]:
+  """Builds bounded diff text prioritized by source-file importance."""
+  text, notes, _reviewed, _omitted, _ignored = _collect_review_diff(
+      files, ignore_patterns=ignore_patterns, max_bytes=max_bytes
+  )
+  return text, notes
+
+
+def build_artifact_coverage_report(
+    files: Sequence[Mapping[str, Any]],
+    *,
+    head_sha: str,
+    ignore_patterns: Sequence[str] = (),
+    max_bytes: int = MAX_PROMPT_DIFF_BYTES,
+    stop_reason: str = "",
+    error: str = "",
+    findings: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+  """Records artifact-only coverage. A file left out of the prompt is not reviewed."""
+  _text, _notes, reviewed, omitted, ignored = _collect_review_diff(
+      files, ignore_patterns=ignore_patterns, max_bytes=max_bytes
+  )
+  reason = str(stop_reason)
+  if str(error).strip():
+    status = "failed"
+  elif reason.startswith("SKIP") or reason in {"skip", "NO_MATCHING_OPEN_PR"}:
+    status = "skipped"
+  elif omitted or not (reviewed or ignored):
+    status = "incomplete"
+  else:
+    status = "completed"
+  if status in {"skipped", "failed"}:
+    reviewed = []
+  return {
+      "artifact_only": True,
+      "head_sha": head_sha,
+      "status": status,
+      "counts_as_clean_review": status == "completed" and not findings,
+      "reviewed_files": reviewed,
+      "omitted": omitted,
+      "ignored": ignored,
+      "stop_reason": stop_reason,
+      "error": error,
+  }
+
+
+def match_pinned_findings(
+    previous: Sequence[Mapping[str, Any]],
+    current: Sequence[Mapping[str, Any]],
+    *,
+    current_coverage: Mapping[str, Any],
+) -> dict[str, Any]:
+  """Matches findings across heads. An uncertain pair stays unresolved."""
+  def identity(finding: Mapping[str, Any]) -> tuple[str, str, str] | None:
+    path = str(finding.get("path") or "").strip()
+    summary = " ".join(str(finding.get("summary") or "").lower().split()).rstrip(".")
+    evidence = str(finding.get("evidence_sha") or "").strip()
+    if not path or not summary or not evidence:
+      return None
+    digest = hashlib.sha256(f"{path}\n{summary}".encode()).hexdigest()[:12]
+    return f"f-{digest}", path, evidence
+
+  head = str(current_coverage.get("head_sha") or "").strip()
+
+  def index(findings: Sequence[Mapping[str, Any]], *, bound: bool):
+    pinned: dict[str, tuple[str, str]] = {}
+    loose: list[Mapping[str, Any]] = []
+    paths: set[str] = set()
+    for item in findings:
+      path = str(item.get("path") or "").strip()
+      if path:
+        paths.add(path)
+      ident = identity(item)
+      if ident is None or (bound and ident[2] != head):
+        loose.append(item)
+      else:
+        pinned.setdefault(ident[0], (ident[1], ident[2]))
+    return pinned, loose, paths
+
+  old, old_loose, _old_paths = index(previous, bound=False)
+  new, new_loose, new_paths = index(current, bound=True)
+  reviewed = set(current_coverage.get("reviewed_files") or ())
+  complete = current_coverage.get("status") == "completed"
+  persisted: list[dict[str, str]] = []
+  resolved: list[dict[str, str]] = []
+  unresolved: list[dict[str, str]] = []
+  for finding_id, (path, evidence) in old.items():
+    if finding_id in new:
+      persisted.append({
+          "finding_id": finding_id,
+          "path": path,
+          "previous_evidence_sha": evidence,
+          "current_evidence_sha": new[finding_id][1],
+      })
+    elif (
+        complete
+        and head
+        and evidence != head
+        and path in reviewed
+        and path not in new_paths
+    ):
+      resolved.append({
+          "finding_id": finding_id,
+          "path": path,
+          "evidence_sha": evidence,
+          "head_sha": head,
+      })
+    else:
+      unresolved.append({
+          "finding_id": finding_id,
+          "path": path,
+          "reason": "uncertain",
+      })
+  unresolved.extend({
+      "finding_id": "",
+      "path": str(item.get("path") or "").strip(),
+      "reason": "unpinned",
+  } for item in (*old_loose, *new_loose))
+  return {
+      "persisted": persisted,
+      "resolved": resolved,
+      "unresolved": unresolved,
+      "new": [
+          {
+              "finding_id": finding_id,
+              "path": path,
+              "evidence_sha": evidence,
+          }
+          for finding_id, (path, evidence) in new.items()
+          if finding_id not in old
+      ],
+  }
+
+
+def _attach_pilot(
+    plan: dict[str, Any],
+    files: Sequence[Mapping[str, Any]],
+    *,
+    ignore_patterns: Sequence[str] = (),
+    findings: Sequence[Mapping[str, Any]] = (),
+    previous_findings: Sequence[Mapping[str, Any]] = (),
+    error: str = "",
+) -> dict[str, Any]:
+  """Adds coverage and continuity without changing the plan action."""
+  head = str(plan.get("head_sha") or "")
+  current: list[dict[str, Any]] = []
+  for item in findings:
+    copied = dict(item)
+    if not str(copied.get("evidence_sha") or "").strip():
+      copied["evidence_sha"] = head
+    current.append(copied)
+  report = build_artifact_coverage_report(
+      files,
+      head_sha=head,
+      ignore_patterns=ignore_patterns,
+      stop_reason=str(plan.get("reason") or ""),
+      error=error,
+      findings=current,
+  )
+  plan["coverage"] = report
+  plan["findings"] = current
+  plan["continuity"] = match_pinned_findings(
+      previous_findings, current, current_coverage=report
+  )
+  return plan
 
 
 def _neutralize_bare_mentions(text: str) -> str:
@@ -1413,7 +1600,7 @@ def call_gemini_with_fallback(
   raise RuntimeError("Exhausted Gemini model chain without a response")
 
 
-def plan_pr_review(
+def _plan_pr_review_impl(
     repo: str,
     pr_number: int | None,
     head_sha: str,
@@ -1429,16 +1616,21 @@ def plan_pr_review(
     fallback_models: Sequence[str] = DEFAULT_FALLBACK_MODELS,
     force_manual: bool = False,
     llm_caller: Callable[[str], Mapping[str, Any]] | None = None,
+    previous_findings: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
   """Computes the end-to-end two-pass review plan without GitHub mutations."""
   if llm_caller is None and not gemini_api_key:
     if force_manual:
       raise RuntimeError("GEMINI_API_KEY is required when --force-manual is set")
-    return {
-        "action": "skip",
-        "reason": "SKIP_MISSING_GEMINI_API_KEY",
-        "depth": "none",
-    }
+    return _attach_pilot(
+        {
+            "action": "skip",
+            "reason": "SKIP_MISSING_GEMINI_API_KEY",
+            "depth": "none",
+        },
+        (),
+        previous_findings=previous_findings,
+    )
 
   resolved_root = (
       repo_root.resolve()
@@ -1459,20 +1651,28 @@ def plan_pr_review(
       default_branch=default_branch,
   )
   if resolved_pr is None:
-    return {"action": "skip", "reason": "NO_MATCHING_OPEN_PR", "depth": "none"}
+    return _attach_pilot(
+        {"action": "skip", "reason": "NO_MATCHING_OPEN_PR", "depth": "none"},
+        (),
+        previous_findings=previous_findings,
+    )
 
   pr_data, _ = _github_request_json(
       f"{GITHUB_API_BASE}/repos/{repo}/pulls/{resolved_pr}", github_token
   )
   current_head_sha = str((pr_data.get("head") or {}).get("sha") or "")
   if head_sha and current_head_sha and current_head_sha != head_sha:
-    return {
-        "action": "skip",
-        "reason": f"SKIP_STALE_HEAD_SHA:{head_sha}!={current_head_sha}",
-        "depth": "none",
-        "pr_number": resolved_pr,
-        "head_sha": current_head_sha,
-    }
+    return _attach_pilot(
+        {
+            "action": "skip",
+            "reason": f"SKIP_STALE_HEAD_SHA:{head_sha}!={current_head_sha}",
+            "depth": "none",
+            "pr_number": resolved_pr,
+            "head_sha": current_head_sha,
+        },
+        (),
+        previous_findings=previous_findings,
+    )
 
   reviews = _github_paginate(
       f"repos/{repo}/pulls/{resolved_pr}/reviews", github_token
@@ -1494,13 +1694,18 @@ def plan_pr_review(
       force_manual=force_manual,
   )
   if not decision.should_review:
-    return {
-        "action": "skip",
-        "reason": decision.reason,
-        "depth": decision.depth,
-        "pr_number": resolved_pr,
-        "head_sha": current_head_sha,
-    }
+    return _attach_pilot(
+        {
+            "action": "skip",
+            "reason": decision.reason,
+            "depth": decision.depth,
+            "pr_number": resolved_pr,
+            "head_sha": current_head_sha,
+        },
+        files,
+        ignore_patterns=repo_config.ignore_patterns,
+        previous_findings=previous_findings,
+    )
 
   existing_labels = {
       str(lbl.get("name", "")) for lbl in (pr_data.get("labels") or [])
@@ -1522,21 +1727,27 @@ def plan_pr_review(
         max_comments=repo_config.max_review_comments,
     )
     if det_payload:
-      return {
-          "action": "post_findings",
-          "reason": "DETERMINISTIC_PRECHECK_BLOCKER",
-          "depth": decision.depth,
-          "model": "deterministic",
-          "pr_number": resolved_pr,
-          "head_sha": current_head_sha,
-          "force_manual": force_manual,
-          "add_labels": [],
-          "remove_labels": [CLEAN_PASS_LABEL]
-          if CLEAN_PASS_LABEL in existing_labels
-          else [],
-          "team_reviewers": [],
-          "review_payload": det_payload,
-      }
+      return _attach_pilot(
+          {
+              "action": "post_findings",
+              "reason": "DETERMINISTIC_PRECHECK_BLOCKER",
+              "depth": decision.depth,
+              "model": "deterministic",
+              "pr_number": resolved_pr,
+              "head_sha": current_head_sha,
+              "force_manual": force_manual,
+              "add_labels": [],
+              "remove_labels": [CLEAN_PASS_LABEL]
+              if CLEAN_PASS_LABEL in existing_labels
+              else [],
+              "team_reviewers": [],
+              "review_payload": det_payload,
+          },
+          files,
+          ignore_patterns=repo_config.ignore_patterns,
+          findings=deterministic_findings,
+          previous_findings=previous_findings,
+      )
 
   diff_text, omitted_files = build_diff_context(
       files, ignore_patterns=repo_config.ignore_patterns
@@ -1553,7 +1764,12 @@ def plan_pr_review(
     handoff["depth"] = decision.depth
     handoff["reason"] = "NO_REVIEWABLE_DIFF_HANDOFF"
     handoff["force_manual"] = force_manual
-    return handoff
+    return _attach_pilot(
+        handoff,
+        files,
+        ignore_patterns=repo_config.ignore_patterns,
+        previous_findings=previous_findings,
+    )
 
   styleguide = (
       styleguide_path.read_text(encoding="utf-8")
@@ -1621,6 +1837,11 @@ def plan_pr_review(
   else:
     surviving_findings = []
 
+  recorded_findings = (
+      surviving_findings
+      if should_post_findings(pass1_candidates)
+      else pass1_candidates
+  )
   payload = (
       build_review_payload(
           current_head_sha,
@@ -1645,23 +1866,83 @@ def plan_pr_review(
     handoff["depth"] = decision.depth
     handoff["model"] = selected_model
     handoff["force_manual"] = force_manual
-    return handoff
+    return _attach_pilot(
+        handoff,
+        files,
+        ignore_patterns=repo_config.ignore_patterns,
+        findings=recorded_findings,
+        previous_findings=previous_findings,
+    )
 
-  return {
-      "action": "post_findings",
-      "reason": "FINDINGS_SURVIVED_PASS_2",
-      "depth": decision.depth,
-      "model": selected_model,
-      "pr_number": resolved_pr,
-      "head_sha": current_head_sha,
-      "force_manual": force_manual,
-      "add_labels": [],
-      "remove_labels": [CLEAN_PASS_LABEL]
-      if CLEAN_PASS_LABEL in existing_labels
-      else [],
-      "team_reviewers": [],
-      "review_payload": payload,
-  }
+  return _attach_pilot(
+      {
+          "action": "post_findings",
+          "reason": "FINDINGS_SURVIVED_PASS_2",
+          "depth": decision.depth,
+          "model": selected_model,
+          "pr_number": resolved_pr,
+          "head_sha": current_head_sha,
+          "force_manual": force_manual,
+          "add_labels": [],
+          "remove_labels": [CLEAN_PASS_LABEL]
+          if CLEAN_PASS_LABEL in existing_labels
+          else [],
+          "team_reviewers": [],
+          "review_payload": payload,
+      },
+      files,
+      ignore_patterns=repo_config.ignore_patterns,
+      findings=surviving_findings,
+      previous_findings=previous_findings,
+  )
+
+
+def plan_pr_review(
+    repo: str,
+    pr_number: int | None,
+    head_sha: str,
+    github_token: str,
+    gemini_api_key: str,
+    *,
+    styleguide_path: pathlib.Path,
+    config_path: pathlib.Path = pathlib.Path(".gemini/config.yaml"),
+    repo_root: pathlib.Path | None = None,
+    default_branch: str = DEFAULT_BRANCH,
+    maintainers_team: str = MAINTAINERS_TEAM_SLUG,
+    model: str = DEFAULT_MODEL,
+    fallback_models: Sequence[str] = DEFAULT_FALLBACK_MODELS,
+    force_manual: bool = False,
+    llm_caller: Callable[[str], Mapping[str, Any]] | None = None,
+    previous_findings: Sequence[Mapping[str, Any]] = (),
+    artifact_only: bool = False,
+) -> dict[str, Any]:
+  """Computes the review plan. Artifact-only mode never posts live."""
+  plan = _plan_pr_review_impl(
+      repo,
+      pr_number,
+      head_sha,
+      github_token,
+      gemini_api_key,
+      styleguide_path=styleguide_path,
+      config_path=config_path,
+      repo_root=repo_root,
+      default_branch=default_branch,
+      maintainers_team=maintainers_team,
+      model=model,
+      fallback_models=fallback_models,
+      force_manual=force_manual,
+      llm_caller=llm_caller,
+      previous_findings=previous_findings,
+  )
+  if not artifact_only or plan.get("action") not in ("clean_handoff", "post_findings"):
+    return plan
+  plan["live_action"] = plan["action"]
+  plan["action"] = ARTIFACT_ONLY_ACTION
+  plan["review_payload"] = {}
+  plan["add_labels"] = []
+  plan["remove_labels"] = []
+  plan["team_reviewers"] = []
+  return plan
 
 
 def _write_github_output(outputs: Mapping[str, str]) -> None:
@@ -1706,12 +1987,33 @@ def main(argv: Sequence[str] | None = None) -> int:
       default=pathlib.Path("review-plan.json"),
   )
   parser.add_argument("--force-manual", action="store_true")
+  parser.add_argument("--previous-plan", type=pathlib.Path, default=None)
+  parser.add_argument("--artifact-only", action="store_true")
   args = parser.parse_args(argv)
 
   github_token = os.environ.get("GH_TOKEN", "").strip()
   if not github_token:
     raise RuntimeError("GH_TOKEN environment variable is required")
   gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+
+  previous_findings: list[Mapping[str, Any]] = []
+  if args.previous_plan is not None:
+    if not args.previous_plan.is_file():
+      raise RuntimeError(f"Previous review plan not found: {args.previous_plan}")
+    prior = json.loads(args.previous_plan.read_text(encoding="utf-8"))
+    if not isinstance(prior, Mapping) or not isinstance(prior.get("findings"), list):
+      raise RuntimeError(
+          "Previous review plan must be a JSON object with a findings list: "
+          f"{args.previous_plan}"
+      )
+    prior_head = str(prior.get("head_sha") or "")
+    for item in prior["findings"]:
+      if not isinstance(item, Mapping):
+        continue
+      copied = dict(item)
+      if not str(copied.get("evidence_sha") or "").strip() and prior_head:
+        copied["evidence_sha"] = prior_head
+      previous_findings.append(copied)
 
   plan = plan_pr_review(
       repo=args.repo,
@@ -1727,11 +2029,15 @@ def main(argv: Sequence[str] | None = None) -> int:
       model=(args.model.strip() or DEFAULT_MODEL),
       fallback_models=parse_fallback_models(args.fallback_models),
       force_manual=args.force_manual,
+      previous_findings=previous_findings,
+      artifact_only=args.artifact_only,
   )
   args.out.write_text(json.dumps(plan, indent=2), encoding="utf-8")
   has_action = plan["action"] in ("clean_handoff", "post_findings")
+  upload_plan = has_action or plan["action"] == ARTIFACT_ONLY_ACTION
   _write_github_output({
       "has_action": "true" if has_action else "false",
+      "upload_plan": "true" if upload_plan else "false",
       "action": str(plan["action"]),
       "reason": str(plan.get("reason", "")),
       "depth": str(plan.get("depth", "")),

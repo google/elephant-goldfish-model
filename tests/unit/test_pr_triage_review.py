@@ -673,6 +673,8 @@ def test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(
   )
   assert missing_key["action"] == "skip"
   assert missing_key["reason"] == "SKIP_MISSING_GEMINI_API_KEY"
+  assert missing_key["coverage"]["status"] == "skipped"
+  assert missing_key["coverage"]["reviewed_files"] == []
 
   pr_payload = {
       "number": 501,
@@ -739,6 +741,8 @@ def test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(
   )
   assert len(clean_calls) == 1
   assert clean_plan["action"] == "clean_handoff"
+  assert clean_plan["coverage"]["status"] == "completed"
+  assert clean_plan["coverage"]["counts_as_clean_review"] is True
   assert clean_plan["add_labels"] == ["triage: passed"]
   assert clean_plan["team_reviewers"] == ["egm-maintainers"]
 
@@ -802,6 +806,8 @@ def test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(
   )
   assert surviving_calls == 2
   assert findings_plan["action"] == "post_findings"
+  assert findings_plan["coverage"]["counts_as_clean_review"] is False
+  assert findings_plan["continuity"]["new"]
   assert findings_plan["remove_labels"] == ["triage: passed"]
   assert findings_plan["team_reviewers"] == []
   assert len(findings_plan["review_payload"]["comments"]) == 1
@@ -1389,3 +1395,689 @@ def test_false_positive_filter_keeps_hidden_directory_prefix() -> None:
       [finding(".github/missing.md")], existing_repo_paths=existing, files=[]
   )
   assert len(kept) == 1
+
+
+def _coverage_files(patch: str | None) -> list[dict[str, object]]:
+  return [{
+      "filename": "scripts/check.py",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "changes": 2,
+      "patch": patch,
+  }]
+
+
+def test_plan_records_missing_patch_without_changing_live_handoff(
+    tmp_path: pathlib.Path, monkeypatch
+) -> None:
+  """A missing patch is recorded as incomplete while the posted action stays a handoff."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "bbb2222"},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: ((pr_payload, {}) if url.endswith("/pulls/501") else ({}, {})),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{"filename": "scripts/check.py", "status": "modified", "changes": 2, "patch": None}]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+      previous_findings=[{
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+          "evidence_sha": "aaa1111",
+      }],
+  )
+  assert plan["action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "incomplete"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["continuity"]["resolved"] == []
+  assert plan["continuity"]["unresolved"][0]["reason"] == "uncertain"
+  # The saved plan carries its pinned findings for a second-head replay.
+  assert plan["findings"] == []
+
+
+def test_unposted_finding_blocks_clean_review(
+    tmp_path: pathlib.Path, monkeypatch
+) -> None:
+  """A Minor finding is not posted, and it still blocks a clean coverage report."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "abc12345"},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: ((pr_payload, {}) if url.endswith("/pulls/501") else ({}, {})),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{
+              "filename": "scripts/check.py",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": "@@ -1 +1 @@\n+ok = 1\n",
+          }]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="abc12345",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {
+          "findings": [{
+              "severity": "Minor",
+              "path": "scripts/check.py",
+              "line": 1,
+              "summary": "Name is unclear",
+              "fix": "Rename it",
+          }]
+      },
+  )
+  assert plan["action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "completed"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["findings"][0]["evidence_sha"] == "abc12345"
+  assert plan["findings"][0]["summary"] == "Name is unclear"
+
+
+def test_artifact_report_records_complete_and_missing_patch_coverage() -> None:
+  """A complete diff is completed coverage. A missing patch is never a clean review."""
+  complete_files = _coverage_files("@@ -1 +1,2 @@\n+x = 1\n")
+  complete = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+  )
+  assert complete["artifact_only"] is True
+  assert complete["head_sha"] == "abc12345"
+  assert complete["status"] == "completed"
+  assert complete["reviewed_files"] == ["scripts/check.py"]
+  assert complete["omitted"] == []
+  assert complete["counts_as_clean_review"] is True
+
+  missing = review_pr.build_artifact_coverage_report(
+      _coverage_files(None),
+      head_sha="abc12345",
+  )
+  assert missing["status"] == "incomplete"
+  assert missing["reviewed_files"] == []
+  assert missing["counts_as_clean_review"] is False
+  assert missing["omitted"] == [
+      {"path": "scripts/check.py", "reason": "no text patch"}
+  ]
+
+  named = review_pr.build_artifact_coverage_report(
+      [{"filename": "docs/a (draft).md", "patch": "@@ -1 +1 @@\n+x\n"}],
+      head_sha="abc12345",
+  )
+  assert named["reviewed_files"] == ["docs/a (draft).md"]
+  assert named["status"] == "completed"
+
+  partial = review_pr.build_artifact_coverage_report(
+      [
+          *_coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
+          {"filename": "scripts/other.py", "patch": None},
+      ],
+      head_sha="abc12345",
+  )
+  assert partial["status"] == "incomplete"
+  assert partial["counts_as_clean_review"] is False
+  assert partial["reviewed_files"] == ["scripts/check.py"]
+  assert partial["omitted"] == [
+      {"path": "scripts/other.py", "reason": "no text patch"}
+  ]
+
+  ignored = review_pr.build_artifact_coverage_report(
+      [
+          *_coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
+          {"filename": "site/package-lock.json", "patch": None},
+      ],
+      head_sha="abc12345",
+      ignore_patterns=["**/package-lock.json"],
+  )
+  assert ignored["status"] == "completed"
+  assert ignored["reviewed_files"] == ["scripts/check.py"]
+  assert ignored["ignored"] == [
+      {"path": "site/package-lock.json", "reason": "ignore_patterns"}
+  ]
+  assert ignored["omitted"] == []
+
+  with_finding = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      findings=[{
+          "severity": "Major",
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+      }],
+  )
+  assert with_finding["status"] == "completed"
+  assert with_finding["counts_as_clean_review"] is False
+  minor_finding = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      findings=[{"severity": "Minor", "summary": "Name is unclear"}],
+  )
+  assert minor_finding["counts_as_clean_review"] is False
+  empty_finding = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      findings=[{}],
+  )
+  assert empty_finding["counts_as_clean_review"] is False
+
+  skipped = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      stop_reason="SKIP_DRAFT",
+  )
+  failed = review_pr.build_artifact_coverage_report(
+      complete_files,
+      head_sha="abc12345",
+      error="model request failed",
+  )
+  assert skipped["status"] == "skipped"
+  assert skipped["reviewed_files"] == []
+  assert skipped["counts_as_clean_review"] is False
+  assert failed["status"] == "failed"
+  assert failed["reviewed_files"] == []
+  assert failed["counts_as_clean_review"] is False
+  no_pr = review_pr.build_artifact_coverage_report(
+      [],
+      head_sha="",
+      stop_reason="NO_MATCHING_OPEN_PR",
+  )
+  assert no_pr["status"] == "skipped"
+  assert no_pr["reviewed_files"] == []
+
+
+def test_budget_or_oversized_patch_is_not_a_clean_review() -> None:
+  """A file left out of the prompt is incomplete, including one byte over the file cap."""
+  oversized = "x" * (review_pr.MAX_FILE_PATCH_BYTES + 1)
+  too_big = review_pr.build_artifact_coverage_report(
+      _coverage_files(oversized),
+      head_sha="abc12345",
+  )
+  _text, size_notes = review_pr.build_diff_context(_coverage_files(oversized))
+  assert too_big["reviewed_files"] == []
+  assert too_big["status"] == "incomplete"
+  assert too_big["counts_as_clean_review"] is False
+  assert too_big["omitted"] == [{
+      "path": "scripts/check.py",
+      "reason": f"patch > {review_pr.MAX_FILE_PATCH_BYTES} B",
+  }]
+  assert size_notes == [
+      f"scripts/check.py (patch > {review_pr.MAX_FILE_PATCH_BYTES} B)"
+  ]
+
+  first = _coverage_files("@@ -1 +1 @@\n+a\n")
+  sent, _notes = review_pr.build_diff_context(first)
+  second = {
+      "filename": "scripts/other.py",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "patch": "@@ -1 +1 @@\n+b\n",
+  }
+  both = [*first, second]
+  limit = len(sent.encode("utf-8"))
+  diff_text, budget_notes = review_pr.build_diff_context(both, max_bytes=limit)
+  budget = review_pr.build_artifact_coverage_report(
+      both,
+      head_sha="abc12345",
+      max_bytes=limit,
+  )
+  assert "### File: scripts/check.py" in diff_text
+  assert "scripts/other.py" not in diff_text
+  assert budget_notes == ["scripts/other.py (prompt budget reached)"]
+  assert budget["reviewed_files"] == ["scripts/check.py"]
+  assert budget["omitted"] == [
+      {"path": "scripts/other.py", "reason": "prompt budget reached"}
+  ]
+  assert budget["status"] == "incomplete"
+  assert budget["counts_as_clean_review"] is False
+
+
+def test_pinned_findings_match_across_heads_and_leave_uncertain_unresolved() -> None:
+  """The same pinned finding persists. A reworded or unreviewed finding does not resolve."""
+  previous = [{
+      "path": "scripts/check.py",
+      "summary": "Unused assignment returns wrong constant",
+      "evidence_sha": "aaa1111",
+  }]
+  same_on_new_head = [{
+      "path": "scripts/check.py",
+      "summary": "Unused assignment returns wrong constant",
+      "evidence_sha": "bbb2222",
+  }]
+  reviewed = review_pr.build_artifact_coverage_report(
+      _coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
+      head_sha="bbb2222",
+  )
+  persisted = review_pr.match_pinned_findings(
+      previous,
+      same_on_new_head,
+      current_coverage=reviewed,
+  )
+  assert persisted["resolved"] == []
+  assert persisted["unresolved"] == []
+  assert persisted["persisted"] == [{
+      "finding_id": persisted["persisted"][0]["finding_id"],
+      "path": "scripts/check.py",
+      "previous_evidence_sha": "aaa1111",
+      "current_evidence_sha": "bbb2222",
+  }]
+  assert persisted["persisted"][0]["finding_id"].startswith("f-")
+  again = review_pr.match_pinned_findings(
+      previous,
+      same_on_new_head,
+      current_coverage=reviewed,
+  )
+  assert again["persisted"] == persisted["persisted"]
+
+  reworded = review_pr.match_pinned_findings(
+      previous,
+      [{
+          "path": "scripts/check.py",
+          "summary": "Return value is unchecked",
+          "evidence_sha": "bbb2222",
+      }],
+      current_coverage=reviewed,
+  )
+  assert reworded["persisted"] == []
+  assert reworded["resolved"] == []
+  assert reworded["unresolved"] == [{
+      "finding_id": persisted["persisted"][0]["finding_id"],
+      "path": "scripts/check.py",
+      "reason": "uncertain",
+  }]
+  assert reworded["new"][0]["path"] == "scripts/check.py"
+  assert reworded["new"][0]["evidence_sha"] == "bbb2222"
+
+  missing_coverage = review_pr.build_artifact_coverage_report(
+      _coverage_files(None),
+      head_sha="bbb2222",
+  )
+  hidden_by_missing_patch = review_pr.match_pinned_findings(
+      previous,
+      [],
+      current_coverage=missing_coverage,
+  )
+  assert hidden_by_missing_patch["resolved"] == []
+  assert hidden_by_missing_patch["unresolved"][0]["reason"] == "uncertain"
+
+  resolved = review_pr.match_pinned_findings(
+      previous,
+      [],
+      current_coverage=reviewed,
+  )
+  assert resolved["persisted"] == []
+  assert resolved["unresolved"] == []
+  assert resolved["resolved"] == [{
+      "finding_id": persisted["persisted"][0]["finding_id"],
+      "path": "scripts/check.py",
+      "evidence_sha": "aaa1111",
+      "head_sha": "bbb2222",
+  }]
+  assert resolved["new"] == []
+
+  same_head = review_pr.build_artifact_coverage_report(
+      _coverage_files("@@ -1 +1,2 @@\n+x = 1\n"),
+      head_sha="aaa1111",
+  )
+  not_distinct = review_pr.match_pinned_findings(
+      previous,
+      [],
+      current_coverage=same_head,
+  )
+  assert not_distinct["resolved"] == []
+  assert not_distinct["unresolved"][0]["reason"] == "uncertain"
+
+  wrong_pin = review_pr.match_pinned_findings(
+      previous,
+      [{
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+          "evidence_sha": "ccc3333",
+      }],
+      current_coverage=reviewed,
+  )
+  assert wrong_pin["persisted"] == []
+  assert wrong_pin["new"] == []
+
+  unpinned = review_pr.match_pinned_findings(
+      [{"path": "scripts/check.py", "summary": "Unused assignment returns wrong constant"}],
+      [],
+      current_coverage=reviewed,
+  )
+  assert unpinned["persisted"] == []
+  assert unpinned["resolved"] == []
+  assert unpinned["unresolved"] == [{
+      "finding_id": "",
+      "path": "scripts/check.py",
+      "reason": "unpinned",
+  }]
+
+
+def test_plan_marks_budget_omitted_file_incomplete(
+    tmp_path: pathlib.Path, monkeypatch
+) -> None:
+  """A file left out by the total prompt budget is not a clean review."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "bbb2222"},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+  files = [{
+      "filename": f"scripts/f{index}.py",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "patch": "y" * 23_000,
+  } for index in range(6)]
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: (
+          (pr_payload, {}) if url.endswith("/pulls/501") else ({}, {})
+      ),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          files if endpoint.endswith("/files") else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+  )
+  assert plan["action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "incomplete"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["coverage"]["omitted"] == [
+      {"path": "scripts/f5.py", "reason": "prompt budget reached"}
+  ]
+
+
+def test_cli_loads_previous_plan_findings(tmp_path, monkeypatch) -> None:
+  """A saved first report feeds the second head without changing live posting."""
+  prior = tmp_path / "first.json"
+  prior.write_text(json.dumps({
+      "head_sha": "aaa1111",
+      "findings": [{
+          "path": "scripts/check.py",
+          "summary": "Unused assignment returns wrong constant",
+          "evidence_sha": "aaa1111",
+      }],
+  }), encoding="utf-8")
+  captured: dict = {}
+
+  def fake_plan(**kwargs):
+    captured.update(kwargs)
+    return {
+        "action": "clean_handoff",
+        "reason": "CLEAN_HANDOFF_TO_MAINTAINERS",
+        "pr_number": 501,
+        "head_sha": "bbb2222",
+    }
+
+  monkeypatch.setattr(review_pr, "plan_pr_review", fake_plan)
+  monkeypatch.setenv("GH_TOKEN", "tok")
+  out = tmp_path / "second.json"
+  assert review_pr.main([
+      "--pr", "501",
+      "--out", str(out),
+      "--previous-plan", str(prior),
+  ]) == 0
+  assert captured["previous_findings"] == [{
+      "path": "scripts/check.py",
+      "summary": "Unused assignment returns wrong constant",
+      "evidence_sha": "aaa1111",
+  }]
+  assert json.loads(out.read_text(encoding="utf-8"))["head_sha"] == "bbb2222"
+
+
+def test_cli_rejects_unusable_previous_plan(tmp_path, monkeypatch) -> None:
+  """Replay input must exist and carry findings, so continuity is never guessed."""
+  monkeypatch.setenv("GH_TOKEN", "tok")
+  out = tmp_path / "second.json"
+  with pytest.raises(RuntimeError, match="not found"):
+    review_pr.main([
+        "--out", str(out),
+        "--previous-plan", str(tmp_path / "missing.json"),
+    ])
+  legacy = tmp_path / "legacy.json"
+  legacy.write_text(json.dumps({"head_sha": "aaa1111"}), encoding="utf-8")
+  with pytest.raises(RuntimeError, match="findings list"):
+    review_pr.main([
+        "--out", str(out),
+        "--previous-plan", str(legacy),
+    ])
+
+
+def _pilot_pr(head_sha: str) -> dict:
+  return {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix skill frontmatter check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": head_sha},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+
+
+def test_artifact_only_plan_never_posts_live(tmp_path, monkeypatch) -> None:
+  """Pilot mode stays artifact-only: no comment, label, or reviewer request."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: (
+          (_pilot_pr("bbb2222"), {}) if url.endswith("/pulls/501") else ({}, {})
+      ),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{"filename": "scripts/check.py", "status": "modified", "changes": 2, "patch": None}]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+      artifact_only=True,
+  )
+  assert plan["action"] == review_pr.ARTIFACT_ONLY_ACTION
+  assert plan["live_action"] == "clean_handoff"
+  assert plan["coverage"]["status"] == "incomplete"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["add_labels"] == []
+  assert plan["remove_labels"] == []
+  assert plan["team_reviewers"] == []
+  assert plan["review_payload"] == {}
+
+  posted = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": []},
+  )
+  assert posted["action"] == "clean_handoff"
+  assert posted["coverage"]["status"] == "incomplete"
+
+
+def test_artifact_only_keeps_findings_without_a_review_payload(
+    tmp_path, monkeypatch
+) -> None:
+  """A surviving finding stays in the artifact, but the plan cannot post it."""
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\n", encoding="utf-8")
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: (
+          (_pilot_pr("bbb2222"), {}) if url.endswith("/pulls/501") else ({}, {})
+      ),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [{
+              "filename": "scripts/check.py",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1,
+              "patch": "@@ -1 +1,2 @@\n+x = 1\n",
+          }]
+          if endpoint.endswith("/files")
+          else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="bbb2222",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {
+          "findings": [{
+              "severity": "Blocker",
+              "path": "scripts/check.py",
+              "line": 2,
+              "summary": "Unused assignment returns wrong constant",
+              "fix": "Validate the value before returning",
+          }]
+      },
+      artifact_only=True,
+  )
+  assert plan["action"] == review_pr.ARTIFACT_ONLY_ACTION
+  assert plan["live_action"] == "post_findings"
+  assert plan["coverage"]["status"] == "completed"
+  assert plan["coverage"]["counts_as_clean_review"] is False
+  assert plan["findings"][0]["evidence_sha"] == "bbb2222"
+  assert plan["review_payload"] == {}
+  assert plan["team_reviewers"] == []
+
+
+def test_cli_artifact_only_uploads_plan_without_live_action(tmp_path, monkeypatch) -> None:
+  """The CLI wires the pilot flag and keeps the artifact for an incomplete run."""
+  captured: dict = {}
+
+  def fake_plan(**kwargs):
+    captured.update(kwargs)
+    return {
+        "action": review_pr.ARTIFACT_ONLY_ACTION,
+        "reason": "CLEAN_HANDOFF_TO_MAINTAINERS",
+        "head_sha": "bbb2222",
+    }
+
+  monkeypatch.setattr(review_pr, "plan_pr_review", fake_plan)
+  monkeypatch.setenv("GH_TOKEN", "tok")
+  github_output = tmp_path / "github-output.txt"
+  monkeypatch.setenv("GITHUB_OUTPUT", str(github_output))
+  out = tmp_path / "plan.json"
+  assert review_pr.main([
+      "--artifact-only",
+      "--out", str(out),
+      "--model", "gemini-test",
+      "--fallback-models", "",
+      "--styleguide", str(out),
+      "--config", str(out),
+  ]) == 0
+  assert captured["artifact_only"] is True
+  lines = github_output.read_text(encoding="utf-8").splitlines()
+  assert "has_action=false" in lines
+  assert "upload_plan=true" in lines
+  assert "action=pilot_artifact" in lines
