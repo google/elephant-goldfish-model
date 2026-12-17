@@ -16,9 +16,7 @@ adds a short append-only `ledger.md` that records why the loop stopped. It
 changes skill text only. It adds no scripts, hooks, or runtime pieces.
 
 This is a first step. Tracking which findings were re-opened or settled across
-rounds is left to
-[#344](https://github.com/google/elephant-goldfish-model/pull/344) and later
-work (see Non-Goals).
+rounds is left to later work (see Non-Goals).
 
 Tracking issue: [#278](https://github.com/google/elephant-goldfish-model/issues/278).
 
@@ -62,9 +60,11 @@ lost before the loop reaches its stop check.
 
 *   Changing the convergence, cap, churn, or settled rules.
 *   Re-opening behavior: recording which finding in a later round matches an
-    earlier one, and whether a settled finding is re-opened. #344 owns this.
-    The ledger records the Elephant's clean decision and the findings that
-    blocked it, not the matching behind that decision.
+    earlier one, and whether a settled finding is re-opened.
+    [#344](https://github.com/google/elephant-goldfish-model/pull/344)
+    proposed a rule for this but was closed without merging, so the work has
+    no current owner. The ledger records the Elephant's clean decision and the
+    findings that blocked it, not the matching behind that decision.
 *   A per-finding status history (one ledger row per resolve decision). The
     per-finding outcome for a round stays in that round's resolve report.
 *   Hooks, scripts, hashes, or any new runtime piece. Read-only enforcement
@@ -90,7 +90,7 @@ lost before the loop reaches its stop check.
 
 None at this stage. Which statuses count as settled, and whether a re-raised
 settled finding goes to resolve again, were open questions in an earlier
-revision. They belong to the re-opening work in #344 and to
+revision. They belong to future re-opening work (see Non-Goals) and to
 [#433](https://github.com/google/elephant-goldfish-model/issues/433).
 
 ## Critical User Journeys (CUJs)
@@ -212,17 +212,18 @@ The table states how this design reads §2.4 as written; it does not add a
 rule. A `CONTEST` with no ruling from the user counts as settled because §2.4
 settles a finding when it is contested, not when the user agrees. For the
 same reason, `continue` leaves a `DECLINE` item settled: the suggestion
-already records it without a fix, and the user's reply does not change that. Whether that
-should change is #344's and #433's question; if they change §2.4, this table
-changes with it.
+already records it without a fix, and the user's reply does not change that.
+Whether that should change is a question for #433 and future re-opening work;
+if §2.4 changes, this table changes with it.
 
 Resolve also copies the round file to `goldfish_review_report.md` when it
 writes it at Step 3, and again at Step 5 after marking it resolved, so that
 file never shows an older round. Readers of that file see the id in place of
 `[Issue N]` and a `Decision:` line under each finding; nothing else changes.
-`egm-review`'s resolve step names that file as its fallback source of findings,
-and the draft `egm-ask` design (`docs/designs/ask.md`) reads it to detect
-review state. That file is the latest view; the round files are the record.
+`egm-review`'s resolve step names that file as an alternative source of
+findings, and `docs/getting_started.md` uses it and its `Status: resolved` line
+to tell users what to run next. That file is the latest view; the round files
+are the record.
 
 When a round has no findings, the loop does not call `egm-resolve` and writes
 no `round-NN-resolved.md` for that round. This design does not change what the
@@ -363,11 +364,11 @@ as `egm-review`, so the caller's own stage message does not replace it.
 | Append-only is a written convention. The Elephant could edit an earlier block. | State it as a limit in the skill text. Earlier blocks are also checkable against the round files, which the ledger does not replace. |
 | In direct dispatch the Elephant writes `round-NN-review.md`, so the record shows the decisions are consistent with what was recorded, not what reviewers said. | Mark the file and the ledger header self-reported, and state the limit in the skill text. |
 | With the synthesizer, `round-NN-review.md` is the synthesizer's consolidated text, not the reviewers' raw output, so a finding it dropped or merged leaves no trace in the run folder. | State it as a limit. The trace runs from the ledger to the review report, not to raw reviewer output. |
-| The ledger records which findings blocked a round, not why other findings did not (for example, a finding the Elephant judged already settled). A wrong match is not visible from the ledger. | State it as a limit. Recording matches across rounds is the re-opening work in #344. A reader can still compare each round's review report with the earlier resolve reports by hand. |
+| The ledger records which findings blocked a round, not why other findings did not (for example, a finding the Elephant judged already settled). A wrong match is not visible from the ledger. | State it as a limit. Recording matches across rounds is future re-opening work (see Non-Goals). A reader can still compare each round's review report with the earlier resolve reports by hand. |
 | Compaction or a session ending during resolve. Fixes may be applied with no record of the user's decisions. | The round block is written before resolve, so the clean decision, the blocking ids, and the stop result survive. Per-finding decisions are in the `Decision:` lines of `round-NN-resolved.md` once resolve marks it resolved at Step 5. Decisions made before Step 5 and lost to compaction leave the round unresolved, so Step 4 is asked again (see Reading where a run stands). Resuming the round is #63's scope. |
 | Two runs on the same target start in the same second. | Numeric suffix on an existing folder name. |
 | `egm-review` calls `egm-resolve` again at its stage checkpoint, after the loop returns. Those decisions are not in the run folder. | State it as a limit. That call is outside the loop and out of scope here. |
-| #344, [#287](https://github.com/google/elephant-goldfish-model/pull/287), and #433 edit the same text (§2.4, `review.md`, `synthesizer.md`, and the `egm-resolve` report template). | Whichever lands second rebases. The changes here are additive: round file names, one ledger write per round, one per ending, and the id in each resolve finding heading. |
+| Open work changes the same skills: #433 (`egm-resolve` report template, and possibly §2.4), [#679](https://github.com/google/elephant-goldfish-model/pull/679) (`egm-resolve`), and [#699](https://github.com/google/elephant-goldfish-model/pull/699) (`egm-review-loop` and `egm-resolve`). | Whichever lands second rebases. The changes here are additive: round file names, one ledger write per round, one per ending, and the id in each resolve finding heading. |
 
 ## Alternatives Considered
 
@@ -395,11 +396,11 @@ as `egm-review`, so the caller's own stage message does not replace it.
 *   **Pros**: Records every resolve decision, links a re-raised finding to its
     first id, and lets a reader check how each finding became settled.
 *   **Cons**: Needs matching rules, a status mapping for every resolve outcome,
-    and a pre-resolve findings file. It overlaps the re-opening rules #344
-    is changing.
+    and a pre-resolve findings file. It depends on re-opening rules that are
+    not settled (see Non-Goals).
 *   **Reason for Rejection**: Deferred at maintainer request. An earlier
-    revision of this design proposed it. It can follow once #344 settles the
-    re-opening rules, building on the run folder and ledger here.
+    revision of this design proposed it. It can follow once the re-opening
+    rules are settled, building on the run folder and ledger here.
 
 --------------------------------------------------------------------------------
 
@@ -428,17 +429,15 @@ as `egm-review`, so the caller's own stage message does not replace it.
     [#168](https://github.com/google/elephant-goldfish-model/pull/168))
 *   `skills/egm-resolve/SKILL.md` Steps 3–5
 *   `agents/synthesizer.md` REVIEW mode
-*   `skills/egm-review/SKILL.md`, Critic Review and Implementation Readiness
-    subflows
+*   `skills/egm-review/SKILL.md`, Stage 7 (Critic Review) and Stage 9
+    (Implementation Readiness Test)
 *   `docs/harnesses.md`, "Artifact Directory"
     ([#118](https://github.com/google/elephant-goldfish-model/pull/118))
 *   `docs/privacy.md`
 *   Related:
     [#344](https://github.com/google/elephant-goldfish-model/pull/344)
-    (re-open a contested finding when its evidence no longer holds; owns
-    re-opening behavior),
-    [#287](https://github.com/google/elephant-goldfish-model/pull/287)
-    (aligns `review.md` and `synthesizer.md` with the skills),
+    (re-open a contested finding when its evidence no longer holds; closed
+    without merging),
     [#63](https://github.com/google/elephant-goldfish-model/issues/63)
     (resume),
     [#110](https://github.com/google/elephant-goldfish-model/issues/110)
@@ -451,10 +450,10 @@ as `egm-review`, so the caller's own stage message does not replace it.
 
 ### Future Improvements
 
-*   **Per-finding history**: Alternative C, once #344 settles re-opening. It
-    would add a row per resolve decision with a link to the finding's first
-    id, and could list findings the user passed over without a decision in
-    the completion message.
+*   **Per-finding history**: Alternative C, once the re-opening rules are
+    settled. It would add a row per resolve decision with a link to the
+    finding's first id, and could list findings the user passed over without a
+    decision in the completion message.
 *   **K9 checker**: A read-only Goldfish persona that reads only the run folder
     and the target, checks the Elephant's recorded decisions against the
     round reports, and reports to the human on every exit.
@@ -539,13 +538,12 @@ as `egm-review`, so the caller's own stage message does not replace it.
 
 *   **Type / Scope**: Design doc.
 *   **Proposed Changes**: Additive note on the run folder and round files.
-    Coordinate with #287.
 
 #### 8. `docs/designs/synthesizer.md` (Modify)
 
 *   **Type / Scope**: Design doc.
 *   **Proposed Changes**: Note that the loop names a round-numbered report
-    file. Coordinate with #287.
+    file.
 
 #### 9. `docs/privacy.md` (Modify)
 
@@ -567,7 +565,7 @@ as `egm-review`, so the caller's own stage message does not replace it.
     ([#387](https://github.com/google/elephant-goldfish-model/issues/387)).
 *   **Unit Tests**: `pytest tests/unit`, including packaging, frontmatter,
     link integrity, scenario coverage, and the 24,000-byte skill load limit
-    (`skills/egm-review-loop/SKILL.md` is 10,325 bytes today; the Run Record
+    (`skills/egm-review-loop/SKILL.md` is 10,517 bytes today; the Run Record
     section is short enough to stay inline).
 *   **Static Analysis & Linting**: N/A beyond the unit checks; skill text
     only.
