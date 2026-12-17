@@ -16,6 +16,7 @@ metadata:
 In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
 before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
+In Muse, read [Muse integration](../../docs/muse.md) first.
 
 When the user asks to detect drift across all designs or a set of READMEs, the
 goal is to identify all instances where the codebase has diverged or failed to

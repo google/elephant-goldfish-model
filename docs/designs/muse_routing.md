@@ -40,11 +40,12 @@ As a result:
 ### Preamble Placement & Relative Path Resolution
 Skills reside at `skills/<name>/SKILL.md`. In each skill preamble, immediately below the Claude Code directive, a relative Markdown link directs Muse agents to the integration guide:
 ```markdown
-When running in Codex or ChatGPT Work, first read [Codex integration](../../docs/codex.md).
+In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
+before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 In Muse, read [Muse integration](../../docs/muse.md) first.
 ```
-Muse resolves relative paths against the plugin root. Unit tests verify that every skill link resolves to an existing file on disk.
+The `../../docs/muse.md` link is relative to the skill file (`skills/<name>/SKILL.md`); when locating the installed guide directly, resolve `docs/muse.md` against the plugin root so the session reads the bundled copy. Unit tests verify that every skill link resolves to an existing file on disk.
 
 ### Packaging & Runtime Boundaries
 `docs/muse.md` is registered in `scripts/pack_plugin.py` under the packaging file list so standalone and packaged archives distribute the guide alongside the skills.

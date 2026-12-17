@@ -192,6 +192,8 @@ including on an ordered Stage 5 retry with plain-text output. Interactive skill
 invocation and approval gates were not tested. See
 [#519](https://github.com/google/elephant-goldfish-model/issues/519).
 
+Canonical skill preambles now link to `docs/muse.md` ([#252](https://github.com/google/elephant-goldfish-model/issues/252)); live installed-session routing and `EGM artifact directory:` verification await a runnable Muse build ([#519](https://github.com/google/elephant-goldfish-model/issues/519)).
+
 ### Interpreting native test results
 
 Keep full run reports in the [PR description](https://github.com/google/elephant-goldfish-model/pull/103).

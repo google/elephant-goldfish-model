@@ -18,6 +18,7 @@ metadata:
 In Codex or ChatGPT, apply [Codex integration](../../docs/codex.md) preflight
 before each phase. Stop and report if unreadable.
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
+In Muse, read [Muse integration](../../docs/muse.md) first.
 
 Act as the user's development partner for small, rapid iterations. Strictly
 adhere to these operational rules for every task, balancing critical thinking
@@ -95,7 +96,7 @@ end the turn, and wait for that trigger. Do not execute subsequent phases.
     code evidence, lead with risks or defects, and state technical corrections
     directly without flattering praise or polite apologies.
 
---------------------------------------------------------------------------------
+---
 
 ## 1. THE CRITIQUE PAUSE
 
@@ -135,7 +136,7 @@ modify any repository code.
 
     *(Model Rule: Halt for user command.)*
 
---------------------------------------------------------------------------------
+---
 
 ## 2. LIGHTWEIGHT EXECUTION CHECKLIST & SPEC REVIEW
 
@@ -228,7 +229,7 @@ spec triage).
 
     *(Model Rule: Halt for subagent response.)*
 
---------------------------------------------------------------------------------
+---
 
 ## 3. EXEC PROTOCOL
 
@@ -283,7 +284,7 @@ spec triage).
 
     *(Model Rule: Halt for user command.)*
 
---------------------------------------------------------------------------------
+---
 
 ## 4. ADVERSARIAL DIFF REVIEW
 
@@ -355,7 +356,7 @@ action.
 
 *(Model Rule: Halt for subagent response.)*
 
---------------------------------------------------------------------------------
+---
 
 ## 5. POST-REVIEW RESOLUTION GATE
 
