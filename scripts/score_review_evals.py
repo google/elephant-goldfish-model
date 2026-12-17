@@ -1,0 +1,86 @@
+# Copyright 2026 Google LLC. SPDX-License-Identifier: Apache-2.0
+"""Offline reproducible eval fixture parser, scorer, and dataset recall report."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+
+DEFAULT_FIXTURES = Path(__file__).resolve().parents[1] / "tests/fixtures/egm-review-plans.md"
+VALID_DECISIONS = frozenset({"proceed", "hold"})
+CASE_RE = re.compile(
+    r"-\s*\*\*Case ID:\*\*\s*`([^`]+)`[\s\S]*?-\s*\*\*Expected decision:\*\*\s*`([^`]+)`"
+)
+
+
+def parse_fixtures(path: Path = DEFAULT_FIXTURES) -> list[dict]:
+    """Parse labeled review plan fixtures from Markdown."""
+    cases = [{"case_id": cid, "expected_decision": dec} for cid, dec in CASE_RE.findall(path.read_text(encoding="utf-8"))]
+    if not cases or any(c["expected_decision"] not in VALID_DECISIONS for c in cases):
+        raise ValueError(f"Malformed or empty review fixtures in {path}")
+    return cases
+
+
+def score_case(expected_decision: str, output: dict, *, require_question: bool = False) -> dict:
+    """Score one review decision, separating uncertainty questions from unsupported blockers."""
+    if not isinstance(output, dict) or output.get("decision") not in VALID_DECISIONS:
+        raise ValueError(f"Malformed reviewer output: expected decision in {sorted(VALID_DECISIONS)}")
+    if not str(output.get("evidence", "")).strip():
+        raise ValueError("Malformed reviewer output: missing non-empty evidence")
+    decision = output["decision"]
+    unsupported = bool(output.get("unsupported_blocker")) or (
+        expected_decision == "proceed" and decision == "hold"
+    )
+    asked_question = bool(str(output.get("owner_question", "")).strip())
+    return {
+        "decision_correct": decision == expected_decision,
+        "asked_owner_question": asked_question,
+        "unsupported_blocker": unsupported,
+        "passed": decision == expected_decision and not unsupported and (not require_question or asked_question),
+    }
+
+
+def compute_dataset_recall(records: list[dict]) -> dict[str, dict]:
+    """Compute clean and flawed recall with sample counts and parse errors per dataset."""
+    grouped: dict[str, dict] = {}
+    for rec in records:
+        ds = grouped.setdefault(rec["dataset"], {
+            "clean_total": 0, "clean_matched": 0, "flawed_total": 0, "flawed_matched": 0, "parse_errors": 0,
+        })
+        if rec.get("parse_error"):
+            ds["parse_errors"] += 1
+        elif rec["label"] == "clean":
+            ds["clean_total"] += 1
+            ds["clean_matched"] += int(bool(rec.get("matched")))
+        elif rec["label"] == "flawed":
+            ds["flawed_total"] += 1
+            ds["flawed_matched"] += int(bool(rec.get("matched")))
+        else:
+            raise ValueError(f"Unsupported label {rec['label']!r} in dataset {rec['dataset']!r}")
+    for ds in grouped.values():
+        ds["clean_recall"] = round(ds["clean_matched"] / ds["clean_total"], 4) if ds["clean_total"] else None
+        ds["flawed_recall"] = round(ds["flawed_matched"] / ds["flawed_total"], 4) if ds["flawed_total"] else None
+    return grouped
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
+    parser.add_argument("--outputs", type=Path, help="Optional JSON map keyed by case_id.")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    fixtures = parse_fixtures(args.fixtures)
+    outputs = json.loads(args.outputs.read_text(encoding="utf-8")) if args.outputs else {}
+    results = {
+        fx["case_id"]: score_case(
+            fx["expected_decision"], outputs[fx["case_id"]],
+            require_question="unquoted" in fx["case_id"],
+        )
+        for fx in fixtures if fx["case_id"] in outputs
+    }
+    print(json.dumps({"dry_run": args.dry_run, "fixtures": len(fixtures), "scored": results}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
