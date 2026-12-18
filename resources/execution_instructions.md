@@ -7,25 +7,30 @@ apply the sections referenced by the active skill.
 ## Plugin-Root Resource Paths
 
 Bundled personas (`agents/<file>.md`), standards
-(`resources/document_standards/<name>.md`), harness guides (`docs/*.md`), and
+(`resources/document_standards/<name>.md`), format modules
+(`resources/formats/*.md`), harness guides (`docs/*.md`), and
 this file (`resources/execution_instructions.md`) sit at the plugin root, two
 directories above each skill's folder (`<plugin-root>/skills/<skill-name>/`).
 
 *   **Local / relative path**: Read `../../resources/execution_instructions.md`
-    (or `<plugin-root>/<path>`).
+    (or `<plugin-root>/<path>`). `../../` is relative to the skill's folder
+    (`<plugin-root>/skills/<skill-name>/`), never the current working directory
+    (`cwd`).
 *   **Claude Code and Cowork**: Read
     `${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md` (or
     `${CLAUDE_PLUGIN_ROOT}/<path>`).
 *   **Pathless `<SKILL>` injection**: If the harness injects a skill without its
-    file path, check `~/.gemini/config/plugins/egm/<path>`.
+    file path, check `~/.gemini/config/plugins/egm/<path>` directly instead of
+    probing `../../` relative to `cwd`.
 
 Pass spawned subagents the resolved absolute paths of their persona file and
 standard when `<plugin-root>` is known. A failed skill-relative lookup does not
 mean the file is absent from the plugin.
 Never substitute workspace files with similar names for bundled personas,
-standards, or execution instructions. If you cannot read a required plugin-root
-file after resolving `<plugin-root>`, say so instead of calling it missing; apply
-the active skill's inline fallback only when file tools are unavailable.
+standards, format modules, or execution instructions. If you cannot read a
+required plugin-root file after resolving `<plugin-root>`, say so instead of
+calling it missing; apply the active skill's inline fallback only when file
+tools are unavailable.
 
 ## Subagent Delegation (Goldfish Isolation)
 
