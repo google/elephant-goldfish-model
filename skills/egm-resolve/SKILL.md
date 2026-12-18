@@ -34,10 +34,11 @@ repairs, and manages interactive negotiation checkpoints.
 
 The caller or orchestration driver provides exactly these parameters:
 
-*   **`TargetFile`**: Absolute or relative path to target document.
-*   **`LineRange`**: Exact line numbers (or `full file`).
-*   **`FindingsList`**: Aggregated flat list of findings from Goldfish
-    reviewers.
+*   **`TargetFile` / `ActiveScopeFiles`**: Path to a single target document or multi-file scope tuple `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (`RelativeRoot` = repository root) resolved via [format resolver](../../resources/formats/resolver.md).
+*   **`LineRange`** (Optional): Exact line numbers (`full file` or active scope label; optional whenever `ActiveScopeFiles` carries the active range or targets a multi-file bundle).
+*   **`FindingsList`**: Aggregated flat list of findings from Goldfish reviewers and root-session deterministic checks.
+*   **`ActiveFormatModule`** (Optional): Path to the already-resolved Format Module when passed by a parent caller (`egm-review` / `egm-review-loop`).
+*   **`ScratchDir`** (Optional): Resolved scratch directory for `goldfish_review_report.md` (per the active Format Module's Scratch Reports rules).
 
 ## Execution Workflow
 
@@ -52,7 +53,7 @@ The caller or orchestration driver provides exactly these parameters:
         the user's response after each turn. Once all inputs are specified,
         display the final setup and verify the user is ready to continue.
 
-2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+2.  Read the *Plugin-Root Resource Paths* section of [execution instructions](../../resources/execution_instructions.md) (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md`; pathless `<SKILL>`: `~/.gemini/config/plugins/egm/resources/execution_instructions.md`; do not apply the drafting-only section here), then read [format resolver](../../resources/formats/resolver.md) (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md`; pathless `<SKILL>`: `~/.gemini/config/plugins/egm/resources/formats/resolver.md`) to select and read the active Format Module (or read the caller-supplied `ActiveFormatModule`; stop and report if unreadable). Run the active Format Module's Step 1 preflight (`## Validation Commands`). If invoked standalone on a bundle path without caller-supplied scope tuples, bind `ActiveScopeFiles` and `ReadOnlyContextFiles` via `## Review Scope Mapping` (binding `DetailedScope` with `FeatureScope` read-only when findings target detailed tasks, otherwise `FeatureScope` with canonical base specs read-only). Read `ActiveScopeFiles` (or `TargetFile` at `LineRange`) and parse `FindingsList`.
 
 ### Step 2: Evaluate & Categorize
 
@@ -83,29 +84,28 @@ Apply these rules:
     and state the reason.
 *   You wrote the document under review. A wish to contest is not evidence
     that the reviewer is wrong.
+*   **Active Format Module deterministic & boundary rules**: Follow the active Format Module's `## Validation Commands` (resolution/non-contestable triage and pre-edit rules) and `## Write Boundary`.
 
 ### Step 3: Report Fixes
 
-Construct the final report and save it named
-`goldfish_review_report.md` in the working directory (or your harness's artifact directory, if it has one)
-using your file-writing tool. Use this layout:
+Construct the final report and save it named `goldfish_review_report.md` in the resolved scratch directory (per `docs/harnesses.md` `## Artifact Directory` and the active Format Module's Scratch Reports rules) using your file-writing tool. Use this layout:
 
 ```markdown
 # Goldfish Annotated Review Report
 
-**Target:** `[TargetFile]` (`[LineRange]`)
+**Target:** `[BundleRoot or TargetFile]` (`ActiveScopeFiles`: `[repo-relative-path list or LineRange]`)
 
 ## Prioritized Findings & AI Suggestions
 
 {{range findings, ordered by Severity}}
 ### [Issue 1] [`[ReviewerPersona]`] - Severity: [Blocker | Major | Nit]
-*   **Affected Scope:** [Lines Start-End]([RelativePath]#L[Start]-L[End]) ([Sub-header])
+*   **Affected Scope:** [[RelativePath]:L[Start]-L[End]]([RelativePath]#L[Start]-L[End]) ([Sub-header])
 *   **Discrepancy Description:** [copied from FindingsList]
 *   **Rationale:** [copied from FindingsList]
 *   ***AI Suggestion:*** [CONTEST | ESCALATE | PROPOSE FIX | DECLINE]
 *   ***Justification:*** [Detailed reason]
 *   ***Proposed Edit:***
-    *   Location: [Line/Header]
+    *   Location: `[RelativePath]` — [Line/Header]
     *   Change: [Precise replacement string or deletion note]
 {{end}}
 ```
@@ -136,13 +136,15 @@ You **MUST** immediately yield active execution by calling **zero tools** in
 this turn payload. You must stop execution and go idle, waiting for the human
 developer to comment on/edit the artifact or reply in the chat.
 
-Interpret the user's action/response as follows:
+Interpret the user's action/response as follows (every edit branch below MUST enforce the active `LineRange` / `ActiveScopeFiles` scope, the active Format Module's `## Write Boundary`, and all pre-edit rules in `## Validation Commands`, and MUST route to Step 5 before exiting):
 
 -   **"Auto accept" / "Accept all suggestions" / User clicks "Proceed" without
     contesting**: Apply all fixes where the AI suggestion was `PROPOSE FIX`
-    directly to `TargetFile` at `LineRange` in a single batch using
-    your file-editing tool. Any items categorized as `CONTEST`, `ESCALATE`, or
-    `DECLINE` are explicitly bypassed. Then proceed to Step 5.
+    strictly within `ActiveScopeFiles` / active `LineRange`, the active Format
+    Module's `## Write Boundary`, and pre-edit rules in `## Validation Commands`
+    in a single batch using your file-editing tool. Any items categorized as
+    `CONTEST`, `ESCALATE`, or `DECLINE` are explicitly bypassed. Then proceed
+    to Step 5.
 -   **"Continue to next phase" / "No changes"**: Do not apply any automated
     fixes. Then proceed to Step 5.
 -   **"Interactive breakdown"**: Enter a sequential breakdown loop over ALL
@@ -153,7 +155,7 @@ Interpret the user's action/response as follows:
 
         ```markdown
         ### Breakdown Item [i]: [Issue Title] [`[ReviewerPersona]`]
-        * **Scope:** [Lines Start-End]([RelativePath]#L[Start]-L[End]) ([Sub-header])
+        * **Scope:** [[RelativePath]:L[Start]-L[End]]([RelativePath]#L[Start]-L[End]) ([Sub-header])
         * **Description:** [Description]
         * **AI Suggestion:** [CONTEST | ESCALATE | PROPOSE FIX]
         * **Explanation & Justification:** [Detailed reason and background explaining why the fix is proposed or why the finding is contested]
@@ -175,16 +177,19 @@ Interpret the user's action/response as follows:
         file editing tools during this sequential loop.**
 
     3.  Once all items have been decided, summarize the accepted edits, execute
-        them using your file-editing tool, and proceed to Step 5.
+        them strictly within `ActiveScopeFiles` / active `LineRange`,
+        `## Write Boundary`, and pre-edit rules in `## Validation Commands`
+        using your file-editing tool, and proceed to Step 5.
 
 -   **Custom instruction / Out-of-band edit**: If the user provides targeted
-    instructions, apply them and proceed.
+    instructions, apply them strictly within `ActiveScopeFiles` / active
+    `LineRange`, `## Write Boundary`, and pre-edit rules in
+    `## Validation Commands`, then proceed to Step 5.
 
 ### Step 5: Post-Resolution Synchronization & Exit
 
-1.  **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
-    file remains structurally coherent and valid markdown.
-2.  Mark the report as resolved (add a `Status: resolved` line at the top).
+1.  **Re-verify Target**: If changes were applied, execute the active Format Module's post-resolution checks in `## Validation Commands` and halt with raw diagnostics if unfixed blocking errors remain.
+2.  **Gate `Status: resolved`**: Mark the report as resolved (add a `Status: resolved` line at the top) **only** when zero non-contestable blocking findings from the active Format Module's `## Validation Commands` remain unresolved (if the user chose `"no changes"` or skipped a non-contestable blocker, leave `Status: unresolved` and report the remaining blockers).
 3.  **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
     with the count of accepted fixes, contested items, escalated items,
     declined items, and remaining unaddressed issues.
