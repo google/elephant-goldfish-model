@@ -116,6 +116,31 @@ def test_pr_template_verification(evidence: str, expected: list[str]) -> None:
             "## Verification notes\n",
             ["Missing section: `## Verification`"],
         ),
+        (
+            "- [x]",
+            "- [<!-- -->x]",
+            ["Human Accountability Affirmation is not checked"],
+        ),
+        (
+            "- [x] I am",
+            "-<!-- --> [x] I am",
+            ["Human Accountability Affirmation is not checked"],
+        ),
+        (
+            "Track: Bug Fix / Minor Patch",
+            "Track: Bug Fix / Minor<!-- -->Patch",
+            ["Select exactly one valid track under Contribution Type using Track:"],
+        ),
+        (
+            "Track: Bug Fix / Minor Patch",
+            "Track: Bug Fix / Minor Patch <!-- one track -->",
+            [],
+        ),
+        (
+            "## Verification\n",
+            "## Verification <!-- checks -->\n",
+            [],
+        ),
     ],
 )
 def test_pr_template_ignores_hidden_and_partial_text(

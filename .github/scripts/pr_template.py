@@ -66,6 +66,10 @@ HUMAN_AFFIRMATION_RE = re.compile(
     re.MULTILINE | re.IGNORECASE | re.ASCII,
 )
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+# Stands in for a removed comment. No pattern above matches it, and it is not
+# whitespace, so it keeps apart the text on either side of the comment.
+COMMENT_BOUNDARY = "\x00"
+TRAILING_BOUNDARY_RE = re.compile(r"[ \t]*\x00[ \t\x00]*(?=\r?$)", re.MULTILINE)
 
 TRACK_PROBLEM = (
     "Select exactly one valid track under Contribution Type using Track:"
@@ -86,11 +90,23 @@ class TemplateCheck:
   problems: tuple[str, ...]
 
 
+def strip_html_comments(body: str) -> str:
+  """Removes HTML comments without joining the text around them.
+
+  GitHub does not render HTML comments, so hidden text cannot add a section,
+  select a track, or check the affirmation. GitHub also reads Markdown before
+  it hides comments, so `- [<!-- -->x]` shows as literal text, not a checked
+  box. Each comment therefore leaves a boundary that no check matches. A
+  boundary at the end of a line is dropped, because a trailing comment does not
+  change the heading, track, or checkbox that GitHub shows.
+  """
+  text = HTML_COMMENT_RE.sub(COMMENT_BOUNDARY, body)
+  return TRAILING_BOUNDARY_RE.sub("", text)
+
+
 def check_pr_template(body: str) -> TemplateCheck:
   """Checks PR body conformance with `.github/PULL_REQUEST_TEMPLATE.md`."""
-  # GitHub does not render HTML comments, so hidden text cannot add a section,
-  # select a track, or check the affirmation.
-  text = HTML_COMMENT_RE.sub("", body or "")
+  text = strip_html_comments(body or "")
   problems = [
       f"Missing section: `{heading}`"
       for heading in REQUIRED_PR_HEADINGS
