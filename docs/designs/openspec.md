@@ -2,7 +2,7 @@
 
 **Author**: Elise Ewing (`@eewing314`)
 **Date**: 2026-12-18
-**Status**: Proposed Design — Full Specification (Expands merged Stage 1 RFC [PR #450](https://github.com/google/elephant-goldfish-model/pull/450) in place; Tracking [Issue #383](https://github.com/google/elephant-goldfish-model/issues/383))
+**Status**: Implemented — Full Specification (Expands merged Stage 1 RFC [PR #450](https://github.com/google/elephant-goldfish-model/pull/450) in place; Tracking [Issue #383](https://github.com/google/elephant-goldfish-model/issues/383))
 
 ---
 
