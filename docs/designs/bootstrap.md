@@ -315,6 +315,23 @@ selected, we enforce the following rules during directory discovery:
     production and test files, the explorer scout filters out test files and
     ignores their public symbols during context scanning to prevent test
     fixtures from polluting the documented public interface.
+*   **Unrecognized Source Disclosure & Follow-Up Inclusion**: After custom
+    ignores, generated `${target_filename}` exclusion, and test-only filtering,
+    bottom-up pruning groups omitted extensions only for directories it drops
+    because they contain no recognized or selected source text (representing
+    extensionless files such as `Makefile` as `<no-extension>`), with counts
+    and affected directories. By default, `egm-bootstrap` emits one concise
+    non-blocking warning naming those pruned directories (such as `.astro` or
+    `.jl`) and continues with the default recognized list without pausing on
+    every run.
+    Users may follow up with `included_extensions` (accepting extensions or
+    `<no-extension>`) to include selected text types while still excluding
+    generated `${target_filename}` contracts; binary or unreadable files are
+    warned about without being assigned to scouts, preserving `files_read`
+    coverage checks.
+    Contracts written during an extension-selected run remain on disk; a later
+    default run prunes those directories again when they have no recognized
+    source and does not treat their contracts as active input.
 *   **Custom Exclusions**: The discovery loop supports custom ignore patterns.
     By default, it ignores hidden/system directories (`.git`, `.jj`, `.gemini`,
     `node_modules`). Additionally, it reads a local `.egmignore` file (if
@@ -821,6 +838,14 @@ Automated integration test suites in `skills/egm-bootstrap/test_scenarios.yaml` 
     writing/modifying, formatting, and final correctness verification.
 *   `bootstrap_safety_gate`: Verifies the warning gate triggers when the mapped
     directory count exceeds 15, pausing traversal and prompting the user.
+*   `bootstrap_unrecognized_extensions`: Multi-turn scenario verifying that
+    test-only paths (`tests/`) and `${target_filename}` stay out of the
+    warning, a concise non-blocking default warning names skipped extensions
+    and `<no-extension>` with `included_extensions` follow-up guidance, and a
+    follow-up with `included_extensions` passes `<no-extension>` and text
+    extensions to workers/scouts while keeping binary `.parquet` files out of
+    scout assignments (without triggering `Documentation incomplete`) and
+    excluding `${target_filename}` even when `.md` is selected.
 *   `bootstrap_incremental_sentinel_upsert`: Verifies that running
     `egm-bootstrap` against an existing `README.md` containing human
     operational notes preserves all human text above the sentinel block while
