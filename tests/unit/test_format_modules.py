@@ -53,6 +53,12 @@ def test_resolver_lists_classic_first_and_documents_host_extension_hook() -> Non
   assert "host-registered" in text.lower()
   assert "untrusted" in text.lower()
   assert "unreadable" in text.lower()
+  assert "openspec/config.yml" in text
+  assert "Audit docs/designs/" in text
+  assert "Audit openspec/specs/" in text
+  assert "Audit both" in text
+  assert "inside `/egm-drift-report`" in text
+  assert "Explicit target path first" in text
   classic_match = re.search(r"^\s*-\s+`Classic\b", text, re.MULTILINE)
   openspec_match = re.search(r"^\s*-\s+`OpenSpec\b", text, re.MULTILINE)
   assert classic_match is not None, "Missing Classic option in greenfield gate"
@@ -95,6 +101,8 @@ def test_symmetric_format_delegation_contract() -> None:
       encoding="utf-8"
   )
   assert "resources/formats/*.md" in exec_text
+  assert "format modules" in exec_text.lower()
+  assert "never the current working directory" in exec_text.lower()
   classic_text = (ROOT / "resources/formats/classic.md").read_text(
       encoding="utf-8"
   )
@@ -102,8 +110,28 @@ def test_symmetric_format_delegation_contract() -> None:
       "docs/designs/<feature_name>.md",
       "design_draft.md",
       "*Drafted with EGM*",
+      "## Implementation Plan",
+      "## Work Breakdown",
+      "## Implementation Steps",
+      "docs/designs/**/*.md",
+      "full single file (`1..EOF`)",
   ):
     assert expected in classic_text, f"classic.md missing {expected!r}"
+  openspec_text = (ROOT / "resources/formats/openspec.md").read_text(
+      encoding="utf-8"
+  )
+  for expected in (
+      ">=1.2.0, <2.0.0",
+      "@fission-ai/openspec@^1.2.0",
+      "openspec/config.yml",
+      "CI=1",
+      "`state`, `progress`, and `missingArtifacts`",
+      "Target Scope & File Boundary",
+  ):
+    assert expected in openspec_text, f"openspec.md missing {expected!r}"
+  assert "npm install -g @fission-ai/openspec`" not in openspec_text, (
+      "openspec.md must pin install hints to @fission-ai/openspec@^1.2.0 in v1"
+  )
   for skill_path in sorted((ROOT / "skills").glob("*/SKILL.md")):
     text = skill_path.read_text(encoding="utf-8")
     if "resources/formats/resolver.md" not in text:

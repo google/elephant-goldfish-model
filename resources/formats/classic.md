@@ -10,8 +10,9 @@
 
 ## Detection Markers
 
-- Explicit target under `docs/designs/**` or any standalone `.md` file outside
-  `openspec/`.
+- Explicit target under `docs/designs`, `docs/designs/**`, or any non-`openspec/`
+  file or directory (for example, `src/`, `docs/rfcs/`, or standalone `.md`
+  files outside `openspec/`).
 - Repository containing `docs/designs/` without `openspec/`.
 - First option in the greenfield/hybrid selector (`resources/formats/resolver.md`).
 
@@ -57,9 +58,12 @@
       implementation code**; pseudocode, APIs, or schemas are allowed).
   - **Step 6 (Finalization & Handoff)**:
     1. *Target Directory*: If the user specified a target directory or file, use
-       it. Otherwise probe `Context File` directory, `docs/designs/`, or
-       `<project>/docs/designs/`, bind `[DiscoveredPath]` (defaulting to
-       `docs/designs/`), and present one single-select gate:
+       it. Otherwise probe for existing design directories (`docs/designs/`,
+       `<project>/docs/designs/`, or a non-scratch `Context File` directory—**excluding**
+       `scratch/`, conversation artifact directories, and temporary directories
+       so a scratch brief never overrides `docs/designs/`), bind
+       `[DiscoveredPath]` (defaulting to `docs/designs/`), and present one
+       single-select gate:
        - Option 0: `Save to detected directory: [DiscoveredPath]` -> set
          `<DESIGN_DIR>` to `[DiscoveredPath]`.
        - Option 1: `Specify custom target directory` -> set `<DESIGN_DIR>` to
@@ -85,29 +89,34 @@
 - `RelativeRoot`: repository root
 - **Semantic Split Discovery (Single-File Line Split)**:
   1. Read the target `.md` file and scan for `## Detailed Implementation Plan`
-     (or equivalent implementation-plan section heading). If the heading is
-     unambiguous, proceed without a gate; if ambiguous, prompt single-select to
-     confirm the split line.
+     (or synonyms `## Implementation Plan`, `## Work Breakdown`,
+     `## Implementation Steps`).
   2. Partition into:
-     - `FeatureRange` (`ActiveScopeFiles = [<target> (lines 1..SplitLine-1)]`):
-       high-level specification, goals, architecture, alternatives, and risks.
-     - `DetailedRange` (`ActiveScopeFiles = [<target> (lines SplitLine..EOF)]`):
-       file write allowlist, detailed implementation tasks, and verification plan.
-  3. If no implementation-plan split exists, `FeatureRange` spans `1..EOF` and
-     `DetailedRange` is empty (skip Implementation Readiness review cleanly and
-     offer Stages 5–8).
+     - **Standard Layout at line `L`**: Assign
+       `FeatureRange` (`ActiveScopeFiles = [<target> (lines 1..(L-1))]`) and
+       `DetailedRange` (`ActiveScopeFiles = [<target> (lines L..End)]`), post
+       `"Discovered semantic boundary at line L. FeatureRange: 1..(L-1), DetailedRange: L..End."`
+       in chat, and proceed directly without a confirmation gate.
+     - **Ambiguous / Multiple Candidate Headers**: Present one single-select
+       gate proposing the most likely split line as Option 0 and custom line
+       ranges (write-in) as Option 1.
+     - **No Implementation Plan Found**: Notify the user in chat, assign
+       `FeatureRange = 1..End` and `DetailedRange = N/A`, and offer to execute
+       Stages 5–8 (`Feature spec only`, skipping Implementation Readiness
+       cleanly).
 - **Review Pass Scope & Standards**:
   - **Initial Strategic Review** (`egm-zoom-out`, `egm-inventive-catalyst`):
-    `FeatureRange` (`resources/document_standards/zoom-out-standard.md`).
+    full single file (`1..EOF`) (`resources/document_standards/zoom-out-standard.md`).
   - **Comprehension Test** (`egm-comprehension`, zero codebase context):
     full single file (`1..EOF`).
   - **Critic Review** (`egm-design`, `egm-structural`, `egm-style`):
     `FeatureRange` (`resources/document_standards/feature-spec-standard.md`).
   - **Intermediate Zoom Out** (`egm-zoom-out`):
-    `FeatureRange` (`resources/document_standards/zoom-out-standard.md`).
+    full single file (`1..EOF`) (`resources/document_standards/zoom-out-standard.md`).
   - **Implementation Readiness Test** (`egm-implementation-readiness`,
     `egm-codebase-details`, `egm-style`): `DetailedRange` with `FeatureRange`
-    mounted in `ReadOnlyContextFiles`
+    mounted in `ReadOnlyContextFiles` (only the `FeatureRange` line span is
+    read-only while `DetailedRange` on the same file remains in active scope)
     (`resources/document_standards/implementation-readiness-standard.md`).
 
 ## Validation Commands
@@ -120,20 +129,27 @@
 
 ## Write Boundary
 
-Prompt-enforced write boundary limited to the target single `.md` file (plus
-`SITEMAP.md` or `README.md` index registration during `/egm-brainstorm` Step 4
-Option 0 and `/egm-draft` Step 6). Scratch artifacts follow `docs/harnesses.md`
+Prompt-enforced write boundary limited to the target single `.md` file (scoped
+to the active `LineRange` during `/egm-resolve`, plus `SITEMAP.md` or
+`README.md` index registration during `/egm-brainstorm` Step 4 Option 0 and
+`/egm-draft` Step 6). Scratch artifacts follow `docs/harnesses.md`
 (`## Artifact Directory`).
 
 ## Drift Scope
 
 CLI-free sequential audit in the active session:
 
-- List design documents under `docs/designs/*.md` (skipping `README.md` and
-  `SITEMAP.md`) or target directory `README.md` contracts using host file and
-  search tools.
+- Resolve targets using host file and search tools (never auditing under
+  `openspec/` unless the user selected `Audit both` in a hybrid repository):
+  - Default / `docs/designs/`: recursively list `docs/designs/**/*.md` (skipping
+    `README.md` and `SITEMAP.md`).
+  - Explicit custom design directory (for example, `docs/rfcs/`): recursively
+    list `*.md` documents under that directory (skipping index files `README.md`
+    and `SITEMAP.md` when other design docs exist, or auditing `README.md`
+    contracts when targeting source directories such as `src/`).
+  - Explicit single `.md` file: audit that single document.
 - Check both forward coverage (documented objects, fields, or files missing from
   code) and reverse coverage (substantive code logic absent from the design doc
   or README).
-- Format report headings with repo-relative paths and write
-  `{YYYY-MM-DD}_DRIFT_REPORT.md` to the resolved scratch directory.
+- Format report headings with full repo-relative paths (`## <REPO_RELATIVE_SPEC_PATH>`)
+  and write `{YYYY-MM-DD}_DRIFT_REPORT.md` to the resolved scratch directory.
