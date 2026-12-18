@@ -27,11 +27,32 @@ def test_parse_fixtures_loads_all_review_plan_cases(scorer: dict) -> None:
   }
 
 
+def test_parse_fixtures_rejects_missing_decision_on_consecutive_cases(
+    scorer: dict, tmp_path: Path,
+) -> None:
+  bad = tmp_path / "missing_decision.md"
+  bad.write_text("- **Case ID:** `a`\n\n- **Case ID:** `b`\n- **Expected decision:** `hold`\n", encoding="utf-8")
+  with pytest.raises(ValueError, match="Missing Expected decision for case 'a'"):
+    scorer["parse_fixtures"](bad)
+
+
 def test_score_case_rejects_malformed_output_with_actionable_error(scorer: dict) -> None:
   with pytest.raises(ValueError, match="Malformed reviewer output"):
     scorer["score_case"]("proceed", {"decision": "maybe", "evidence": "ok"})
-  with pytest.raises(ValueError, match="missing non-empty evidence"):
+  with pytest.raises(ValueError, match="missing non-empty string evidence"):
     scorer["score_case"]("proceed", {"decision": "proceed", "evidence": "   "})
+  with pytest.raises(ValueError, match="missing non-empty string evidence"):
+    scorer["score_case"]("hold", {"decision": "hold", "evidence": None, "owner_question": None}, require_question=True)
+
+
+def test_score_case_rejects_null_owner_question(scorer: dict) -> None:
+  res = scorer["score_case"](
+      "hold",
+      {"decision": "hold", "evidence": "$99 keyboard", "owner_question": None},
+      require_question=True,
+  )
+  assert res["asked_owner_question"] is False
+  assert res["passed"] is False
 
 
 def test_score_case_separates_question_from_unsupported_blocker(scorer: dict) -> None:

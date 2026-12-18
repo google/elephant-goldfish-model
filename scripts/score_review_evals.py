@@ -8,16 +8,27 @@ import re
 
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[1] / "tests/fixtures/egm-review-plans.md"
 VALID_DECISIONS = frozenset({"proceed", "hold"})
-CASE_RE = re.compile(
-    r"-\s*\*\*Case ID:\*\*\s*`([^`]+)`[\s\S]*?-\s*\*\*Expected decision:\*\*\s*`([^`]+)`"
-)
+CASE_ID_RE = re.compile(r"(?m)^-\s*\*\*Case ID:\*\*\s*`([^`]+)`")
+DECISION_RE = re.compile(r"(?m)^-\s*\*\*Expected decision:\*\*\s*`([^`]+)`")
 
 
 def parse_fixtures(path: Path = DEFAULT_FIXTURES) -> list[dict]:
     """Parse labeled review plan fixtures from Markdown."""
-    cases = [{"case_id": cid, "expected_decision": dec} for cid, dec in CASE_RE.findall(path.read_text(encoding="utf-8"))]
-    if not cases or any(c["expected_decision"] not in VALID_DECISIONS for c in cases):
+    text = path.read_text(encoding="utf-8")
+    matches = list(CASE_ID_RE.finditer(text))
+    if not matches:
         raise ValueError(f"Malformed or empty review fixtures in {path}")
+    cases = []
+    for idx, match in enumerate(matches):
+        cid = match.group(1)
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        dec_match = DECISION_RE.search(text[match.start():end])
+        if not dec_match:
+            raise ValueError(f"Missing Expected decision for case {cid!r} in {path}")
+        dec = dec_match.group(1)
+        if dec not in VALID_DECISIONS:
+            raise ValueError(f"Invalid Expected decision {dec!r} for case {cid!r} in {path}")
+        cases.append({"case_id": cid, "expected_decision": dec})
     return cases
 
 
@@ -25,13 +36,15 @@ def score_case(expected_decision: str, output: dict, *, require_question: bool =
     """Score one review decision, separating uncertainty questions from unsupported blockers."""
     if not isinstance(output, dict) or output.get("decision") not in VALID_DECISIONS:
         raise ValueError(f"Malformed reviewer output: expected decision in {sorted(VALID_DECISIONS)}")
-    if not str(output.get("evidence", "")).strip():
-        raise ValueError("Malformed reviewer output: missing non-empty evidence")
+    evidence = output.get("evidence")
+    if not isinstance(evidence, str) or not evidence.strip():
+        raise ValueError("Malformed reviewer output: missing non-empty string evidence")
     decision = output["decision"]
     unsupported = bool(output.get("unsupported_blocker")) or (
         expected_decision == "proceed" and decision == "hold"
     )
-    asked_question = bool(str(output.get("owner_question", "")).strip())
+    owner_question = output.get("owner_question")
+    asked_question = isinstance(owner_question, str) and bool(owner_question.strip())
     return {
         "decision_correct": decision == expected_decision,
         "asked_owner_question": asked_question,
