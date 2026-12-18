@@ -32,7 +32,7 @@ Evaluate the raw feature concept for UX, developer ergonomics, and cognitive ove
 3. Report UX and ergonomics feedback back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting files inside `ReadOnlyContextFiles`: Keep zero codebase context and evaluate the combined `ActiveScopeFiles` as one coherent specification:
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting paths or line ranges in `ReadOnlyContextFiles` outside `ActiveScopeFiles`. Keep zero codebase context and evaluate the combined `ActiveScopeFiles` as one coherent specification:
 
 1. **Paraphrase First**: In your own words, write what the combined `ActiveScopeFiles` propose and how the existing system works, as described across those files. If you cannot write a paraphrase of a section, report that section as a 🔴 Blocker. A list of undefined terms does not find a document whose terms are all defined but whose parts do not connect. The paraphrase does.
 2. **Evaluate Clarity**: Read the active target scope to assess the flow and clarity of explanations.

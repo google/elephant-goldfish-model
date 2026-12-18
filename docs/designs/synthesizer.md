@@ -2,7 +2,7 @@
 
 *   **Author:** Brian Suchy ([@briansuchy](https://github.com/briansuchy))
 *   **Status:** Current
-*   **Date:** 2026-12-13
+*   **Date:** 2026-12-18
 
 --------------------------------------------------------------------------------
 
@@ -69,9 +69,11 @@ context:
     `Hostile Design Critic B`) to maximize finding recall and eliminate
     non-deterministic evaluation gaps.
 *   **Read-Only Context Filtering & Per-File Deduplication**: Drops any leaked
-    finding that targets a path in `ReadOnlyContextFiles` instead of
-    `ActiveScopeFiles`, and preserves `<repo-relative-path>` in deduplication
-    keys so findings on identical headings in different files are never merged.
+    finding whose path and line range fall inside `ReadOnlyContextFiles` outside
+    `ActiveScopeFiles` (preserving valid findings when both scopes share one
+    file path with disjoint line ranges, such as single-file Implementation
+    Readiness), and preserves `<repo-relative-path>` in deduplication keys so
+    findings on identical headings in different files are never merged.
 *   **Severity Triage**: Categorizes all aggregated findings into three tiers:
     *   🔴 **Blocker**: Architectural flaws, unaddressed SPOFs, missing file
         targets, or unresolvable dependencies.
@@ -117,7 +119,7 @@ context:
     *   `ReadOnlyContextFiles`: Optional format-bound reference paths (such as
         `FeatureRange`/`FeatureScope` during Implementation Readiness or
         canonical base specifications) that reviewers may read selectively and
-        must never emit findings against.
+        must never emit findings against outside `ActiveScopeFiles`.
     *   `RelativeRoot`: Repository root used to resolve and emit
         `<repo-relative-path>` citations consistently across single-file and
         multi-file reviews.
@@ -129,18 +131,20 @@ context:
         from format-bound `ReadOnlyContextFiles`).
     *   `ScratchDir` & report filename: Parent callers (`egm-review`,
         `egm-review-loop`, `egm-brainstorm`) pass the resolved scratch directory
-        explicitly (matching `.claude-plugin/agents/synthesizer.md` and
-        `docs/claude.md`, always outside format-managed specification
-        directories). In `Mode: REVIEW`, the synthesizer writes
-        `<ScratchDir>/<report filename>` (default `goldfish_review_report.md`).
-        `Mode: BRAINSTORM` always writes `<ScratchDir>/concepts_brief.md`.
+        explicitly (always outside format-managed specification directories; on
+        Claude Code, pass an `EGM artifact directory: <path>` line as expected
+        by `.claude-plugin/agents/synthesizer.md` and `docs/claude.md`, which
+        otherwise falls back to `cwd`). In `Mode: REVIEW`, the synthesizer
+        writes `<ScratchDir>/<report filename>` (default
+        `goldfish_review_report.md`). `Mode: BRAINSTORM` always writes
+        `<ScratchDir>/concepts_brief.md`.
 2.  **Output Contract**:
     *   The synthesizer must never output the full report text in chat or via
         `send_message`.
     *   It writes the report to disk inside `ScratchDir` using file-writing tools.
     *   It returns a single message via `send_message` containing:
         *   Total count of findings by severity.
-        *   Per-reviewer execution status (`completed`, `failed`, or `not run`).
+        *   Per-reviewer execution status (`completed` or `not run`).
         *   Clean link to the generated artifact.
 
 ## Implementation Files
