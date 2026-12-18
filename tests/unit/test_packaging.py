@@ -42,6 +42,8 @@ def test_runtime_bundle_is_complete_and_reproducible(
   for name in ("site/font.woff2", "tests/secret.txt",
                "tests/fixtures/openspec/change_lite/openspec/config.yaml",
                "tests/integration/openspec-ci/package.json",
+               "resources/formats/notes.txt",
+               "resources/formats/fixtures/x.md",
                ".github/workflows/a.yml",
                ".agents/plugins/marketplace.json", "hooks/run.sh",
                ".claude-plugin/hooks/run.sh", "assets/private.txt",
@@ -92,6 +94,8 @@ def test_runtime_bundle_is_complete_and_reproducible(
                    for p in names)
     assert "tests/fixtures/openspec/change_lite/openspec/config.yaml" not in names
     assert "tests/integration/openspec-ci/package.json" not in names
+    assert "resources/formats/notes.txt" not in names
+    assert "resources/formats/fixtures/x.md" not in names
     assert "assets/private.txt" not in names
     assert "docs/experimental-host.md" not in names
     assert "docs/directory.md" not in names

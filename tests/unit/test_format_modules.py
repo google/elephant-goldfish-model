@@ -36,9 +36,13 @@ FORMAT_DESCRIPTORS = (
     "resources/formats/openspec.md",
 )
 
+# Skills wired to resources/formats/resolver.md; each stacked skill-wiring PR
+# adds its skill name here so dropped or misspelled links never silently skip.
+WIRED_SKILLS: frozenset[str] = frozenset()
 
-def test_resolver_lists_classic_first_and_documents_host_extension_hook() -> None:
-  """Verifies resolver.md puts classic first, omits (Recommended), and defines the host hook."""
+
+def test_resolver_lists_classic_first_and_enforces_builtin_trust_boundary() -> None:
+  """Verifies resolver.md puts classic first, omits (Recommended), and restricts v1 to built-in modules."""
   resolver_path = ROOT / "resources/formats/resolver.md"
   assert resolver_path.is_file()
   text = resolver_path.read_text(encoding="utf-8")
@@ -50,15 +54,25 @@ def test_resolver_lists_classic_first_and_documents_host_extension_hook() -> Non
   assert "resources/execution_instructions.md" not in text, (
       "resolver.md must carry self-contained path hints instead of referencing execution_instructions.md circularly"
   )
-  assert "host-registered" in text.lower()
+  assert "host-registered" not in text.lower(), (
+      "Priority 0 host-registered extension hook is deferred past v1"
+  )
   assert "untrusted" in text.lower()
   assert "unreadable" in text.lower()
+  assert "<plugin-root>/resources/formats/" in text
+  assert "CLAUDE.md" in text and "AGENTS.md" in text and ".windsurf/rules/**" in text
   assert "openspec/config.yml" in text
   assert "Audit docs/designs/" in text
   assert "Audit openspec/specs/" in text
   assert "Audit both" in text
   assert "inside `/egm-drift-report`" in text
   assert "Explicit target path first" in text
+  assert "collapse `.` and `..`" in text
+  assert "stopping at the repository root" in text
+  assert "case-insensitively" in text
+  assert "checked at repository root" in text.lower()
+  assert "reminder (`lite` vs. `full`)" in text
+  assert "outside `/egm-drift-report`" in text
   classic_match = re.search(r"^\s*-\s+`Classic\b", text, re.MULTILINE)
   openspec_match = re.search(r"^\s*-\s+`OpenSpec\b", text, re.MULTILINE)
   assert classic_match is not None, "Missing Classic option in greenfield gate"
@@ -84,8 +98,8 @@ def test_format_descriptors_define_mandatory_sections() -> None:
 
 def test_format_descriptors_registered_in_pack_plugin() -> None:
   """Verifies all three Format Module descriptors are required in packaging."""
-  pack_module = runpy.run_path(str(REPO_PACK := ROOT / "scripts/pack_plugin.py"))
-  assert REPO_PACK.is_file()
+  pack_path = ROOT / "scripts/pack_plugin.py"
+  pack_module = runpy.run_path(str(pack_path))
   required_shared = set(pack_module["REQUIRED_SHARED"])
   shared = set(pack_module["SHARED"])
   assert "resources/formats/*.md" in shared
@@ -123,20 +137,54 @@ def test_symmetric_format_delegation_contract() -> None:
   for expected in (
       ">=1.2.0, <2.0.0",
       "@fission-ai/openspec@^1.2.0",
-      "openspec/config.yml",
+      "OPENSPEC_TELEMETRY=0",
+      "NO_COLOR=1",
       "CI=1",
+      "openspec/config.yaml",
+      "openspec/config.yml",
+      'source == "package"',
+      "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "{proposal, specs, design, tasks}",
       "`state`, `progress`, and `missingArtifacts`",
-      "Target Scope & File Boundary",
+      "`progress.total == 0`",
+      "halt unconditionally",
+      "never** during read-only `/egm-review`",
+      "non-relative `PATH` entries",
+      "`realpath`",
+      "verified absolute executable path",
+      "openspec/changes/<slug>/specs/<capability>/spec.md",
+      ".openspec.yaml",
+      "openspec/specs/**",
+      "openspec/changes/archive/**",
+      "openspec/schemas/**",
   ):
     assert expected in openspec_text, f"openspec.md missing {expected!r}"
-  assert "npm install -g @fission-ai/openspec`" not in openspec_text, (
-      "openspec.md must pin install hints to @fission-ai/openspec@^1.2.0 in v1"
+  assert re.search(
+      r"do \*\*not\*\*[\s\S]{0,40}require a classic `Target Scope & File Boundary`",
+      openspec_text,
+  ), "openspec.md must state Implementation Readiness does not require classic Target Scope & File Boundary"
+  assert "specs/**/spec.md" not in openspec_text, (
+      "openspec.md FeatureScope must use single-segment specs/<capability>/spec.md"
   )
-  for skill_path in sorted((ROOT / "skills").glob("*/SKILL.md")):
-    text = skill_path.read_text(encoding="utf-8")
-    if "resources/formats/resolver.md" not in text:
-      continue
-    skill = skill_path.parent.name
+  assert ".windsurf/rules/egm.md" not in openspec_text, (
+      "openspec.md must not reference unbundled workspace-relative .windsurf/rules/egm.md"
+  )
+  assert re.search(
+      r"npm install -g @fission-ai/openspec(?!@\^1\.2\.0\b)", openspec_text
+  ) is None, (
+      "openspec.md must pin every install hint to @fission-ai/openspec@^1.2.0 in v1"
+  )
+  wired_found = {
+      skill_path.parent.name
+      for skill_path in (ROOT / "skills").glob("*/SKILL.md")
+      if "resources/formats/resolver.md"
+      in skill_path.read_text(encoding="utf-8")
+  }
+  assert wired_found == WIRED_SKILLS, (
+      f"Wired skills mismatch: found {sorted(wired_found)}, expected {sorted(WIRED_SKILLS)}"
+  )
+  for skill in sorted(WIRED_SKILLS):
+    text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
     assert "unreadable" in text.lower(), (
         f"{skill}/SKILL.md missing blocking unreadable safeguard"
     )

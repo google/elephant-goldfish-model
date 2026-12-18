@@ -10,10 +10,10 @@
 
 ## Detection Markers
 
-- Explicit target under `docs/designs`, `docs/designs/**`, or any non-`openspec/`
-  file or directory (for example, `src/`, `docs/rfcs/`, or standalone `.md`
-  files outside `openspec/`).
-- Repository containing `docs/designs/` without `openspec/`.
+- Explicit `.md` target under `docs/designs/**` or outside `openspec/` (and
+  inside `/egm-drift-report`, also `docs/designs` or any non-`openspec/` file or
+  directory such as `src/` or `docs/rfcs/`).
+- Repository containing repo-root `docs/designs/` without `openspec/`.
 - First option in the greenfield/hybrid selector (`resources/formats/resolver.md`).
 
 ## Stage Artifacts
@@ -38,7 +38,8 @@
     is set, prompt the user in chat and record it in the document header.
   - **Iterative Drafting Stages (Steps 2–5)**: Draft iteratively into scratch
     `design_draft.md` in the resolved scratch directory following
-    `skills/egm-draft/references/design_doc.md` (gating once per stage):
+    [`skills/egm-draft/references/design_doc.md`](../../skills/egm-draft/references/design_doc.md)
+    (gating once per stage):
     - *Step 2 (`Overview & Goals`)*: Frame the business problem and user pain
       points ("The Problem", "Overview", "Goals", and "Non-Goals") in plain
       English Markdown emphasizing the *why* over the *how*.
@@ -72,16 +73,18 @@
        Components, Description`) in `<DESIGN_DIR>/SITEMAP.md` if present;
        otherwise register in `<DESIGN_DIR>/README.md` if present.
     3. *Write & Format*: Write `design_draft.md` to `<DESIGN_DIR>/<FEATURE>.md`
-       following `skills/egm-draft/references/design_doc.md` (including the
-       `*Drafted with EGM*` footer), with clean standard Markdown formatting,
-       valid table syntax, and balanced code fences.
+       following
+       [`skills/egm-draft/references/design_doc.md`](../../skills/egm-draft/references/design_doc.md)
+       (including the `*Drafted with EGM*` footer), with clean standard Markdown
+       formatting, valid table syntax, and balanced code fences.
     4. *Handoff*: Provide a clickable link to `<DESIGN_PATH>` and recommend
        running `egm-review` on `<DESIGN_PATH>` using the host's command form
        (for example `/egm:egm-review <DESIGN_PATH>` in Claude Code and agy CLI,
        or the skill picker in Codex).
 - **Scratch Reports** (`concepts_brief.md`, `design_draft.md`, `*_report.md`,
   `goldfish_review_report.md`, `{YYYY-MM-DD}_DRIFT_REPORT.md`, and saved raw URL
-  pages): Follow `docs/harnesses.md` (`## Artifact Directory`).
+  pages): Follow [`docs/harnesses.md`](../../docs/harnesses.md#artifact-directory)
+  (`## Artifact Directory`).
 
 ## Review Scope Mapping
 
@@ -106,18 +109,21 @@
        cleanly).
 - **Review Pass Scope & Standards**:
   - **Initial Strategic Review** (`egm-zoom-out`, `egm-inventive-catalyst`):
-    full single file (`1..EOF`) (`resources/document_standards/zoom-out-standard.md`).
+    full single file (`1..EOF`)
+    ([`resources/document_standards/zoom-out-standard.md`](../document_standards/zoom-out-standard.md)).
   - **Comprehension Test** (`egm-comprehension`, zero codebase context):
     full single file (`1..EOF`).
   - **Critic Review** (`egm-design`, `egm-structural`, `egm-style`):
-    `FeatureRange` (`resources/document_standards/feature-spec-standard.md`).
+    `FeatureRange`
+    ([`resources/document_standards/feature-spec-standard.md`](../document_standards/feature-spec-standard.md)).
   - **Intermediate Zoom Out** (`egm-zoom-out`):
-    full single file (`1..EOF`) (`resources/document_standards/zoom-out-standard.md`).
+    full single file (`1..EOF`)
+    ([`resources/document_standards/zoom-out-standard.md`](../document_standards/zoom-out-standard.md)).
   - **Implementation Readiness Test** (`egm-implementation-readiness`,
     `egm-codebase-details`, `egm-style`): `DetailedRange` with `FeatureRange`
     mounted in `ReadOnlyContextFiles` (only the `FeatureRange` line span is
     read-only while `DetailedRange` on the same file remains in active scope)
-    (`resources/document_standards/implementation-readiness-standard.md`).
+    ([`resources/document_standards/implementation-readiness-standard.md`](../document_standards/implementation-readiness-standard.md)).
 
 ## Validation Commands
 
@@ -130,9 +136,12 @@
 ## Write Boundary
 
 Prompt-enforced write boundary limited to the target single `.md` file (scoped
-to the active `LineRange` during `/egm-resolve`, plus `SITEMAP.md` or
-`README.md` index registration during `/egm-brainstorm` Step 4 Option 0 and
-`/egm-draft` Step 6). Scratch artifacts follow `docs/harnesses.md`
+to the active `LineRange` during `/egm-resolve`, plus design-index registration
+in `docs/designs/SITEMAP.md` or `docs/designs/README.md` during
+`/egm-brainstorm` Step 4 Option 0, and `<DESIGN_DIR>/SITEMAP.md` or
+`<DESIGN_DIR>/README.md` during `/egm-draft` Step 6 — never an unrelated
+repo-root `README.md`). Scratch artifacts follow
+[`docs/harnesses.md`](../../docs/harnesses.md#artifact-directory)
 (`## Artifact Directory`).
 
 ## Drift Scope
