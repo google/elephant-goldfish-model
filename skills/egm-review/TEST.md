@@ -17,3 +17,4 @@ When evaluating or exploring `egm-review` interactively in chat, verify:
     and Detailed Implementation Plan.
 -   **Step 5 (Initial Strategic Review):** Spawns `egm-zoom-out` and `egm-inventive-catalyst` in parallel to audit altitude and false architectural compromises.
 -   **Subflows:** Properly delegates Initial Strategic Review, Comprehension, Critic Review, Intermediate Zoom Out, and Readiness Test.
+-   **Delegation (No Subagent Tool):** With no subagent tool, stops and tells the user that a review in the same context is not a Goldfish review, instead of running any stage's reviewers in the main context.
