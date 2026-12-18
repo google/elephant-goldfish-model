@@ -24,9 +24,9 @@ This skill acts as the upstream conversational brainstorming engine for the
 Elephant-Goldfish Model (EGM). It turns "half-baked" or raw concepts into
 hypotheses by combining **interactive clarifying questions** with an automated
 **Goldfish review**. Ideation (Steps 1–3) produces an iteratively refined
-scratch working brief (`concepts_brief.md`), followed by a format-aware Step 4
-handoff resolved via [format resolver](../../resources/formats/resolver.md) that writes
-the RFC artifact dictated by the active Format Module into `egm-draft`.
+scratch working brief (`concepts_brief.md`), followed by Step 4 format
+resolution via [format resolver](../../resources/formats/resolver.md) that
+produces the format-appropriate handoff for `egm-draft`.
 
 ## Delegation
 
@@ -46,7 +46,7 @@ If your harness has no subagent tool, stop and tell the user: a review in the sa
     in the chat pane. You **MUST** write/update the ideation working brief
     (`concepts_brief.md` in the resolved scratch directory per
     `docs/harnesses.md` `## Artifact Directory` during Steps 1–3, outside
-    specification directories) and the Step 4 RFC artifact (at the filename and
+    specification directories) and any Step 4 RFC artifact (at the filename and
     directory dictated by the active Format Module) using your file-writing
     tool and notify the user in chat with a clean link.
 2.  **Multi-Turn Open-Ended Clarification & Readiness Gate**: You **MUST** drill
@@ -263,12 +263,13 @@ The `concepts_brief.md` artifact follows this structure:
         and read the active Format Module (stop and report if unreadable).
     *   **Option 0 (`Publish proposal / RFC to repository for team feedback`) &
         Option 1 (`Proceed to egm-draft (Initialize specification)`)**: Execute
-        the active Format Module's `## Stage Artifacts` (writing the RFC
-        artifact at the filename and directory dictated there),
-        `## Validation Commands` (pre-mutation preflight and fallback matrix),
-        and `## Write Boundary`, then direct handoff to `egm-draft` on the
-        created target using the host's command form (never unprefixed
-        `/egm-draft`).
+        the active Format Module's `## Stage Artifacts` (writing or keeping the
+        artifact dictated for the selected option), `## Validation Commands`
+        (pre-mutation preflight and fallback matrix), and `## Write Boundary`,
+        then direct handoff to `egm-draft` on the created target (if any) using
+        the host's command form (for example `/egm:egm-draft` on namespaced
+        hosts such as Claude Code and agy CLI — never unprefixed `/egm-draft` on
+        namespaced hosts — or the skill picker in Codex).
     *   **Option 2: `Continue refining concepts_brief.md in ideation mode`**:
         *   Return to Step 3 iteration loop to drill into further edge cases or
             update the brief based on user chat input.
