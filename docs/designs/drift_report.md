@@ -2,18 +2,22 @@
 
 *   **Author:** Jim Quinn ([@quinnjim](https://github.com/quinnjim))
 *   **Status:** Current
-*   **Date:** 2026-06-07
+*   **Date:** 2026-12-18
 
 --------------------------------------------------------------------------------
 
 ## Overview
 
-The **EGM Drift Detection Skill** (`/egm-drift-report`) audits checked-in design
-documents under `docs/designs/` and package `README.md` hierarchies against
-source code to identify and report architectural divergence.
+The **EGM Drift Detection Skill** (`/egm-drift-report`) audits checked-in
+specifications (resolved via [`resources/formats/resolver.md`](../../resources/formats/resolver.md)
+and each active Format Module's `## Drift Scope`) and package `README.md`
+hierarchies against source code to identify and report architectural divergence.
+The skill remains strictly CLI-free in all formats (it never invokes external
+format CLIs).
 
 It is intended to be incorporated as a ritual by teams practicing EGM to keep
-their design documents in sync with their feature implementations.
+their design documents and canonical specifications in sync with their feature
+implementations.
 
 ## The Problem
 
@@ -40,17 +44,21 @@ sequenceDiagram
     autonumber
     actor Human as Software Engineer / Gardener
     participant DriftSkill as egm-drift-report Skill
-    participant DesignDir as docs/designs/ Directory
+    participant SpecDir as Format-Managed Spec Root(s)
+    participant ActiveChanges as Format-Defined In-Flight Scope (Read-Only)
     participant Codebase as Live Codebase
-    participant Artifact as Artifact: {YYYY-MM-DD}_DRIFT_REPORT.md
+    participant Artifact as Artifact: {YYYY-MM-DD}_DRIFT_REPORT.md (Resolved Scratch Dir)
 
-    Human->>DriftSkill: /egm-drift-report [path/to/designs]
-    DriftSkill->>DesignDir: List all design specifications
-    loop For Each Design Document (Sequential)
-        DriftSkill->>DesignDir: Read doc & extract symbols, files, APIs
+    Human->>DriftSkill: /egm-drift-report [path/to/designs-or-specs]
+    DriftSkill->>SpecDir: Resolve Format Module(s) via resolver.md & list target specs
+    opt Active Format Module Defines Read-Only Annotations
+        DriftSkill->>ActiveChanges: Check active change scope per ## Drift Scope (exclude archived paths)
+    end
+    loop For Each Spec / Design Document (Sequential)
+        DriftSkill->>SpecDir: Read spec & extract requirements, symbols, APIs
         DriftSkill->>Codebase: Locate source files & inspect current state
-        DriftSkill->>DriftSkill: Compare design vs reality (Detect divergence)
-        DriftSkill->>Artifact: Append findings under ## <DOC_NAME>
+        DriftSkill->>DriftSkill: Compare spec vs reality (apply format-defined annotations)
+        DriftSkill->>Artifact: Append findings under ## <repo-relative-path>
     end
     DriftSkill->>Human: Deliver consolidated drift report artifact
     Human->>Codebase: Reconcile drift (code change, design correction, or accepted deviation)
@@ -73,13 +81,26 @@ The drift skill audits code against four core divergence categories:
 
 ### Execution Protocol
 
-1.  **Intake & Discovery**: Identifies target design folder (`docs/designs/`)
-    or package tree (`README.md`).
-2.  **Sequential Processing**: Audits documents one-by-one to prevent tool
-    buffer overflows and context degradation.
-3.  **Source Grounding**: Resolves referenced classes, endpoints, and files via
-    code search and file viewing tools. If a document references unlinked symbols,
-    the report prompts the engineer to add explicit links for cheaper future scans.
+1.  **Intake & Discovery**: Reads [`resources/formats/resolver.md`](../../resources/formats/resolver.md)
+    and the applicable Format Module(s) without running any external CLI.
+    *   Zero-argument runs auto-select whichever specification layout exists per
+        each active Format Module's `## Drift Scope`, or present one
+        single-select scope gate in hybrid repositories with multiple
+        specification roots.
+    *   Explicit paths are classified via `resolver.md` and each active Format
+        Module's `## Drift Scope` (rejecting any excluded or archived paths
+        defined there).
+2.  **Sequential Processing & Format Annotations**: Audits specifications
+    one-by-one in the active session to prevent tool buffer overflows and
+    context degradation, applying any read-only status annotations (such as
+    `in-flight` change tags) defined in the active Format Module's
+    `## Drift Scope`.
+3.  **Source Grounding**: Resolves referenced classes, endpoints, requirements,
+    and files via code search and file viewing tools. For classic design
+    documents whose source paths are not explicit, prompts the user to add
+    missing source links so future drift checks are cheaper (skipping
+    symbol-level reverse-coverage and missing-link prompts on read-only
+    behavioral specs per the active Format Module's `## Drift Scope`).
 4.  **Difference Filtering**: Reports **ONLY** actionable discrepancies. If the
     implementation matches the design completely, it outputs `"No drift detected."`
 5.  **Evidence & Priority**: Each finding cites the design requirement and the
@@ -90,11 +111,13 @@ The drift skill audits code against four core divergence categories:
     action: `Code change` (implement the design), `Design correction` (update
     the doc to match the code), or `Accept deviation` (a maintainer records why
     the code differs). An intentional deviation never gets a code change.
-6.  **Artifact Output**: Formats all results into `{YYYY-MM-DD}_DRIFT_REPORT.md`
-    using strict markdown headings, highest priority first:
+6.  **Artifact Output**: Writes `{YYYY-MM-DD}_DRIFT_REPORT.md` using full
+    repository-relative headings, highest priority first, in the resolved
+    scratch directory outside any format-managed specification directories (per
+    the active Format Module's Scratch Reports rules):
 
     ```markdown
-    ## <DESIGN_DOC_NAME>
+    ## <REPO_RELATIVE_SPEC_PATH> [optional format annotation]
 
     *   **[<Priority>] <Classification>**: <divergence>
         *   Design: <doc path:line and the requirement>
@@ -121,7 +144,8 @@ the following:
     actions. The report's proposed action is a starting point, not a decision.
     *   *Code change*: File an issue or prompt an agent to complete the missing
         implementation. Never the choice for an intentional deviation.
-    *   *Design correction*: Update the design document to reflect the code.
+    *   *Design correction*: Update the specification (or author a change
+        bundle, per the active Format Module) to reflect the code.
     *   *Accept deviation*: Keep both as they are and record why the code
         differs, in the design document or the issue that tracks it.
 
@@ -131,12 +155,13 @@ The drift detection skill is implemented across the following files:
 
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
-| `skills/egm-drift-report/SKILL.md` | Skill Definition | Implements `/egm-drift-report` sequential document scanner, divergence heuristics analyzer, and report generator. |
-| `skills/egm-drift-report/TEST.md` | Test Plan | Points to `pytest tests/unit` and `TESTING.md` (frontmatter and link checks); no drift-specific tests. |
-| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | `detect_all_drift` with a broad `required_pattern` assertion, and `classify_and_prioritize_findings` with assertions scoped to each finding (classification, citations, priority, proposed action, human approval); `tests/unit/test_scenario_coverage.py` validates structure, but no in-repo runner executes the assertions. |
+| `resources/formats/resolver.md` | Format Resolver | Selects the active Format Module(s) and rejects excluded or archived paths. |
+| `resources/formats/*.md` | Format Modules | Per-format `## Drift Scope` and Scratch Reports contracts loaded dynamically by `resolver.md`. |
+| `skills/egm-drift-report/SKILL.md` | Skill Definition | Implements `/egm-drift-report` sequential document scanner, hybrid gate, divergence heuristics analyzer, and report generator delegating format specifics to Format Modules. |
+| `skills/egm-drift-report/TEST.md` | Manual Test Plan | Manual checklist covering single-format and hybrid drift checks, format-defined annotations, and excluded-path rejection. |
+| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | Defines drift evaluation scenarios (validated structurally by `tests/unit/test_scenario_coverage.py` without running a model; live model evals run opt-in via `tools/managed_agents_eval`). |
 
 ## References
 
 *   Dave Rensin, [Elephants, Goldfish, and the New Golden Age of Software Engineering](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874) (Medium, 2026).
-
-
+*   [OpenSpec Change-Mode Integration Design](openspec.md).

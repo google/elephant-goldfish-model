@@ -38,7 +38,7 @@ FORMAT_DESCRIPTORS = (
 
 # Skills wired to resources/formats/resolver.md; each stacked skill-wiring PR
 # adds its skill name here so dropped or misspelled links never silently skip.
-WIRED_SKILLS: frozenset[str] = frozenset()
+WIRED_SKILLS: frozenset[str] = frozenset({"egm-drift-report"})
 
 
 def test_resolver_lists_classic_first_and_enforces_builtin_trust_boundary() -> None:
