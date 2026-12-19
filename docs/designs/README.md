@@ -32,6 +32,7 @@ operational guardrails.
 | [plugin_listing_presentation.md](plugin_listing_presentation.md)<br>Proposed listing text, starter prompts, and packaged skill assets without workflow-body changes. | [@n3wth](https://github.com/n3wth) | Plugin presentation (#122) |
 | [egm_chat.md](egm_chat.md)<br>Proposed document-first skill (`egm-in-chat`) in one OpenAI plugin for ChatGPT web and desktop, with capability checks, same-context critique, and evaluation evidence. | [@n3wth](https://github.com/n3wth) | `egm-in-chat` (#414, #460) |
 | [managed_agents_eval.md](managed_agents_eval.md)<br>Proposed Managed Agents behavioral evaluation harness targeting Google Cloud Managed Agents (`claude.googleapis.com`), private GCS output storage, and private Google Cloud execution. | [@n3wth](https://github.com/n3wth) | Managed Agents evaluation harness ([#558](https://github.com/google/elephant-goldfish-model/issues/558), [#559](https://github.com/google/elephant-goldfish-model/issues/559), [#494](https://github.com/google/elephant-goldfish-model/issues/494)) |
+| [issue_triage.md](issue_triage.md)<br>Proposed deterministic topical-label triage pilot for newly opened issues, with follow-up requirements for native issue-type writes. | [@bevinkatti](https://github.com/bevinkatti) | Issue triage workflow (#328) |
 
 ## Declined Directions
 
