@@ -37,9 +37,9 @@ An automated pull request review later found that a chart had lost its standard 
 
 Choose your coding agent. Install the complete plugin so its skills can read the reviewer prompts and document standards. This quickstart covers the common hosts. The [install guide](docs/harnesses.md#install) lists every host, its full commands, and its known limits.
 
-### ChatGPT and Codex desktop
+### ChatGPT (web or desktop) and Codex desktop
 
-Open the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) in the desktop app and install it. This listing is desktop-only. For Codex CLI, use the commands below.
+Open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
 
 ### Antigravity CLI
 
