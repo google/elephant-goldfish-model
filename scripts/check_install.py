@@ -172,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
                       help="do not run host CLIs to read their versions")
   args = parser.parse_args(argv)
   root = args.root.resolve()
+  if not root.is_dir():
+    parser.error(f"folder not found: {root}")
   version, results = check_manifest(root)
   known = read_version(HERE.parent / "plugin.json")
   # The required-file lists belong to this checkout's version, not the install's.

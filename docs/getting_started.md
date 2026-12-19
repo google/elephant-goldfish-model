@@ -51,6 +51,11 @@ the same version, which works only for releases that contain
 `scripts/check_install.py`. If the versions differ, the file and host checks
 report `UNKNOWN`, because the comparison could not run.
 
+The exit code is 1 only when a check reports `FAIL`. `UNKNOWN` findings exit 0,
+so a script that needs to know whether the files were compared should read
+`files_compared` in the `--json` output. There, `ok` is true only when the files
+were compared and nothing failed.
+
 Install folders:
 
 - **Claude Code**: the version folder

@@ -65,6 +65,17 @@ def test_skills_only_install_names_missing_resources(
   assert out.count("fix: Install the whole plugin") == 1
 
 
+def test_missing_root_reports_folder_not_found(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+  with pytest.raises(SystemExit) as stopped:
+    main(["--root", str(tmp_path / "nowhere"), "--no-exec"])
+  assert stopped.value.code == 2
+  err = capsys.readouterr().err
+  assert "folder not found" in err
+  assert "install the whole plugin" not in err.lower()
+
+
 def test_missing_manifest_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
   root = install(tmp_path)
   (root / "plugin.json").unlink()
