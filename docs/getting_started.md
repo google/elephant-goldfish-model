@@ -74,6 +74,12 @@ The "core" workflow looks like:
     reviewer subagents, which takes time and tokens; see
     [What does a review cost, and how long does it take?](faq.md#q-what-does-a-review-cost-and-how-long-does-it-take).
 
+    To triage review findings with your agent, run **`/egm-resolve`** in either
+    of two modes: **Propose Resolutions** (batch-triage into
+    `goldfish_review_report.md` with auto-accept or step-through review) or
+    **Interactive Walkthrough** (guided one-by-one `Blocker`/`Major` discussion
+    into `resolve_decisions.md` before confirmed batch editing).
+
 4.  **Human Review**: Send a Pull Request with your design to another human. EGM
     does not replace human oversight, but encourages it. Human reviews are
     essential for ensuring long-term product consistency and prioritization.
@@ -107,6 +113,7 @@ starting points, not a required sequence.
 | `docs/designs/<feature>.md` | Use `/egm-review docs/designs/<feature>.md` when the design is ready for review |
 | `zoom_out_report.md`, `comprehension_report.md`, `critic_report.md`, `intermediate_zoom_out_report.md`, `implementation_readiness_report.md`, or `consolidated_review_report.md` (`/egm-review`) | Check where the review stopped. Continue its pending step, or use `/egm-resolve` on findings from a completed review |
 | `goldfish_review_report.md` (from `/egm-review` or `/egm-resolve`) without `Status: resolved` | Return to the pending resolution step, or use `/egm-resolve` on the report |
+| `resolve_decisions.md` (`/egm-resolve` Interactive Walkthrough) | Run `/egm-resolve` in Interactive Walkthrough mode and choose whether to resume from the logged decisions or start fresh |
 | `goldfish_review_report.md` with `Status: resolved` | Confirm the target and that the full review finished. `/egm-review` can resolve findings before later stages run. Send the design for human review, then implement after approval |
 
 Before implementing, confirm which design is in scope, that no review or

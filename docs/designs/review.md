@@ -140,7 +140,19 @@ standards; it does not replace those rubrics.
 ## The Interactive Resolution Engine (`egm-resolve`)
 
 When Goldfish reviewers complete their audit, the **Elephant Resolution Engine**
-ingests the flat findings list and manages interactive triage.
+(`egm-resolve`) supports two modes—selected upfront at Step 1 and loaded on
+demand from `skills/egm-resolve/references/` (see
+[`egm_resolve_walkthrough.md`](egm_resolve_walkthrough.md)):
+
+*   **Propose Resolutions** (`references/propose_resolutions.md`, default for
+    automated/inline callers): Runs the upfront categorization and batch
+    resolution workflow below.
+*   **Interactive Walkthrough** (`references/interactive_walkthrough.md`):
+    Skips upfront patch generation and guides the author one item at a time
+    through `Blocker` and `Major` findings from one or more review reports,
+    maintaining an in-place `resolve_decisions.md` ledger (`RESOLVED`, `WAIVED`,
+    `AUTO-RESOLVED`) while keeping the target document read-only until explicit
+    final confirmation.
 
 ### 1. Evaluation & Categorization
 
@@ -164,8 +176,9 @@ The engineer reviews `goldfish_review_report.md` via four interaction modes:
 
 *   **Auto Accept**: Batch-applies all `PROPOSE FIX` suggestions and skips
     `CONTEST` items.
-*   **Interactive Breakdown**: Sequential, item-by-item chat walkthrough with
-    detailed explanations and overrule capabilities.
+*   **Step Through Proposed Edits** (alias: **Interactive Breakdown**):
+    Sequential, item-by-item chat review of pre-proposed edits with detailed
+    explanations and overrule capabilities.
 *   **Artifact Comments**: Inline comments on the artifact parsed and applied by
     the Elephant. (Recommended)
 *   **Wildcard Requests**: Pauses the review to answer ad-hoc questions or run
@@ -193,7 +206,9 @@ drafting.
 | `skills/egm-review-loop/SKILL.md` | Skill Definition | Central review driver managing asynchronous subagent spawning and findings collection. |
 | `skills/egm-review-loop/TEST.md` | Unit Tests | Verification test scenarios testing goldfish review loop dispatch. |
 | `skills/egm-review-loop/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating goldfish review loop dispatch. |
-| `skills/egm-resolve/SKILL.md` | Skill Definition | Elephant resolution engine managing `CONTEST` vs `PROPOSE FIX` triage and automated fixes. |
+| `skills/egm-resolve/SKILL.md` | Skill Definition | Elephant resolution entry point routing Step 1 intake into `Propose Resolutions` or `Interactive Walkthrough` and running shared Step 5 verification. |
+| `skills/egm-resolve/references/propose_resolutions.md` | Mode Reference | Batch-triage workflow managing `CONTEST`, `ESCALATE`, `PROPOSE FIX`, and `DECLINE` categorization into `goldfish_review_report.md`. |
+| `skills/egm-resolve/references/interactive_walkthrough.md` | Mode Reference | Guided one-by-one `Blocker`/`Major` discussion workflow maintaining `resolve_decisions.md` before confirmed batch editing. |
 | `skills/egm-resolve/TEST.md` | Unit Tests | Verification test scenarios validating the finding categorization and resolution loop. |
 | `skills/egm-resolve/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating model resolution and fix proposal accuracy. |
 | `agents/*.md` | Persona Prompts | System prompt instructions for the Goldfish reviewers, the Synthesizer, and the bootstrap orchestrator. |
