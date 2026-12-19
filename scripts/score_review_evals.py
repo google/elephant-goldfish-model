@@ -32,6 +32,13 @@ def parse_fixtures(path: Path = DEFAULT_FIXTURES) -> list[dict]:
     return cases
 
 
+def _read_flag(record: dict, field: str) -> bool:
+    value = record.get(field, False)
+    if not isinstance(value, bool):
+        raise ValueError(f"{field!r} must be a boolean")
+    return value
+
+
 def score_case(expected_decision: str, output: dict, *, require_question: bool = False) -> dict:
     """Score one review decision, separating uncertainty questions from unsupported blockers."""
     if not isinstance(output, dict) or output.get("decision") not in VALID_DECISIONS:
@@ -40,7 +47,7 @@ def score_case(expected_decision: str, output: dict, *, require_question: bool =
     if not isinstance(evidence, str) or not evidence.strip():
         raise ValueError("Malformed reviewer output: missing non-empty string evidence")
     decision = output["decision"]
-    unsupported = bool(output.get("unsupported_blocker")) or (
+    unsupported = _read_flag(output, "unsupported_blocker") or (
         expected_decision == "proceed" and decision == "hold"
     )
     owner_question = output.get("owner_question")
@@ -60,14 +67,14 @@ def compute_dataset_recall(records: list[dict]) -> dict[str, dict]:
         ds = grouped.setdefault(rec["dataset"], {
             "clean_total": 0, "clean_matched": 0, "flawed_total": 0, "flawed_matched": 0, "parse_errors": 0,
         })
-        if rec.get("parse_error"):
+        if _read_flag(rec, "parse_error"):
             ds["parse_errors"] += 1
         elif rec["label"] == "clean":
             ds["clean_total"] += 1
-            ds["clean_matched"] += int(bool(rec.get("matched")))
+            ds["clean_matched"] += int(_read_flag(rec, "matched"))
         elif rec["label"] == "flawed":
             ds["flawed_total"] += 1
-            ds["flawed_matched"] += int(bool(rec.get("matched")))
+            ds["flawed_matched"] += int(_read_flag(rec, "matched"))
         else:
             raise ValueError(f"Unsupported label {rec['label']!r} in dataset {rec['dataset']!r}")
     for ds in grouped.values():
