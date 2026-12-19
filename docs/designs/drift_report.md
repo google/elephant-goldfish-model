@@ -132,8 +132,8 @@ The drift detection skill is implemented across the following files:
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
 | `skills/egm-drift-report/SKILL.md` | Skill Definition | Implements `/egm-drift-report` sequential document scanner, divergence heuristics analyzer, and report generator. |
-| `skills/egm-drift-report/TEST.md` | Test Plan | Points to `pytest tests/unit` and `TESTING.md` (frontmatter and link checks); no drift-specific tests. |
-| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | `detect_all_drift` with a broad `required_pattern` assertion, and `classify_and_prioritize_findings` with assertions scoped to each finding (classification, citations, priority, proposed action, human approval); `tests/unit/test_scenario_coverage.py` validates structure, but no in-repo runner executes the assertions. |
+| `skills/egm-drift-report/TEST.md` | Test Plan | Points to `pytest tests/unit` and `TESTING.md` (frontmatter and link checks), and lists the protocol steps to verify interactively. `tests/unit/test_drift_report_scenarios.py` checks the input-check and no-drift scenarios against sample replies. |
+| `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | `detect_all_drift` with a broad `required_pattern` assertion, and `classify_and_prioritize_findings` with assertions scoped to each finding (classification, citations, priority, proposed action, human approval); `missing_target_directory_asks_for_it` (Step 1 asks for a directory) and `matching_code_reports_only_no_drift_detected` (a matching design gets only "No drift detected"); `tests/unit/test_scenario_coverage.py` validates structure, and `tools/managed_agents_eval/runner.py` evaluates the assertions. |
 
 ## References
 
