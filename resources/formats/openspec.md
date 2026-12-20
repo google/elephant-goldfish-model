@@ -107,7 +107,11 @@ See `resources/formats/resolver.md` (`Target Path Classification` and
       all kept scenarios (`openspec archive` on `1.2.0` replaces the entire
       requirement block and silently drops omitted scenarios).
     - *Step 4 (`design.md`)*: Draft `openspec/changes/<slug>/design.md`,
-      migrating rejected alternatives and risks from `proposal.md`'s temporary
+      capturing component layout, data/control flow, key interfaces or state
+      lifecycles, and operational/security prerequisites (for example under
+      `## Context` or an `## Architecture` section) for non-trivial or
+      multi-component changes while keeping behavioral contracts in `specs/`.
+      Migrate rejected alternatives and risks from `proposal.md`'s temporary
       `## Alternatives & Risks` section (and/or `concepts_brief.md`'s
       `## Alternatives Weighed`) into `design.md`'s native `## Decisions` and
       `## Risks / Trade-offs` sections (`Rejected by author: [reason]`), then

@@ -73,6 +73,8 @@ def test_resolver_lists_classic_first_and_enforces_builtin_trust_boundary() -> N
   assert "checked at repository root" in text.lower()
   assert "reminder (`lite` vs. `full`)" in text
   assert "outside `/egm-drift-report`" in text
+  assert "architecture and decisions design" in text
+  assert "decisions-only design" not in text
   classic_match = re.search(r"^\s*-\s+`Classic\b", text, re.MULTILINE)
   openspec_match = re.search(r"^\s*-\s+`OpenSpec\b", text, re.MULTILINE)
   assert classic_match is not None, "Missing Classic option in greenfield gate"
@@ -163,6 +165,15 @@ def test_symmetric_format_delegation_contract() -> None:
       r"do \*\*not\*\*[\s\S]{0,40}require a classic `Target Scope & File Boundary`",
       openspec_text,
   ), "openspec.md must state Implementation Readiness does not require classic Target Scope & File Boundary"
+  assert "component layout" in openspec_text and "data/control flow" in openspec_text, (
+      "openspec.md Step 4 must instruct design.md to capture component layout and data/control flow for non-trivial changes"
+  )
+  feature_standard_text = (
+      ROOT / "resources/document_standards/feature-spec-standard.md"
+  ).read_text(encoding="utf-8")
+  assert "Rejected by author:" in feature_standard_text, (
+      "feature-spec-standard.md must explicitly allow 'Rejected by author:' rationales"
+  )
   assert "specs/**/spec.md" not in openspec_text, (
       "openspec.md FeatureScope must use single-segment specs/<capability>/spec.md"
   )

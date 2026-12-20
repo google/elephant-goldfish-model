@@ -17,8 +17,10 @@ fails this standard if it proposes a single path without proving that other
 viable designs were considered and rejected for specific, documented reasons
 (including, but not limited to, complexity, cost, performance, or scalability).
 Rejection rationales must state concrete technical or scope trade-offs and must
-not attribute a rejection to a maintainer without linking their issue,
-discussion, or PR.
+not attribute a rejection to another person or maintainer without linking their
+issue, discussion, or PR (`Rejected by author: [technical rationale]` records
+the document author's own decision alongside its technical trade-off and is
+valid without an external link).
 
 ## Risks & Limits
 
