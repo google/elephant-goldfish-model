@@ -76,7 +76,7 @@ The "core" workflow looks like:
 
     To triage review findings with your agent, run **`/egm-resolve`** in either
     of two modes: **Propose Resolutions** (batch-triage into
-    `goldfish_review_report.md` with auto-accept or step-through review) or
+    `goldfish_review_report.md` with auto-accept or direct file comments) or
     **Interactive Walkthrough** (guided one-by-one `Blocker`/`Major` discussion
     into `resolve_decisions.md` before confirmed batch editing).
 

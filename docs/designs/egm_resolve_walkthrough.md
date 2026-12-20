@@ -33,7 +33,7 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
 ## Non-Goals
 
 *   **Adding a new top-level slash command or skill icon**: All new behavior lives inside `egm-resolve`.
-*   **Changing default `Propose Resolutions` semantics**: Automated callers and users who choose **Propose Resolutions** continue receiving `goldfish_review_report.md` and Step 4 batch resolution unchanged (aside from renaming the Step 4 itemized reply option to `"Step through proposed edits"` for clarity).
+*   **Changing batch `Propose Resolutions` semantics**: Automated callers and users who choose **Propose Resolutions** continue receiving `goldfish_review_report.md` and Step 4 batch resolution (`Comment`, `Auto accept`, `Continue`, `Custom instruction`) unchanged; the legacy pre-patched `"Interactive breakdown"` one-by-one loop in Step 4 is retired and replaced by **Interactive Walkthrough** (with a `"walkthrough"` handoff option at Step 4 so users arriving via `/egm-review` Stage 7/9 or `egm-review-loop` can still switch to one-by-one discussion).
 *   **Running new Goldfish reviewers**: `egm-resolve` consumes existing review outputs; it does not spawn review subagents.
 *   **Triaging unlabeled sections**: Narrative sections without `Blocker`, `Major`, or `Nit` labels (such as the Stage 6 Naive-Reader Paraphrase produced by [`egm-comprehension`](../../agents/comprehension.md), execution summary tables, or traceability matrices) are skipped with an intake notice rather than turned into synthetic findings.
 *   **Requiring a new or isolated session**: Walkthrough mode runs in the active conversation (including the session where `/egm-review` ran) or in a fresh session without checking session history.
@@ -85,11 +85,11 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
                  ┌────────────────────┴────────────────────┐
                  ▼                                         ▼
     Propose Resolutions (inlined in SKILL.md) references/interactive_walkthrough.md
-    (existing Steps 2–4; zero extra reads)     1. Scope banner (skip non-severity w/ notice)
+    (Steps 2–4 batch triage; zero extra reads) 1. Scope banner (skip non-severity w/ notice)
      - Evaluate & categorize                   2. Resume-or-fresh check if ledger exists
      - Write goldfish_review_report.md         3. Queue: Blockers -> Majors (hold Nits)
      - Step 4 gate (Auto accept /              4. Per-item plain-chat loop (verify -> options/fix
-       Comment / Step through edits)              -> update resolve_decisions.md in place -> next)
+       Comment / handoff to Walkthrough)          -> update resolve_decisions.md in place -> next)
                  │                             5. Inline ripple-pruning notice on scope cuts
                  │                             6. End-of-flow Nits gate -> confirm & apply edits
                  └────────────────────┬────────────────────┘
@@ -190,7 +190,7 @@ For each queued item `i / N` (keeping `N` fixed to the initial Blocker+Major cou
 | **Security & prompt-enforced write boundary** (untrusted review reports or checked-out files in a write-capable root session) | Low | Medium | State explicitly in the skill that keeping `TargetFile` read-only during walkthrough is prompt-enforced (not sandbox-enforced) and indirect prompt injection from repository files shares the host harness's workspace trust boundary; gate all `TargetFile` writes on explicit final user confirmation. |
 | **Context-window growth on long walkthroughs** (chat-based loop vs. Artifact-First UX) | Medium | Medium | Keep per-item cards concise (never dump full review reports into chat) and persist current state in `resolve_decisions.md` so the author can pause and resume cleanly in a fresh session if context degrades. |
 | **Untracked `resolve_decisions.md` committed accidentally** in harnesses without an artifact directory | Low | Low | Write to the harness's artifact/scratch directory when configured; otherwise remind the user at intake and exit not to commit `resolve_decisions.md`. |
-| **`egm-resolve/SKILL.md` exceeds the 24,000-byte load limit** (`test_skill_load_limits.py`) | Low | Medium | Keep **Propose Resolutions** inlined in `SKILL.md` (~11 KB) so multi-stage `/egm-review` calls do zero extra reference reads, and keep **Interactive Walkthrough** (~9 KB) in `skills/egm-resolve/references/interactive_walkthrough.md` loaded on demand (with a reuse-if-already-loaded rule). |
+| **`egm-resolve/SKILL.md` exceeds the 24,000-byte load limit** (`test_skill_load_limits.py`) | Low | Medium | Keep **Propose Resolutions** inlined in `SKILL.md` (~10 KB after retiring Step 4's legacy breakdown loop) so multi-stage `/egm-review` calls do zero extra reference reads, and keep **Interactive Walkthrough** (~9 KB) in `skills/egm-resolve/references/interactive_walkthrough.md` loaded on demand (with a reuse-if-already-loaded rule). |
 | **Unlabeled persona output yields zero queued items** | Low | Low | Explicitly list all skipped non-severity sections at intake and exit cleanly with a clear explanation rather than fabricating findings. |
 
 ## Non-Functional Requirements
@@ -221,7 +221,7 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
     *   Update `### Step 1: Intake Validation & Mode Selection`:
         *   If invoked in Automated Mode (or with inline `FindingsList` and no `Mode`), default immediately to **Propose Resolutions** (inlined in Steps 2–4 below) with zero extra reference reads.
         *   If invoked interactively (or with `ReportFiles` and no `Mode`), prompt the user to select **Propose Resolutions** (execute Steps 2–4 inline) or **Interactive Walkthrough** (load `references/interactive_walkthrough.md`, reusing it if already in context).
-    *   Keep **Propose Resolutions** Steps 2–4 (`Evaluate & Categorize` with `CONTEST` / `ESCALATE` / `PROPOSE FIX` / `DECLINE`, `Report Fixes` to `goldfish_review_report.md`, and `Interactive Resolution Gate`, renaming Step 4's `"Interactive breakdown"` option to `"Step through proposed edits"`) inlined inside `SKILL.md`.
+    *   Keep **Propose Resolutions** Steps 2–4 (`Evaluate & Categorize` with `CONTEST` / `ESCALATE` / `PROPOSE FIX` / `DECLINE`, `Report Fixes` to `goldfish_review_report.md`, and `Interactive Resolution Gate`) inlined inside `SKILL.md`, replacing Step 4's legacy `"Interactive breakdown"` memory-checklist loop with a clean `"walkthrough"` handoff into `references/interactive_walkthrough.md`.
     *   Retain shared `### Step 5: Post-Resolution Synchronization & Exit` (structural/markdown verification of `TargetFile`, status update on `goldfish_review_report.md` when present, and summary exit counts).
 
 #### 2. `skills/egm-resolve/references/interactive_walkthrough.md` (**Create**)
@@ -253,6 +253,7 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
     4.  `walkthrough_scope_cut_ripple`: cross-cutting scope cut logs under `## Cross-Cutting Directives` and emits an inline `AUTO-RESOLVED` notice for obsoleted downstream items.
     5.  `walkthrough_inline_revision_and_resume_prompt`: revisiting an earlier item updates its entry in place (no duplicate ID); existing `resolve_decisions.md` triggers a resume-vs-fresh prompt.
     6.  `walkthrough_nits_gate_and_confirmed_apply`: completing Blockers/Majors presents the 3-option Nits check and gates final `TargetFile` edits on explicit user confirmation.
+    7.  `step4_walkthrough_handoff`: replying `"walkthrough"` at the Step 4 `Propose Resolutions` gate hands off to **Interactive Walkthrough** rather than running a legacy breakdown loop.
 
 #### 6. `skills/egm-resolve/TEST.md` (**Modify**)
 

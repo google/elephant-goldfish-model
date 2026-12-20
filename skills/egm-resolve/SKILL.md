@@ -5,7 +5,7 @@ disable-model-invocation: true
 description: >-
   The Elephant resolution skill. Resolves Goldfish review findings via two
   modes: Propose Resolutions (batch-triage into goldfish_review_report.md with
-  auto-accept or step-through review) and Interactive Walkthrough (guided
+  auto-accept or direct file comments) and Interactive Walkthrough (guided
   item-by-item Blocker/Major discussion into resolve_decisions.md before
   confirmed batch editing).
 metadata:
@@ -26,9 +26,10 @@ any edits or patch reports are written:
 
 *   **Propose Resolutions** *(inlined in Steps 2–4 below)*:
     Evaluates findings upfront (`CONTEST`, `ESCALATE`, `PROPOSE FIX`, `DECLINE`),
-    writes `goldfish_review_report.md`, and gates batch or step-by-step edits.
-    Keeping this default mode inline avoids re-reading a reference file across
-    repeated `/egm-review` stages and `egm-review-loop` iterations.
+    writes `goldfish_review_report.md`, and gates batch edits via direct file
+    comments or auto-accept. Keeping this default mode inline avoids re-reading
+    a reference file across repeated `/egm-review` stages and `egm-review-loop`
+    iterations.
 *   **Interactive Walkthrough** ([`references/interactive_walkthrough.md`](references/interactive_walkthrough.md)):
     Loaded on demand when selected; skips upfront patch generation and walks the
     author one item at a time through `Blocker` and `Major` findings from one or
@@ -83,8 +84,8 @@ The caller or user provides:
     *   If `Mode` is omitted in an interactive human run (or when `ReportFiles`
         are supplied) → prompt the user to choose:
         1.  **Propose Resolutions**: Evaluate findings upfront into
-            `goldfish_review_report.md`, then auto-accept, comment, or step
-            through proposed edits.
+            `goldfish_review_report.md`, then auto-accept or comment directly on
+            the report.
         2.  **Interactive Walkthrough**: Walk through `Blocker` and `Major`
             findings one by one with trade-off options, log settled decisions in
             `resolve_decisions.md`, handle remaining `Nit`s, then confirm and
@@ -170,9 +171,9 @@ proceed:
     (skipping contested items).
 -   **Continue to next phase**: Reply "continue" or "no changes" to proceed
     without applying fixes.
--   **Step through proposed edits**: Reply "step through proposed edits" (or
-    "interactive breakdown") to review each proposed edit or contested finding
-    one by one in chat before making decisions.
+-   **Interactive walkthrough**: Reply "walkthrough" (or "interactive
+    walkthrough") to switch to Interactive Walkthrough mode and discuss
+    `Blocker`/`Major` findings one by one with trade-off options instead.
 -   **Custom instruction / Wildcard request**: Reply with any custom
     instruction, question, or out-of-band request."*
 
@@ -189,38 +190,11 @@ Interpret the user's action/response as follows:
     `DECLINE` are explicitly bypassed. Then proceed to Step 5.
 -   **"Continue to next phase" / "No changes"**: Do not apply any automated
     fixes. Then proceed to Step 5.
--   **"Step through proposed edits"** (or **"Interactive breakdown"**): Enter a
-    sequential loop over ALL finding items (all categories except `DECLINE`):
-
-    1.  For each item `i`, output a visible chat message formatting the full
-        finding details and explanation in rich markdown:
-
-        ```markdown
-        ### Breakdown Item [i]: [Issue Title] [`[ReviewerPersona]`]
-        * **Scope:** [Lines Start-End]([RelativePath]#L[Start]-L[End]) ([Sub-header])
-        * **Description:** [Description]
-        * **AI Suggestion:** [CONTEST | ESCALATE | PROPOSE FIX]
-        * **Explanation & Justification:** [Detailed reason and background explaining why the fix is proposed or why the finding is contested]
-        * **Proposed Edit:** [Precise replacement text or deletion note]
-        ```
-
-        Then prompt the user in chat for their decision on this item (calling
-        **zero tools** and going idle):
-
-        *   If `PROPOSE FIX`: Ask the user to reply with **Accept proposed
-            fix**, **Skip / ignore**, or **Discuss**.
-        *   If `CONTEST`: Ask the user to reply with **Skip / agree with
-            contest**, **Overrule contest (propose fix)**, or **Discuss**.
-        *   If `ESCALATE`: Ask the user to reply with **Confirm (no change)**,
-            **Add the fact to the document**, or **Discuss**.
-
-    2.  Record the user's decisions in an internal memory checklist (e.g., *Item
-        1: Accepted*, *Item 2: Ignored*, *Item 3: Overruled*). **Do NOT call any
-        file editing tools during this sequential loop.**
-
-    3.  Once all items have been decided, summarize the accepted edits, execute
-        them using your file-editing tool, and proceed to Step 5.
-
+-   **"Walkthrough" / "Interactive walkthrough"**: Load
+    [`references/interactive_walkthrough.md`](references/interactive_walkthrough.md)
+    (reusing it if already in context) and run **Interactive Walkthrough**
+    against `TargetFile` and the source findings/report(s) instead of applying
+    pre-proposed edits from `goldfish_review_report.md`.
 -   **Custom instruction / Out-of-band edit**: If the user provides targeted
     instructions, apply them and proceed to Step 5.
 
