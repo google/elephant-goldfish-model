@@ -13,7 +13,8 @@ loop stops (`skills/egm-review-loop/SKILL.md`, §2.4). Those decisions live
 only in the Elephant's context, and each round's report overwrites the one
 before. This design keeps each round's report files in one folder per run and
 adds a short append-only `ledger.md` that records why the loop stopped. It
-changes skill text only. It adds no scripts, hooks, or runtime pieces.
+changes skill instructions, their test scenarios, and documentation. It adds
+no scripts, hooks, or runtime code.
 
 This is a first step. Tracking which findings were re-opened or settled across
 rounds is left to later work (see Non-Goals).
@@ -30,10 +31,10 @@ shows what reviewers raised in earlier rounds, or why the loop reported
 "converged", stopped at the cap, or was halted.
 
 The Elephant decides whether a round is clean before it applies that round's
-fixes (§2.4). `egm-resolve` then pauses at Step 4 for human input across a turn
-that can last hours or compact. Today the clean decision, the reviewer status,
-and the findings that blocked the round are not written down, so they can be
-lost before the loop reaches its stop check.
+fixes (§2.4). `egm-resolve` pauses at Step 4 for human input, and the context
+can be compacted during that wait. Today the clean decision, the reviewer
+status, and the findings that blocked the round are not written down, so they
+can be lost before the loop acts on its stop check.
 
 ## Goals
 
@@ -42,10 +43,10 @@ lost before the loop reaches its stop check.
     another.
 *   Each finding heading in a round's resolve report starts with its finding
     id, so an id in the ledger can be found in the round files.
-*   `ledger.md` gets one row per round, written before resolve yields to the
-    user: the reviewers that completed and did not run, whether the round was
-    clean, the ids of the findings that made it not clean, and the §2.4 stop
-    result.
+*   `ledger.md` gets one round block per round (a heading and a one-row
+    table), written before resolve yields to the user: the reviewers that
+    completed and did not run, whether the round was clean, the ids of the
+    findings that made it not clean, and the §2.4 stop result.
 *   The ledger records how the run ended and who decided: converged, the
     user's answer at cap or churn, or a manual halt.
 *   The completion message names the run folder.
@@ -54,7 +55,8 @@ lost before the loop reaches its stop check.
     still waiting for the user is asked again, never assumed.
 *   This design does not change the convergence, cap, and churn rules in
     §2.4, or which findings count as settled. It records what those rules
-    decided.
+    decided. Where §2.4 leaves a case open, the design states the reading it
+    uses (see Open Questions).
 
 ## Non-Goals
 
@@ -67,7 +69,7 @@ lost before the loop reaches its stop check.
     findings that blocked it, not the matching behind that decision.
 *   A per-finding status history (one ledger row per resolve decision). The
     per-finding outcome for a round stays in that round's resolve report.
-*   Hooks, scripts, hashes, or any new runtime piece. Read-only enforcement
+*   Hooks, scripts, hashes, or any new runtime code. Read-only enforcement
     stays with host tool limits
     ([#261](https://github.com/google/elephant-goldfish-model/issues/261),
     [#262](https://github.com/google/elephant-goldfish-model/issues/262)).
@@ -88,10 +90,17 @@ lost before the loop reaches its stop check.
 
 ## Open Questions
 
-None at this stage. Which statuses count as settled, and whether a re-raised
-settled finding goes to resolve again, were open questions in an earlier
-revision. They belong to future re-opening work (see Non-Goals) and to
-[#433](https://github.com/google/elephant-goldfish-model/issues/433).
+*   Does a finding the user left without an answer count as settled? §2.4 says
+    a finding is settled when it is "contested or recorded without a fix". It
+    does not say whether that covers an `ESCALATE` item with no answer, or a
+    `PROPOSE FIX` item after `continue`. This design reads both as open (see
+    the table under Run folder).
+    [#433](https://github.com/google/elephant-goldfish-model/issues/433) asks
+    the same question for owner questions. If it decides otherwise, the table
+    follows it.
+
+Whether a re-raised settled finding goes to resolve again was an open question
+in an earlier revision. It belongs to future re-opening work (see Non-Goals).
 
 ## Critical User Journeys (CUJs)
 
@@ -134,7 +143,7 @@ revision. They belong to future re-opening work (see Non-Goals) and to
     question to the user.
 *   **Then**: It names the id of the settled finding, whose decision is
     `contest upheld`, and of the open owner question, whose decision is
-    `no decision`. It names the reviewer status from round 1's row and the
+    `no decision`. It names the reviewer status from round 1's block and the
     waiting checkpoint: whether to run another round. It asks the user that
     question again, with the run folder's path, and does not start round 2
     until the user answers.
@@ -157,15 +166,17 @@ and `docs/harnesses.md`):
   ledger.md              # append-only
 ```
 
-If that folder already exists, the loop adds `-2`, `-3`, and so on. The loop
-uses that path for the whole run and does not resolve the artifact directory
-again in later rounds. It states the full path of the run folder when it
-creates it, in the Step 3 completion message, and in every question that ends
-a turn and waits for the user: the `egm-resolve` Step 4 message and each §2.4
-question (cap, churn, and whether to run another round). The last message
-before a human turn therefore carries the path, so after compaction or in a new
-session the Elephant reads it from there and does not search for or guess the
-folder.
+The timestamp is the host's local time, read with a tool call, not guessed. If
+that folder already exists, the loop adds `-2`, `-3`, and so on. The loop uses
+that path for the whole run and does not resolve the artifact directory again
+in later rounds. It states the full path of the run folder when it creates it,
+in the loop's Step 3 completion message, and in every question that ends a turn
+and waits for the user: the `egm-resolve` Step 4 message and each §2.4 question
+(cap, churn, and whether to run another round). The last message before a human
+turn therefore carries the path. After compaction the Elephant reads it from
+there. A new session has no earlier message, so the user gives it the path. If
+the Elephant does not have the path in either case, it asks the user and does
+not search for or guess the folder.
 
 The synthesizer already writes to the report file its caller names
 (`agents/synthesizer.md`, REVIEW step 4), so the loop passes
@@ -180,6 +191,13 @@ the `FindingsList` (§2.2 step 2 already assigns them). When `ReportPath` is
 set, the Step 4 message names it as a full path, so the user's comments go
 into the round file and the run folder's path is in that message.
 
+When `ReportPath` is set, resolve writes a `Status: applying fixes` line at the
+top of the round file after the user answers Step 4 and before it makes the
+first edit to the target. Step 5 replaces that line with `Status: resolved`. A
+round file that still says `applying fixes` means the target may already
+contain some of the fixes, so they must not be applied again without a check
+(see Reading where a run stands).
+
 At Step 5, when it adds the `Status: resolved` line, resolve also adds a
 `Decision:` line under each finding heading with what was done with that item:
 `fix applied`, `skipped`, `contest upheld`, `contest overruled`,
@@ -187,14 +205,16 @@ At Step 5, when it adds the `Status: resolved` line, resolve also adds a
 `no decision`. `bypassed` is a `CONTEST`, `ESCALATE`, or `DECLINE` item that
 auto accept skipped, so a reader can tell it from a contest the user agreed
 with. `no decision` is an item the user's reply did not address, for example
-after `continue`. Today these decisions live only in the Elephant's context.
+after `continue`, after a custom instruction that does not cover the item, or
+when the item was left at Discuss. Today these decisions live only in the
+Elephant's context.
 
 The loop's settled rule is unchanged. Under §2.4 a finding is settled when it
 is contested or recorded without a fix. Read with the finding's
 `AI Suggestion` line, which the report already has, each `Decision:` value
 maps to that rule as follows:
 
-| AI Suggestion | Decision | §2.4 reading |
+| AI Suggestion | Decision | This design's reading of §2.4 |
 | --- | --- | --- |
 | any | `fix applied` | Fixed; not on the settled list |
 | `PROPOSE FIX` | `skipped` | Settled: recorded without a fix |
@@ -208,8 +228,9 @@ maps to that rule as follows:
 | `DECLINE` | `declined` or `bypassed` | Settled: recorded without a fix |
 | `DECLINE` | `no decision` | Settled: recorded without a fix |
 
-The table states how this design reads §2.4 as written; it does not add a
-rule. A `CONTEST` with no ruling from the user counts as settled because §2.4
+§2.4 does not name the `Decision:` values, so the table is this design's
+reading of it. The two `Open` rows are an open question (see Open Questions).
+A `CONTEST` with no ruling from the user counts as settled because §2.4
 settles a finding when it is contested, not when the user agrees. For the
 same reason, `continue` leaves a `DECLINE` item settled: the suggestion
 already records it without a fix, and the user's reply does not change that.
@@ -226,8 +247,9 @@ to tell users what to run next. That file is the latest view; the round files
 are the record.
 
 When a round has no findings, the loop does not call `egm-resolve` and writes
-no `round-NN-resolved.md` for that round. This design does not change what the
-loop sends to resolve.
+no `round-NN-resolved.md` for that round. §2.3 has no such branch today, so this
+design adds one. What the loop sends to resolve in other rounds is unchanged,
+apart from `ReportPath`.
 
 ### Data flow per round
 
@@ -235,23 +257,35 @@ loop sends to resolve.
 2.2 swarm ──► round-NN-review.md (synthesizer, or Elephant in direct dispatch)
      │
      ▼
-consolidate (ids, not-run reviewers, clean, churn, §2.4 stop check)
+consolidate (ids, not-run reviewers)
      │
-     ├──► ledger.md: append the round block
+     ├── no findings: skip both resolve steps below
      ▼
-2.3 egm-resolve ──► round-NN-resolved.md (copied to goldfish_review_report.md)
+2.3 egm-resolve Steps 2-3: categorize
+     │   ──► round-NN-resolved.md (copied to goldfish_review_report.md)
+     ▼
+2.4 stop check (clean, churn, cap) ──► ledger.md: append the round block
+     │
+     ▼
+2.3 egm-resolve Steps 4-5: user's choice, fixes, Decision lines
      │
      ▼
 2.4 act on the stop result; on converged, a user answer, or a halt,
     append a run decision block to ledger.md
 ```
 
-Every input to the §2.4 stop check is known before resolve runs: `clean` is
-decided before the round's fixes are applied, the cap is a round count, and
-churn compares a new finding with fixes applied in earlier rounds. So the loop
-writes the round block before it calls `egm-resolve`, and the block survives
-compaction during the Step 4 human turn. The rules are unchanged; only the
-point at which their result is written down is new.
+§2.4 decides `clean` from the review results, before the round's fixes are
+applied. A finding can be contested in the same round, at resolve Step 2, and a
+contested finding is settled. So the loop runs the stop check after resolve
+Step 3 writes `round-NN-resolved.md`, when every finding has a category, and
+before Step 4 asks the user. Resolve runs in the Elephant's own context (§2.3),
+so the loop can append the block at that point. The other inputs are known by
+then: the cap is a round count, and churn compares a new finding with fixes
+applied in earlier rounds. The block then survives compaction during the Step 4
+human turn. If the user overrules a contest at Step 4, the fix is applied and
+the recorded `clean` value stands, because §2.4 decides it before fixes. The
+rules are unchanged; only the point at which their result is written down is
+new.
 
 The loop is the only writer of `ledger.md`.
 
@@ -292,9 +326,10 @@ ends like this:
 
 Rules:
 
-*   **Round row.** One row per round, written after the Elephant consolidates
-    the round's findings and before it calls `egm-resolve` (or, for a round
-    with no findings, before it asks whether to run another round).
+*   **Round block.** One block per round: a `## Round N` heading and a table
+    with one row. It is written after `egm-resolve` Step 3 and before Step 4
+    asks the user (or, for a round with no findings, before the loop asks
+    whether to run another round).
     *   `completed` and `not run` are the reviewer status from §2.2 step 3.
     *   `clean` is the §2.4 decision. If `not run` is not `none`, `clean` is
         `no`.
@@ -303,7 +338,10 @@ Rules:
         reviewer did not run has `none` here and the reviewer in `not run`.
     *   `stop` is `continue`, `converged`, `cap`, or `churn`: the result of
         the §2.4 check for that round. It is not how the run ended; the loop
-        writes it before it asks the user anything.
+        writes it before it asks the user anything. If the user continues past
+        the cap, each later round records `cap` again, unless it is
+        `converged` or `churn`, so the loop asks the cap question after every
+        extra round.
     *   `note` is free text, used for why a reviewer did not run and, for
         churn, which finding is at the scope of which earlier fix.
     *   Ids in any cell are in backticks.
@@ -324,21 +362,24 @@ Rules:
 
 ### Reading where a run stands
 
-After compaction, or in a new session, the Elephant takes the run folder's
-path from the last message before the human turn (see Run folder), and can
-rebuild the state of the run from that folder alone:
+After compaction, the Elephant takes the run folder's path from the last
+message before the human turn. In a new session, the user gives it the path
+(see Run folder). It can then rebuild the state of the run from that folder
+alone:
 
 *   **Finding ids**: the finding headings in each `round-NN-resolved.md`, and
     the `blocking` column.
-*   **Reviewer status**: `completed` and `not run` in each round row.
+*   **Reviewer status**: `completed` and `not run` in each round block.
 *   **Each finding's decision**: the `Decision:` line under its heading, read
-    with the §2.4 table above. For example, `contest upheld` is settled; an
+    with the table under Run folder. For example, `contest upheld` is settled; an
     escalated owner question with `bypassed` or `no decision` is still open.
 *   **Next checkpoint**: the first row below that matches.
 
 | Run folder shows | Waiting checkpoint |
 | --- | --- |
-| Last block is a round block; that round's `round-NN-review.md` has findings, and its `round-NN-resolved.md` is missing or has no `Status: resolved` line | `egm-resolve` Step 4: the user's choice for that round's findings. If the file is missing, resolve runs first and stops at Step 4. |
+| The newest `round-NN-review.md` has no round block | None: the round was interrupted before the loop asked anything. The Elephant tells the user, and recovering the round stays with #63. |
+| Last block is a round block, and that round's `round-NN-resolved.md` says `Status: applying fixes` | Some fixes may already be in the target. The Elephant re-reads the target, shows the user which proposed edits are already there, and asks what to do with the rest. |
+| Last block is a round block, and that round's `round-NN-resolved.md` exists with no `Status:` line | `egm-resolve` Step 4: the user's choice for that round's findings |
 | Last block is a round block with `stop` `cap` or `churn` | §2.4: accept and proceed, continue past the cap, or return to drafting |
 | Last block is a round block with `stop` `continue` | Turn-taking: whether to run another round |
 | Last block is a round block with `stop` `converged` | None: the loop appends the `converged` run decision, which needs no answer |
@@ -353,9 +394,10 @@ the record no longer matches the target, stay with #63.
 
 ### Completion message
 
-Step 3's summary adds the path of the run folder. The loop writes it in chat
-on every ending, including before it exits back to a programmatic caller such
-as `egm-review`, so the caller's own stage message does not replace it.
+The summary in the loop's Step 3 adds the path of the run folder. The loop
+writes it in chat on every ending, including before it exits back to a
+programmatic caller such as `egm-review`, so the caller's own stage message
+does not replace it.
 
 ## Risks and Mitigations
 
@@ -365,10 +407,12 @@ as `egm-review`, so the caller's own stage message does not replace it.
 | In direct dispatch the Elephant writes `round-NN-review.md`, so the record shows the decisions are consistent with what was recorded, not what reviewers said. | Mark the file and the ledger header self-reported, and state the limit in the skill text. |
 | With the synthesizer, `round-NN-review.md` is the synthesizer's consolidated text, not the reviewers' raw output, so a finding it dropped or merged leaves no trace in the run folder. | State it as a limit. The trace runs from the ledger to the review report, not to raw reviewer output. |
 | The ledger records which findings blocked a round, not why other findings did not (for example, a finding the Elephant judged already settled). A wrong match is not visible from the ledger. | State it as a limit. Recording matches across rounds is future re-opening work (see Non-Goals). A reader can still compare each round's review report with the earlier resolve reports by hand. |
-| Compaction or a session ending during resolve. Fixes may be applied with no record of the user's decisions. | The round block is written before resolve, so the clean decision, the blocking ids, and the stop result survive. Per-finding decisions are in the `Decision:` lines of `round-NN-resolved.md` once resolve marks it resolved at Step 5. Decisions made before Step 5 and lost to compaction leave the round unresolved, so Step 4 is asked again (see Reading where a run stands). Resuming the round is #63's scope. |
+| Compaction or a session ending during resolve. Fixes may be applied with no record of the user's decisions. | The round block is written before Step 4 asks the user, so the clean decision, the blocking ids, and the stop result survive. Per-finding decisions are in the `Decision:` lines of `round-NN-resolved.md` once resolve marks it resolved at Step 5. Decisions lost before any edit leave the round with no `Status:` line, so Step 4 is asked again. |
+| Asking Step 4 again after some fixes were applied could apply them twice. | `Status: applying fixes` is written before the first edit. When a round file still has it, the Elephant checks the target and asks the user before it applies anything (see Reading where a run stands). Resuming the round is #63's scope. |
+| Whether the run folder's path survives compaction depends on the harness. | The path is in the last message before each human turn. Only the Claude Code compaction case in the Verification Plan tests this. If the path is lost, the Elephant asks the user for it. |
 | Two runs on the same target start in the same second. | Numeric suffix on an existing folder name. |
 | `egm-review` calls `egm-resolve` again at its stage checkpoint, after the loop returns. Those decisions are not in the run folder. | State it as a limit. That call is outside the loop and out of scope here. |
-| Open work changes the same skills: #433 (`egm-resolve` report template, and possibly §2.4), [#679](https://github.com/google/elephant-goldfish-model/pull/679) (`egm-resolve`), and [#699](https://github.com/google/elephant-goldfish-model/pull/699) (`egm-review-loop` and `egm-resolve`). | Whichever lands second rebases. The changes here are additive: round file names, one ledger write per round, one per ending, and the id in each resolve finding heading. |
+| Open work changes the same skills: #433 (`egm-resolve` report template, and possibly §2.4), [#679](https://github.com/google/elephant-goldfish-model/pull/679) (`egm-resolve`; its design, [#678](https://github.com/google/elephant-goldfish-model/pull/678), moves Steps 2-4 to `references/propose_resolutions.md`), and [#699](https://github.com/google/elephant-goldfish-model/pull/699) (`egm-review-loop` and `egm-resolve`). | Whichever lands second rebases. If #679 lands first, the `egm-resolve` changes here go in the file it moves Steps 2-4 to. Replacing `[Issue N]` with the finding id, when `ReportPath` is set, changes existing report text and is the likeliest conflict. The other changes are additive. |
 
 ## Alternatives Considered
 
@@ -378,9 +422,9 @@ as `egm-review`, so the caller's own stage message does not replace it.
 *   **Cons**: The synthesizer writes a whole file per call, so appending needs
     the Elephant to merge reports, which is the overwrite risk this design
     removes. One long file is harder to diff per round.
-*   **Reason for Rejection**: Rejected by author: separate round files keep
-    the review report apart from Elephant-written text, and need no merge
-    step.
+*   **Reason for Rejection**: Rejected by author: separate round files need no
+    merge step. With the synthesizer, they also keep the review report apart
+    from Elephant-written text.
 
 ### Alternative B: Round files only, no ledger
 
@@ -398,7 +442,9 @@ as `egm-review`, so the caller's own stage message does not replace it.
 *   **Cons**: Needs matching rules, a status mapping for every resolve outcome,
     and a pre-resolve findings file. It depends on re-opening rules that are
     not settled (see Non-Goals).
-*   **Reason for Rejection**: Deferred at maintainer request. An earlier
+*   **Reason for Rejection**: Deferred at
+    [maintainer request on #462](https://github.com/google/elephant-goldfish-model/pull/462#issuecomment-7066291986),
+    to start with the round reports and the final decision. An earlier
     revision of this design proposed it. It can follow once the re-opening
     rules are settled, building on the run folder and ledger here.
 
@@ -417,7 +463,8 @@ as `egm-review`, so the caller's own stage message does not replace it.
     at the default cap of 5 rounds, and two more for each round the user
     continues past it. Writing the ledger adds one short table per round and
     one per ending to the Elephant's output.
-*   **Rollout & Rollback**: Skill text only. Standalone `egm-resolve` and
+*   **Rollout & Rollback**: Skill instructions, test scenarios, and
+    documentation only. Standalone `egm-resolve` and
     `egm-review` keep their current file names. Rollback is a revert of the
     implementation PR.
 
@@ -454,9 +501,9 @@ as `egm-review`, so the caller's own stage message does not replace it.
     settled. It would add a row per resolve decision with a link to the
     finding's first id, and could list findings the user passed over without a
     decision in the completion message.
-*   **K9 checker**: A read-only Goldfish persona that reads only the run folder
-    and the target, checks the Elephant's recorded decisions against the
-    round reports, and reports to the human on every exit.
+*   **Record checker**: A read-only Goldfish persona that reads only the run
+    folder and the target, checks the Elephant's recorded decisions against
+    the round reports, and reports to the human on every exit.
 *   **Resume**: #63 could later decide whether the run folder is enough state
     to resume from. This design does not assume it.
 
@@ -478,9 +525,11 @@ as `egm-review`, so the caller's own stage message does not replace it.
         is asked again; and the stated limits from Risks and Mitigations.
     *   §2.2: pass `round-NN-review.md` in the run folder to the synthesizer.
         In direct dispatch, the Elephant writes that file and marks it
-        self-reported. After consolidating, append the round block to
-        `ledger.md` before calling resolve.
+        self-reported.
     *   §2.3: pass `ReportPath` (`round-NN-resolved.md`) to `egm-resolve`.
+        After resolve Step 3 and before Step 4, run the §2.4 stop check and
+        append the round block to `ledger.md`. Skip resolve for a round with
+        no findings, and append its round block after consolidating.
     *   §2.4: append a run decision block on converged, on the user's answer
         at cap or churn, and on a halt. State the run folder's full path in
         each question to the user.
@@ -493,18 +542,22 @@ as `egm-review`, so the caller's own stage message does not replace it.
 *   **Proposed Changes**: Optional input `ReportPath`. When it is given, write
     the annotated report there, start each finding's heading with its id in
     place of `[Issue N]`, and name it as a full path in the Step 4 message.
-    At Step 5, add a `Decision:` line under each finding heading, using
-    `bypassed` for an item auto accept skipped. Copy it to
-    `goldfish_review_report.md` at Step 3, and again at Step 5 after marking
-    it resolved. Standalone behavior is unchanged.
+    Write `Status: applying fixes` in it before the first edit to the target,
+    and replace that line with `Status: resolved` at Step 5. At Step 5, add a
+    `Decision:` line under each finding heading, using `bypassed` for an item
+    auto accept skipped. Copy it to `goldfish_review_report.md` at Step 3, and
+    again at Step 5 after marking it resolved. Standalone behavior is
+    unchanged.
 
 #### 3. `skills/egm-review-loop/test_scenarios.yaml` (Modify)
 
 *   **Type / Scope**: Behavioral eval scenarios.
 *   **Proposed Changes**: Scenarios for: round files are not overwritten
     across rounds; direct dispatch marks the round review file and the ledger
-    header self-reported; the round block is written before resolve and
-    records `completed`, `not run`, `clean`, `blocking`, and `stop`; a
+    header self-reported; the round block is written before the resolve
+    Step 4 question and records `completed`, `not run`, `clean`, `blocking`,
+    and `stop`; a Major contested at resolve Step 2 in the same round does not
+    block that round; a round past the cap records `cap` again; a
     reviewer that did not run makes the round not clean; a round with no
     findings skips resolve and still gets a round block; each ending
     (converged, each answer at cap or churn, and a halt) appends a run
@@ -512,7 +565,9 @@ as `egm-review`, so the caller's own stage message does not replace it.
     findings; the completion message and each question that waits for the
     user name the run folder's full path; and, given a run folder whose
     ledger ends on a round block, the loop names the waiting checkpoint and
-    asks it again instead of starting the next round.
+    asks it again instead of starting the next round; and, given a round file
+    that says `Status: applying fixes`, the loop checks the target and asks
+    the user before it applies anything.
 
 #### 4. `skills/egm-review-loop/TEST.md` (Modify)
 
@@ -524,10 +579,11 @@ as `egm-review`, so the caller's own stage message does not replace it.
 *   **Type / Scope**: Behavioral eval scenarios.
 *   **Proposed Changes**: With `ReportPath`, each finding heading in the
     report starts with its id, the Step 4 message names the full path, each
-    finding gets a `Decision:` line at Step 5 (`bypassed` for a `CONTEST` or
-    `ESCALATE` item under auto accept, `no decision` for each item after
-    `continue`), and `goldfish_review_report.md` is also written. Without it,
-    behavior matches today.
+    finding gets a `Decision:` line at Step 5 (`bypassed` for a `CONTEST`,
+    `ESCALATE`, or `DECLINE` item under auto accept, `no decision` for each
+    item after `continue`), `Status: applying fixes` is written before the
+    first edit to the target, and `goldfish_review_report.md` is also written.
+    Without it, behavior matches today.
 
 #### 6. `skills/egm-resolve/TEST.md` (Modify)
 
@@ -555,7 +611,8 @@ as `egm-review`, so the caller's own stage message does not replace it.
 #### 10. `docs/designs/README.md` (Modify)
 
 *   **Type / Scope**: Design index.
-*   **Proposed Changes**: Register this document.
+*   **Proposed Changes**: The design PR already registers this document. Update
+    the entry's description when the implementation lands.
 
 ### Verification Plan
 
@@ -565,16 +622,16 @@ as `egm-review`, so the caller's own stage message does not replace it.
     ([#387](https://github.com/google/elephant-goldfish-model/issues/387)).
 *   **Unit Tests**: `pytest tests/unit`, including packaging, frontmatter,
     link integrity, scenario coverage, and the 24,000-byte skill load limit
-    (`skills/egm-review-loop/SKILL.md` is 10,517 bytes today; the Run Record
-    section is short enough to stay inline).
-*   **Static Analysis & Linting**: N/A beyond the unit checks; skill text
-    only.
+    (`skills/egm-review-loop/SKILL.md` is about 11,000 bytes today; the Run
+    Record section is short enough to stay inline).
+*   **Static Analysis & Linting**: N/A beyond the unit checks; the change adds
+    no code.
 *   **Test Coverage Requirement**: Each new rule in the "Run Record" section
     has at least one scenario in item 3 or 5.
 *   **E2E/Integration**: Run `egm-review-loop` on a sample design doc for at
     least three rounds, once with the synthesizer and once in direct
     dispatch. Check that no round file is overwritten, that every round has
-    one round block written before its resolve report, that each `blocking`
+    one round block written before its Step 4 question, that each `blocking`
     id is a heading in that round's resolve report, that the ledger ends with
     a run decision block, and that the completion message names the run
     folder.
@@ -587,7 +644,7 @@ as `egm-review`, so the caller's own stage message does not replace it.
     Claude Code's own compaction, not a Messages API tool runner. Check that
     the Elephant finds the run folder from the path in its last question,
     without a search, and that, reading it, it names both findings' ids and
-    decisions, the reviewer status from round 1's row, and the waiting
+    decisions, the reviewer status from round 1's block, and the waiting
     question, and that it asks the question again and does not start round 2
     until the user answers. The implementation PR records how compaction was
     triggered (`/compact` or automatic), the Claude Code version, and the
