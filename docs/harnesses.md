@@ -170,12 +170,10 @@ asks again. A path in your prompt needs no confirmation. Design docs and other
 project files do not move. Claude Code reads a project `AGENTS.md` only when
 the project has no `CLAUDE.md`.
 
-Never place scratch briefs, drafts, or reports inside `openspec/`. Here
-`<OPENSPEC_ROOT>` is the nearest directory containing `openspec/` (see
-[Format resolver](../resources/formats/resolver.md)). If the working directory or
-a configured override resolves inside `openspec/`, EGM stops and asks you for an
-output directory outside `openspec/` rather than falling back to the working
-directory.
+Never place scratch briefs, drafts, or reports inside `openspec/`. If the
+working directory or a configured override resolves inside `openspec/`, EGM
+stops and asks you for an output directory outside `openspec/` rather than
+falling back to the working directory.
 
 Commit approved specifications in `docs/designs/` (or OpenSpec Change bundles
 in `openspec/changes/<slug>/` and canonical specs in `openspec/specs/`) and
