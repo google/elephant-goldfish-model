@@ -81,11 +81,11 @@ context:
         missing verification plans.
     *   🟢 **Nit**: Minor clarity issues, terminology inconsistencies, or
         formatting discrepancies.
-*   **Multi-File Target Header & Link Normalization**: Emits a `**Target:**`
-    header listing the bundle root (when multiple active files are reviewed) and
-    each repo-relative path in `ActiveScopeFiles`, and normalizes citations to
-    `<repo-relative-path> (lines X-Y, <section>)` with clean markdown links
-    `[path:Lstart-end](path#Lstart-Lend)`.
+*   **Multi-File Target Header, Summary & Citation Normalization**: Emits a
+    `**Target:**` header (with a bulleted `**Active Scope Files:**` list for
+    multi-file bundles), a severity-by-file `## Summary` table before
+    `## Reviewer Status`, and normalized `<repo-relative-path> (lines X-Y, <section>)`
+    citations.
 *   **Artifact Emission**: Writes the consolidated report inside the
     caller-provided scratch directory (outside any format-managed specification
     directories, defaulting to the working directory only when omitted and safe)

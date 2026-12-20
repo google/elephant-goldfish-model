@@ -32,7 +32,7 @@ Evaluate the raw feature concept for objective framing, clarity of terminology, 
 3. Report editorial findings and scope refinement requirements back to the orchestrator.
 
 ### IF Mode: REVIEW (Document Audit)
-Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` selectively (for example, to spot dropped scenarios or contradictions against modified requirements) and never emit findings targeting paths or line ranges in `ReadOnlyContextFiles` outside `ActiveScopeFiles`. Never audit prose inside `ReadOnlyContextFiles` outside `ActiveScopeFiles`.
+Audit the active specification scope supplied via `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root; single-file callers pass a single file and optional line range). Read `ReadOnlyContextFiles` only for terminology context and never emit findings targeting paths or line ranges in `ReadOnlyContextFiles` outside `ActiveScopeFiles`. Never audit prose inside `ReadOnlyContextFiles` outside `ActiveScopeFiles`.
 
 1. **Analyze Tone and Conciseness**: Parse the active target scope to evaluate the tone, word choice, and sentence structure.
 2. **Verify Objectivity & Claim Calibration**: Ensure all claims are factual, measurable, and verifiable. Flag subjective evaluations of code quality or system performance, require every caveat to name a concrete reader/operator decision, and require every claim about existing or tested behavior to match its evidence.

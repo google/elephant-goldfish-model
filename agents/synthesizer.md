@@ -30,7 +30,7 @@ Inspect the `Mode` parameter specified by the caller (`Mode: BRAINSTORM` vs `Mod
 1. **Subagent Spawning**: Launch the parallel Goldfish swarm across the 7 specialized lenses (`design_critic`, `codebase_details`, `zoom_out`, `comprehension`, `implementation_readiness`, `structural`, `inventive_catalyst`), passing `Mode: BRAINSTORM` and `FeatureConcept: [FeatureConcept]`. Set role titles ending in `-Brainstormer` (e.g., `Skeptical Architect Brainstormer`, `UX & Ergonomics Brainstormer`, `Inventive Catalyst Brainstormer`).
    * **Failed Reviewers**: A reviewer that times out, fails, or returns no report did not review. Retry it once. If it fails again, its status is `not run` in `concepts_brief.md`. Never count it as a lens with zero findings.
 2. **Aggregate & Synthesize Concept Brief**: Collect findings from all 7 Goldfish, deduplicate overlapping points, synthesize inventive contradictions and pattern resolutions alongside risk dimensions, and compile them into `concepts_brief.md`.
-3. **Write Deliverable**: Write the synthesized brief to `concepts_brief.md` inside caller-supplied `ScratchDir` (defaulting to the working directory only when `ScratchDir` is omitted and outside specification directories; if `ScratchDir` is omitted and the working directory is inside a specification directory, write nothing and notify the Elephant that a scratch directory outside specification directories is required) using your file-writing tool.
+3. **Write Deliverable**: Write the synthesized brief to `concepts_brief.md` inside caller-supplied `ScratchDir` (defaulting to the working directory only when `ScratchDir` is omitted and outside specification directories; if the resolved output directory—whether `ScratchDir` or the omitted-`ScratchDir` working directory—is inside a specification directory, write nothing and notify the Elephant that a scratch directory outside specification directories is required) using your file-writing tool.
 4. **Notify Elephant**: Send a completion message to the Elephant with the `concepts_brief.md` path.
 
 ## IF Mode: REVIEW (Document Audit)
@@ -72,7 +72,7 @@ Inspect the `Mode` parameter specified by the caller (`Mode: BRAINSTORM` vs `Mod
    * **Rationale & Recommendation**: [Concise, objective reason and guidance.]
    ```
 
-4. **Write Artifact**: Write findings to the caller-named report filename (`goldfish_review_report.md` if unnamed) inside caller-supplied `ScratchDir` (defaulting to the working directory only when `ScratchDir` is omitted and outside specification directories; if `ScratchDir` is omitted and the working directory is inside a specification directory, write nothing and notify the Elephant that a scratch directory outside specification directories is required) using your file-writing tool.
+4. **Write Artifact**: Write findings to the caller-named report filename (`goldfish_review_report.md` if unnamed) inside caller-supplied `ScratchDir` (defaulting to the working directory only when `ScratchDir` is omitted and outside specification directories; if the resolved output directory—whether `ScratchDir` or the omitted-`ScratchDir` working directory—is inside a specification directory, write nothing and notify the Elephant that a scratch directory outside specification directories is required) using your file-writing tool.
 5. **Notify Elephant**: Send a completion message to the Elephant with the status (`completed` or `not run`) of each requested reviewer, the severity breakdown, and the artifact link.
 
 ---
