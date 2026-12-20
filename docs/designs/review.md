@@ -151,8 +151,10 @@ When Goldfish reviewers complete their audit, the **Elephant Resolution Engine**
     on demand): Skips upfront patch generation and guides the author one item at
     a time through `Blocker` and `Major` findings from one or more review
     reports, maintaining an in-place `resolve_decisions.md` ledger (`RESOLVED`,
-    `WAIVED`, `AUTO-RESOLVED`) while keeping the target document read-only until
-    explicit final confirmation.
+    `WAIVED`, `AUTO-RESOLVED`, tagged `design decision` vs. `implementation
+    detail`) while keeping the target document read-only until explicit final
+    confirmation, and routing persisted `design decision` rationales into the
+    target design artifact during apply.
 
 ### 1. Evaluation & Categorization
 
@@ -208,7 +210,7 @@ drafting.
 | `skills/egm-review-loop/TEST.md` | Unit Tests | Verification test scenarios testing goldfish review loop dispatch. |
 | `skills/egm-review-loop/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating goldfish review loop dispatch. |
 | `skills/egm-resolve/SKILL.md` | Skill Definition | Elephant resolution skill handling Step 1 intake, inlined `Propose Resolutions` Steps 2–4 (`CONTEST`/`ESCALATE`/`PROPOSE FIX`/`DECLINE` into `goldfish_review_report.md`), routing to `Interactive Walkthrough`, and shared Step 5 verification. |
-| `skills/egm-resolve/references/interactive_walkthrough.md` | Mode Reference | Guided one-by-one `Blocker`/`Major` discussion workflow maintaining `resolve_decisions.md` before confirmed batch editing. |
+| `skills/egm-resolve/references/interactive_walkthrough.md` | Mode Reference | Guided one-by-one `Blocker`/`Major` discussion workflow maintaining `resolve_decisions.md` (`design decision` vs. `implementation detail`) and persisting design decisions into the target artifact on confirmed batch edit. |
 | `skills/egm-resolve/TEST.md` | Unit Tests | Verification test scenarios validating the finding categorization and resolution loop. |
 | `skills/egm-resolve/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating model resolution and fix proposal accuracy. |
 | `agents/*.md` | Persona Prompts | System prompt instructions for the Goldfish reviewers, the Synthesizer, and the bootstrap orchestrator. |
