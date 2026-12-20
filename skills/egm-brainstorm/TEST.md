@@ -27,6 +27,6 @@ When evaluating or exploring `egm-brainstorm` interactively in chat, verify:
         `.openspec.yaml`, and directs handoff to `/egm:egm-draft openspec/changes/<slug>/`.
     -   Prompts single-select on `openspec new change` slug collision (new slug, resume in
         `egm-draft`, or cancel).
-    -   When shell or `openspec >= 1.2.0` is missing in an OpenSpec repo, warns and allows
+    -   When shell or `openspec >= 1.2.0, < 2.0.0` is missing in an OpenSpec repo, warns and allows
         falling back to `classic` only after explicit user acknowledgment that output will
         not be in OpenSpec format.

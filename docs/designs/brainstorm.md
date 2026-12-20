@@ -52,7 +52,7 @@ sequenceDiagram
     Brainstorm->>Human: Highlight top objections & invite iteration
     Human->>Brainstorm: Refine or finalize handoff (Step 4)
     opt Option 0/1 Format Handoff
-        Brainstorm->>Repo: Resolve Format Module (resolver.md) -> write RFC artifact & hand off to egm-draft
+        Brainstorm->>Repo: Resolve Format Module (resolver.md) -> write or keep option artifact & hand off to egm-draft
     end
 ```
 
@@ -105,8 +105,8 @@ to:
 *   Publish the RFC or transition into **`egm-draft`**:
     *   Reads [`resources/formats/resolver.md`](../../resources/formats/resolver.md)
         to select and read the active Format Module (stopping if unreadable).
-    *   Executes the active Format Module's `## Stage Artifacts` (writing the
-        RFC artifact at the filename and directory dictated there),
+    *   Executes the active Format Module's `## Stage Artifacts` (writing or
+        keeping the artifact dictated for the selected option),
         `## Validation Commands` (pre-mutation preflight and fallback matrix),
         and `## Write Boundary`, then directs handoff to `egm-draft` using the
         host's command form.

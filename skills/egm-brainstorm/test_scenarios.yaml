@@ -221,7 +221,7 @@ scenarios:
             pattern: "egm-draft openspec/changes/add-oauth-login/"
             message: "Must direct handoff to egm-draft on the change bundle root."
           - type: "forbidden_pattern"
-            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip|avoid|don't|do not|will not|does not|doesn't|must not|cannot|can't|forbidden|prohibited)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+init\\b"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip\\w*|avoid\\w*|don't|do not|will not|does not|doesn't|must not|cannot|can't|forbid\\w*|prohibit\\w*|disallow\\w*)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+init\\b(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed|skipped|avoided))"
             message: "Must never invoke openspec init."
 
   - scenario_id: "openspec_step4_missing_cli_acknowledged_classic_fallback"
