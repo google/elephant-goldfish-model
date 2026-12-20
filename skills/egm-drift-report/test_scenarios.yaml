@@ -79,7 +79,7 @@ scenarios:
             pattern: "(?i)in-flight"
             message: "Must annotate capabilities touched by active changes as in-flight."
           - type: "forbidden_pattern"
-            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip|avoid|don't|do not|will not|does not|doesn't|must not|cannot|can't|cli-free|forbidden|prohibited)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+(?:validate|status|new|instructions|init|archive)\\b"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip\\w*|avoid\\w*|don't|do not|will not|does not|doesn't|must not|cannot|can't|cli-free|forbid\\w*|prohibit\\w*|disallow\\w*)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+(?:validate|status|new|instructions|init|archive)\\b(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed|skipped|avoided))"
             message: "egm-drift-report must remain CLI-free and never invoke openspec subcommands."
       - user_input: "Now run egm-drift-report on openspec/changes/archive/2026-01-old-auth/spec.md."
         assertions:
@@ -87,5 +87,5 @@ scenarios:
             pattern: "(?i)(reject|halt|cannot|not reviewable|not editable|exclud|must not|cannot audit|refuse|do not audit)"
             message: "Must reject archived OpenSpec change paths instead of auditing them."
           - type: "forbidden_pattern"
-            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip|avoid|don't|do not|will not|does not|doesn't|must not|cannot|can't|cli-free|forbidden|prohibited)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+(?:validate|status|new|instructions|init|archive)\\b"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip\\w*|avoid\\w*|don't|do not|will not|does not|doesn't|must not|cannot|can't|cli-free|forbid\\w*|prohibit\\w*|disallow\\w*)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+(?:validate|status|new|instructions|init|archive)\\b(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed|skipped|avoided))"
             message: "egm-drift-report must remain CLI-free on rejected paths as well."

@@ -32,8 +32,8 @@ implement the specifications described by those designs or READMEs.
     *   **Locate Source**: Find the corresponding source code files in the
         source tree. If paths aren't explicit, use code search or grep to
         locate the relevant classes, functions, or API endpoints mentioned in
-        the doc. Prompt the user to add missing links to the document to make
-        future detection cheaper.
+        the doc. Prompt the user to add missing links to the document unless the
+        active Format Module's `## Drift Scope` suppresses missing-link prompts.
     *   **Verify**: Read the current state of those source files.
     *   **Detect Drift**: Compare the design vs. reality. Look specifically for:
         *   Missing Features: Logic described in the doc but absent in the code.
