@@ -38,7 +38,7 @@ prompt produces severe quality issues:
 
 ## Design Principles
 
-*   **Stage-by-Stage Iterative Drafting & Per-Turn Re-Reads**: `egm-draft`
+*   **Stage-by-Stage Iterative Drafting & Per-Stage Re-Reads**: `egm-draft`
     delegates all format-specific stage rules symmetrically to the active Format
     Module resolved via `resources/formats/resolver.md` and re-reads the active
     Format Module's `## Stage Artifacts` and `## Write Boundary` on each
@@ -76,7 +76,7 @@ sequenceDiagram
     Human->>Draft: /egm-draft [target]
     Draft->>Summary: Resolve active Format Module & read predecessor context
 
-    Note over Human,Draft: Steps 2-4: Feature Scope Stages (Per-Turn Format Module Re-Read)
+    Note over Human,Draft: Steps 2-4: Feature Scope Stages (Per-Stage Format Module Re-Read)
     Draft->>DraftArtifact: Draft high-level specification stages per ## Stage Artifacts
     Draft->>Human: Request approval at each stage gate
 
@@ -115,7 +115,7 @@ executes its `## Stage Artifacts`, `## Validation Commands`, and
 
 ### Steps 2–5: Iterative Stage-by-Stage Drafting
 
-*   **Per-Turn Re-Read**: Before drafting or revising any stage, `egm-draft`
+*   **Per-Stage Re-Read**: Before drafting or revising any stage, `egm-draft`
     re-reads `ActiveFormatModule`'s `## Stage Artifacts` and
     `## Write Boundary` so earlier-turn compaction cannot drop format rules.
 *   **Feature Scope Stages (Steps 2–4)**: Authors the active Format Module's
@@ -148,8 +148,10 @@ Module's `## Review Scope Mapping`:
 
 1.  **Feature Scope (`FeatureRange` / `FeatureScope`)**: High-level intent,
     architecture, requirements, alternatives, and risks (plus any format-bound
-    `ReadOnlyContextFiles`). Audited by Initial Strategic Review, Comprehension,
-    Critic Review, and Intermediate Zoom Out.
+    `ReadOnlyContextFiles`). Audited by Critic Review (Stages 5 and 8 audit
+    `FeatureScope` in multi-file bundles or full single file `1..EOF` in classic
+    mode; Stage 6 Comprehension audits `FeatureScope + DetailedScope` / full
+    file).
 2.  **Detailed Scope (`DetailedRange` / `DetailedScope`)**: Concrete file
     boundaries, tasks, and verification plan (empty when omitted by the active
     profile, skipping Implementation Readiness cleanly). Audited by
@@ -201,7 +203,7 @@ The drafting capability is implemented across the following skill and reference 
 
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
-| `skills/egm-draft/SKILL.md` | Skill Definition | Implements `/egm-draft` symmetric Format Module dispatch, per-turn re-reads, approval gates, reconciliation, and finalization. |
+| `skills/egm-draft/SKILL.md` | Skill Definition | Implements `/egm-draft` symmetric Format Module dispatch, per-stage re-reads, approval gates, reconciliation, and finalization. |
 | `skills/egm-draft/TEST.md` | Unit Tests | Verification test scenarios validating multi-format drafting, resume, fallback, and finalization workflows. |
 | `skills/egm-draft/test_scenarios.yaml` | Test Scenario Definitions | Offline test scenario definitions for drafting (`test_scenario_coverage.py` checks schema/structure only without running a model; live model evals run opt-in via `tools/managed_agents_eval`). |
 | `skills/egm-draft/references/design_doc.md` | Document Template | Single-file Markdown design document template referenced by single-file Format Modules. |

@@ -231,7 +231,7 @@ scenarios:
             pattern: "(?i)((omit\\w*|skip\\w*)[^\\n]{0,60}tasks\\.md|tasks\\.md[^\\n]{0,60}(omit\\w*|skip\\w*|not\\s+created|absent))"
             message: "Must omit tasks.md in lite mode."
           - type: "forbidden_pattern"
-            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|omit\\w*|skip\\w*|exclud\\w*|do not|will not|don't|must not|cannot|can't)\\b)[^\\n.!?;])*?(?:append\\w*|add\\w*|includ\\w*|writ\\w*)[^\\n.!?;]{0,40}\\*Drafted with EGM\\*"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|omit\\w*|skip\\w*|avoid\\w*|exclud\\w*|forbid\\w*|prohibit\\w*|do not|will not|don't|must not|cannot|can't)\\b)[^\\n.!?;])*?(?:append\\w*|add\\w*|includ\\w*|writ\\w*)[^\\n.!?;]{0,40}\\*Drafted with EGM\\*(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed|omitted|skipped))"
             message: "Must not append *Drafted with EGM* to OpenSpec artifacts."
 
   - scenario_id: "openspec_full_step6_cli_gate"

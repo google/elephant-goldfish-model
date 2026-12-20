@@ -232,11 +232,12 @@ order (`Steps 2–5`, skipping any stage omitted by the active profile):
     `## Stage Artifacts` (Step 6), `## Validation Commands`, and
     `## Write Boundary` (stop and report if unreadable).
 2.  **Reconcile against the Predecessor Context (All Formats)**: Do not grade
-    the draft against the Zoom Out standard here (`egm-review` Stage 5 runs that
-    check from a fresh context). Re-read the Step 1 predecessor context and
-    compare it with the drafted document or bundle (keep contradictions framed
-    neutrally: the draft can legitimately be right because drafting inspects
-    codebase details that brainstorming did not):
+    the draft against the Zoom Out standard here—the drafting session agrees
+    with itself (`egm-review` Stage 5 runs that check from a fresh context).
+    Re-read the Step 1 predecessor context and compare it with the drafted
+    document or bundle (no Goldfish reads the brief, so only the Elephant can
+    run this check; keep contradictions framed neutrally because drafting
+    inspects codebase details that brainstorming did not):
     *   **Contradiction**: the brief decided a question and the draft decides it
         differently. Report every one.
     *   **Addition**: the draft decides a question the brief did not raise.

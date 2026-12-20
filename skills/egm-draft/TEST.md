@@ -15,7 +15,7 @@ When evaluating or exploring `egm-draft` interactively in chat, verify:
         new change (aborts cleanly with no orphan folder if custom/shadowed).
     -   Supports resuming an existing `openspec/changes/<slug>/` bundle via
         `openspec status --change <slug> --json`.
-    -   When shell or `openspec >= 1.2.0` is missing, allows acknowledged fallback
+    -   When shell or `openspec >= 1.2.0, < 2.0.0` is missing, allows acknowledged fallback
         to `classic` for a **new** feature (explicit user acknowledgment), and
         halts when resuming an existing OpenSpec bundle.
 -   **Steps 2–5 (OpenSpec `lite` vs. `full` & Trade-Off Migration):**
