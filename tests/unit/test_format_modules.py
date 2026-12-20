@@ -14,6 +14,7 @@
 
 """Static contract tests for Format Module descriptors and symmetric skill delegation."""
 
+import functools
 import json
 import os
 from pathlib import Path
@@ -387,6 +388,7 @@ MIN_OPENSPEC_VERSION = (1, 2, 0)
 MAX_OPENSPEC_VERSION_EXCLUSIVE = (2, 0, 0)
 
 
+@functools.lru_cache(maxsize=1)
 def _openspec_cli_status() -> tuple[str | None, tuple[int, int, int] | None, str]:
   """Returns (binary_path, parsed_semver, reason_if_unavailable)."""
   openspec_bin = shutil.which("openspec")
@@ -403,7 +405,7 @@ def _openspec_cli_status() -> tuple[str | None, tuple[int, int, int] | None, str
         env=env,
         timeout=30,
     )
-  except OSError as exc:
+  except (OSError, subprocess.TimeoutExpired) as exc:
     return openspec_bin, None, f"failed to run openspec --version: {exc}"
   if res.returncode != 0:
     return openspec_bin, None, f"openspec --version exited {res.returncode}"
@@ -421,12 +423,19 @@ def _openspec_cli_status() -> tuple[str | None, tuple[int, int, int] | None, str
   return openspec_bin, version, ""
 
 
-_OPENSPEC_BIN, _OPENSPEC_VER, _OPENSPEC_REASON = _openspec_cli_status()
-
-REQUIRE_OPENSPEC_CLI = pytest.mark.skipif(
-    bool(_OPENSPEC_REASON) and os.environ.get("EGM_REQUIRE_OPENSPEC_CLI") != "1",
-    reason=_OPENSPEC_REASON or "openspec CLI available",
-)
+@pytest.fixture
+def openspec_cli() -> str:
+  """Returns the verified openspec binary path, skipping locally or failing in CI."""
+  openspec_bin, _, reason = _openspec_cli_status()
+  if reason:
+    if os.environ.get("EGM_REQUIRE_OPENSPEC_CLI") != "1":
+      pytest.skip(reason)
+    raise AssertionError(
+        f"Supported openspec CLI (>=1.2.0, <2.0.0) required while "
+        f"EGM_REQUIRE_OPENSPEC_CLI=1: {reason}"
+    )
+  assert openspec_bin is not None
+  return openspec_bin
 
 
 def _extract_json(stdout: str) -> dict:
@@ -442,13 +451,10 @@ def _extract_json(stdout: str) -> dict:
   raise AssertionError(f"Could not extract JSON payload from stdout:\n{stdout}")
 
 
-def _run_openspec(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+def _run_openspec(
+    openspec_bin: str, args: list[str], cwd: Path
+) -> subprocess.CompletedProcess[str]:
   """Invoke a supported openspec CLI (>=1.2.0, <2.0.0) from PATH."""
-  openspec_bin, _, reason = _openspec_cli_status()
-  assert not reason and openspec_bin is not None, (
-      f"Supported openspec CLI (>=1.2.0, <2.0.0) required while "
-      f"EGM_REQUIRE_OPENSPEC_CLI=1: {reason}"
-  )
   env = {**os.environ, "OPENSPEC_TELEMETRY": "0", "NO_COLOR": "1", "CI": "1"}
   return subprocess.run(
       [openspec_bin, *args],
@@ -462,12 +468,11 @@ def _run_openspec(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str
   )
 
 
-@REQUIRE_OPENSPEC_CLI
-def test_openspec_cli_templates_contract(tmp_path: Path) -> None:
+def test_openspec_cli_templates_contract(tmp_path: Path, openspec_cli: str) -> None:
   """Verifies built-in spec-driven templates come from package source."""
   shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
   result = _run_openspec(
-      ["templates", "--schema", "spec-driven", "--json"], cwd=tmp_path
+      openspec_cli, ["templates", "--schema", "spec-driven", "--json"], cwd=tmp_path
   )
   assert result.returncode == 0, result.stdout + result.stderr
   payload = _extract_json(result.stdout)
@@ -475,11 +480,11 @@ def test_openspec_cli_templates_contract(tmp_path: Path) -> None:
   assert all(entry.get("source") == "package" for entry in payload.values())
 
 
-@REQUIRE_OPENSPEC_CLI
-def test_openspec_change_lite_validates(tmp_path: Path) -> None:
+def test_openspec_change_lite_validates(tmp_path: Path, openspec_cli: str) -> None:
   """Verifies sample-lite fixture passes openspec validate."""
   shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
   result = _run_openspec(
+      openspec_cli,
       ["validate", "sample-lite", "--type", "change", "--no-interactive", "--json"],
       cwd=tmp_path,
   )
@@ -491,8 +496,9 @@ def test_openspec_change_lite_validates(tmp_path: Path) -> None:
   assert items[0]["valid"] is True
 
 
-@REQUIRE_OPENSPEC_CLI
-def test_openspec_change_full_validates_and_apply_ready(tmp_path: Path) -> None:
+def test_openspec_change_full_validates_and_apply_ready(
+    tmp_path: Path, openspec_cli: str
+) -> None:
   """Verifies sample-full validates and reports apply state == ready."""
   shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
   change_dir = tmp_path / "openspec/changes/sample-full"
@@ -500,6 +506,7 @@ def test_openspec_change_full_validates_and_apply_ready(tmp_path: Path) -> None:
   shutil.copyfile(FIXTURES / "change_full/tasks.md", change_dir / "tasks.md")
 
   validate_res = _run_openspec(
+      openspec_cli,
       ["validate", "sample-full", "--type", "change", "--no-interactive", "--json"],
       cwd=tmp_path,
   )
@@ -508,6 +515,7 @@ def test_openspec_change_full_validates_and_apply_ready(tmp_path: Path) -> None:
   assert validate_payload["items"][0]["valid"] is True
 
   apply_res = _run_openspec(
+      openspec_cli,
       ["instructions", "apply", "--change", "sample-full", "--json"],
       cwd=tmp_path,
   )
@@ -517,8 +525,9 @@ def test_openspec_change_full_validates_and_apply_ready(tmp_path: Path) -> None:
   assert apply_payload["progress"]["total"] >= 1
 
 
-@REQUIRE_OPENSPEC_CLI
-def test_openspec_invalid_delta_fails_validation(tmp_path: Path) -> None:
+def test_openspec_invalid_delta_fails_validation(
+    tmp_path: Path, openspec_cli: str
+) -> None:
   """Verifies bad-delta fixture fails openspec validate with exit 1."""
   shutil.copytree(FIXTURES / "change_lite/openspec", tmp_path / "openspec")
   change_dir = tmp_path / "openspec/changes/bad-delta"
@@ -528,6 +537,7 @@ def test_openspec_invalid_delta_fails_validation(tmp_path: Path) -> None:
   )
 
   result = _run_openspec(
+      openspec_cli,
       ["validate", "bad-delta", "--type", "change", "--no-interactive", "--json"],
       cwd=tmp_path,
   )
