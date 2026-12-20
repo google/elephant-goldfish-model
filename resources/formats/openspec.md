@@ -371,4 +371,4 @@ CLI-free sequential audit in the active session (prefix `openspec/...` with
   (`## <OPENSPEC_ROOT_REL>/openspec/specs/<capability>/spec.md`, omitting
   `<OPENSPEC_ROOT_REL>/` at repo root), write `{YYYY-MM-DD}_DRIFT_REPORT.md`
   per Scratch Reports (never inside `openspec/`), and suppress symbol-level
-  reverse-coverage prompts on behavioral specs.
+  reverse-coverage and missing-link prompts on read-only behavioral specs.
