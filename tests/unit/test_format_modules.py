@@ -230,6 +230,16 @@ STYLE_SYNTAX_GUARD_TOKENS = (
     "MODIFIED",
     "REMOVED",
     "RENAMED",
+    "### Requirement:",
+    "#### Scenario:",
+    "REQ-0001",
+    "{#anchor}",
+    "FROM:",
+    "TO:",
+    "Rejected by author:",
+    "**Reason**:",
+    "**Migration**:",
+    "**BREAKING**",
     "SHALL",
     "SHALL NOT",
     "MUST",
@@ -237,56 +247,115 @@ STYLE_SYNTAX_GUARD_TOKENS = (
     "SHOULD",
     "SHOULD NOT",
     "MAY",
-    "Requirement:",
-    "Scenario:",
     "GIVEN",
     "WHEN",
     "THEN",
     "AND",
-    "FROM:",
-    "TO:",
     "- [ ]",
     "- [x]",
     "- [X]",
-    "REQ-0001",
-    "{#",
-    "<!--",
-    "Rejected by author:",
-    "**Reason**:",
-    "**Migration**:",
-    "**BREAKING**",
+    "<!-- ... -->",
+)
+
+REVIEWER_PERSONAS = (
+    "codebase_details.md",
+    "comprehension.md",
+    "design_critic.md",
+    "implementation_readiness.md",
+    "inventive_catalyst.md",
+    "structural.md",
+    "style.md",
+    "zoom_out.md",
 )
 
 
 def test_style_agent_contains_structured_syntax_guard_tokens() -> None:
-  """Verifies agents/style.md preserves structured specification syntax."""
-  style_text = (ROOT / "agents/style.md").read_text(encoding="utf-8")
-  missing = [token for token in STYLE_SYNTAX_GUARD_TOKENS if token not in style_text]
-  assert not missing, f"agents/style.md missing structured-syntax tokens: {missing}"
+  """Verifies agents/style.md preserves structured specification syntax and prose auditing."""
+  style_lines = (ROOT / "agents/style.md").read_text(encoding="utf-8").splitlines()
+  guard_lines = [
+      line for line in style_lines if line.startswith("* **Structured-Syntax Guard**:")
+  ]
+  assert len(guard_lines) == 1, (
+      f"Expected exactly one Structured-Syntax Guard line in agents/style.md, found {len(guard_lines)}"
+  )
+  guard_line = guard_lines[0]
+  guard_code_spans = set(re.findall(r"`([^`]+)`", guard_line))
+  missing = [token for token in STYLE_SYNTAX_GUARD_TOKENS if token not in guard_code_spans]
+  assert not missing, (
+      f"agents/style.md Structured-Syntax Guard missing backticked tokens: {missing}"
+  )
+  assert "Continue auditing" in guard_line, (
+      "agents/style.md Structured-Syntax Guard must keep surrounding natural-language prose auditing active"
+  )
+  for action in ("DROP", "CALIBRATE", "RELOCATE", "KEEP"):
+    assert action in guard_code_spans, (
+        f"agents/style.md Structured-Syntax Guard must preserve {action!r} claim-calibration tag"
+    )
 
 
 def test_agents_have_no_openspec_format_coupling() -> None:
-  """Verifies canonical agent prompts contain zero OpenSpec-specific coupling."""
+  """Verifies canonical agent prompts contain zero format-specific coupling."""
   agent_files = sorted((ROOT / "agents").glob("*.md"))
   assert agent_files
-  scoped_reviewers = 0
   for agent_file in agent_files:
-    text = agent_file.read_text(encoding="utf-8")
-    lower = text.lower()
-    assert "openspec/" not in lower, f"{agent_file.name} must not reference openspec/"
+    lower = agent_file.read_text(encoding="utf-8").lower()
+    assert "openspec" not in lower, f"{agent_file.name} must not reference openspec"
+    assert "classic.md" not in lower, f"{agent_file.name} must not hardcode classic.md"
     assert "proposal.md" not in lower, f"{agent_file.name} must not reference proposal.md"
-    if agent_file.name == "synthesizer.md":
-      assert "line range" in lower and "outside `activescopefiles`" in lower, (
-          "agents/synthesizer.md must filter ReadOnlyContextFiles by path and line range outside ActiveScopeFiles"
-      )
-      assert "GoldfishContext" in text and "Standards" in text, (
-          "agents/synthesizer.md must name caller-supplied Standards and GoldfishContext"
-      )
-    elif "ReadOnlyContextFiles" in text:
-      scoped_reviewers += 1
-      assert "outside `ActiveScopeFiles`" in text, (
-          f"{agent_file.name} must scope ReadOnlyContextFiles suppression to ranges outside ActiveScopeFiles"
-      )
-  assert scoped_reviewers == 8, (
-      f"Expected 8 reviewer personas to scope ReadOnlyContextFiles, found {scoped_reviewers}"
+
+
+def test_agents_multi_file_scope_citation_and_scratch_contract() -> None:
+  """Verifies reviewer personas and synthesizer enforce multi-file scope, citations, and ScratchDir safety."""
+  citation_format = "<repo-relative-path> (lines X-Y, <section>)"
+  for persona_name in REVIEWER_PERSONAS:
+    persona_path = ROOT / "agents" / persona_name
+    assert persona_path.is_file(), f"Missing reviewer persona: {persona_name}"
+    text = persona_path.read_text(encoding="utf-8")
+    assert "(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)" in text, (
+        f"{persona_name} must accept (ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)"
+    )
+    assert "outside `ActiveScopeFiles`" in text, (
+        f"{persona_name} must scope ReadOnlyContextFiles suppression to ranges outside ActiveScopeFiles"
+    )
+    assert citation_format in text, (
+        f"{persona_name} must require {citation_format!r} citations"
+    )
+
+  synth_text = (ROOT / "agents/synthesizer.md").read_text(encoding="utf-8")
+  synth_lower = synth_text.lower()
+  assert "line range" in synth_lower and "outside `activescopefiles`" in synth_lower, (
+      "agents/synthesizer.md must filter ReadOnlyContextFiles by path and line range outside ActiveScopeFiles"
   )
+  assert citation_format in synth_text, (
+      f"agents/synthesizer.md must require {citation_format!r} citations"
+  )
+  review_section = synth_text.split("## IF Mode: REVIEW", maxsplit=1)[1]
+  spawn_lines = [
+      line
+      for line in review_section.splitlines()
+      if line.startswith("1. **Subagent Spawning**:")
+  ]
+  assert len(spawn_lines) == 1, "Missing Mode: REVIEW Subagent Spawning step in agents/synthesizer.md"
+  assert "caller-supplied `Standards`" in spawn_lines[0], (
+      "agents/synthesizer.md Mode: REVIEW Step 1 must explicitly forward caller-supplied Standards"
+  )
+  assert "`GoldfishContext`" in spawn_lines[0], (
+      "agents/synthesizer.md Mode: REVIEW Step 1 must explicitly forward GoldfishContext"
+  )
+  assert "`ScratchDir`" in spawn_lines[0], (
+      "agents/synthesizer.md Mode: REVIEW Step 1 must accept ScratchDir"
+  )
+  assert synth_text.count("defaulting to the working directory only when `ScratchDir` is omitted") == 2, (
+      "agents/synthesizer.md must document the omitted-ScratchDir fallback in both BRAINSTORM and REVIEW modes"
+  )
+  assert synth_text.count("write nothing and notify the Elephant") == 2, (
+      "agents/synthesizer.md must fail closed in both BRAINSTORM and REVIEW modes when ScratchDir is omitted inside a specification directory"
+  )
+  assert "## Summary" in synth_text and "**Active Scope Files:**" in synth_text, (
+      "agents/synthesizer.md must include a severity-by-file Summary table and readable multi-file Active Scope Files layout"
+  )
+  for readiness_persona in ("implementation_readiness.md", "codebase_details.md"):
+    readiness_text = (ROOT / "agents" / readiness_persona).read_text(encoding="utf-8")
+    assert "Semantic criteria in `Target Standard`" in readiness_text, (
+        f"agents/{readiness_persona} must allow Target Standard semantic criteria across combined ActiveScopeFiles and ReadOnlyContextFiles"
+    )

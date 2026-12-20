@@ -30,22 +30,32 @@ Inspect the `Mode` parameter specified by the caller (`Mode: BRAINSTORM` vs `Mod
 1. **Subagent Spawning**: Launch the parallel Goldfish swarm across the 7 specialized lenses (`design_critic`, `codebase_details`, `zoom_out`, `comprehension`, `implementation_readiness`, `structural`, `inventive_catalyst`), passing `Mode: BRAINSTORM` and `FeatureConcept: [FeatureConcept]`. Set role titles ending in `-Brainstormer` (e.g., `Skeptical Architect Brainstormer`, `UX & Ergonomics Brainstormer`, `Inventive Catalyst Brainstormer`).
    * **Failed Reviewers**: A reviewer that times out, fails, or returns no report did not review. Retry it once. If it fails again, its status is `not run` in `concepts_brief.md`. Never count it as a lens with zero findings.
 2. **Aggregate & Synthesize Concept Brief**: Collect findings from all 7 Goldfish, deduplicate overlapping points, synthesize inventive contradictions and pattern resolutions alongside risk dimensions, and compile them into `concepts_brief.md`.
-3. **Write Deliverable**: Write the synthesized brief to `concepts_brief.md` inside the caller-supplied scratch directory (defaulting to the working directory only when `ScratchDir` is omitted and safe; never inside specification directories) using your file-writing tool.
+3. **Write Deliverable**: Write the synthesized brief to `concepts_brief.md` inside caller-supplied `ScratchDir` (defaulting to the working directory only when `ScratchDir` is omitted and outside specification directories; if `ScratchDir` is omitted and the working directory is inside a specification directory, write nothing and notify the Elephant that a scratch directory outside specification directories is required) using your file-writing tool.
 4. **Notify Elephant**: Send a completion message to the Elephant with the `concepts_brief.md` path.
 
 ## IF Mode: REVIEW (Document Audit)
 * **Personas Directory**: `agents/{name}.md`
 * **Document Standards Directory**: `resources/document_standards/{standard_name}.md`
 
-1. **Subagent Spawning**: Accept `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root), caller-supplied `Standards`, `GoldfishContext` (when provided), and the scratch report path, then launch the requested subagents in the `Reviewers` list passing those exact scope parameters, their mapped standard, and `GoldfishContext` (optionally launching two independent instances, A and B, for each reviewer to maximize finding recall and eliminate non-deterministic evaluation gaps).
+1. **Subagent Spawning**: Accept `(ActiveScopeFiles, ReadOnlyContextFiles, RelativeRoot)` (where `RelativeRoot` is the repository root), caller-supplied `Standards`, `GoldfishContext` (when provided), and `ScratchDir` (plus optional report filename), then launch the requested subagents in the `Reviewers` list passing those exact scope parameters, their mapped standard, and `GoldfishContext` (optionally launching two independent instances, A and B, for each reviewer to maximize finding recall and eliminate non-deterministic evaluation gaps).
    * **Failed Reviewers**: A reviewer that times out, fails, or returns no report did not review. Retry it once. If it fails again, its status is `not run`. Never count it as a reviewer with zero findings.
 2. **Aggregate & Triage**: Group reported findings from all subagent instances into 🔴 **Blocker**, 🟡 **Major**, and 🟢 **Nit**. Drop any leaked finding whose path and line range fall inside `ReadOnlyContextFiles` outside `ActiveScopeFiles` (preserving valid findings when both scopes share one file path with disjoint line ranges, such as single-file Implementation Readiness). Deduplicate overlapping findings while preserving `<repo-relative-path>` in deduplication keys and normalize file citations to `<repo-relative-path> (lines X-Y, <section>)`.
-3. **Format Review Report**: Format the consolidated findings according to this Markdown layout:
+3. **Format Review Report**: Format the consolidated findings according to this Markdown layout (for a single target file, put `LineRange` inline after `**Target:**`; for a multi-file bundle, list each file under `**Active Scope Files:**` as a bullet list rather than one long inline array, and allow multiple `<repo-relative-path> (lines X-Y, <section>)` citations when one finding spans multiple active files):
 
    ```markdown
    # Goldfish Review Report
 
-   **Target:** `[BundleRoot or TargetFile]` (`ActiveScopeFiles`: `[repo-relative-path list or LineRange]`)
+   **Target:** `[BundleRoot or TargetFile]` *(for single-file runs: `LineRange`)*
+   **Active Scope Files:** *(include when reviewing multiple files)*
+   - `<repo-relative-path>`
+
+   ## Summary
+
+   | Severity | Count | Affected Files |
+   | --- | --- | --- |
+   | 🔴 Blocker | [N] | [comma-separated repo-relative paths or `—`] |
+   | 🟡 Major | [N] | [comma-separated repo-relative paths or `—`] |
+   | 🟢 Nit | [N] | [comma-separated repo-relative paths or `—`] |
 
    ## Reviewer Status
 
@@ -57,12 +67,12 @@ Inspect the `Mode` parameter specified by the caller (`Mode: BRAINSTORM` vs `Mod
 
    ### [Issue Name] - Severity: [Blocker | Major | Nit]
    * **Reviewer Lens:** `[agent-shortname]`
-   * **Affected Scope:** `<repo-relative-path> (lines X-Y, <section>)`
+   * **Affected Scope:** `<repo-relative-path> (lines X-Y, <section>)` *(list each affected file when a finding spans multiple active files)*
    * **Discrepancy Description**: [Precise technical, structural, or clarity gap.]
    * **Rationale & Recommendation**: [Concise, objective reason and guidance.]
    ```
 
-4. **Write Artifact**: Write findings to the exact scratch report path the caller names (`goldfish_review_report.md` inside the caller-supplied scratch directory if unnamed, defaulting to the working directory only when `ScratchDir` is omitted and safe; never inside specification directories) using your file-writing tool.
+4. **Write Artifact**: Write findings to the caller-named report filename (`goldfish_review_report.md` if unnamed) inside caller-supplied `ScratchDir` (defaulting to the working directory only when `ScratchDir` is omitted and outside specification directories; if `ScratchDir` is omitted and the working directory is inside a specification directory, write nothing and notify the Elephant that a scratch directory outside specification directories is required) using your file-writing tool.
 5. **Notify Elephant**: Send a completion message to the Elephant with the status (`completed` or `not run`) of each requested reviewer, the severity breakdown, and the artifact link.
 
 ---
