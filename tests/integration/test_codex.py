@@ -242,13 +242,20 @@ def run_codex(
     env = {**os.environ, **extra_env} if extra_env else None
     # Logs are outside the child workspace and prompts are sent over stdin.
     log = workspace.parent / ((log_name or workspace.name) + ".jsonl")
-    with log.open("w") as stdout, log.with_suffix(".stderr").open("w") as stderr:
+    with (
+        log.open("w", encoding="utf-8") as stdout,
+        log.with_suffix(".stderr").open("w", encoding="utf-8") as stderr,
+    ):
         result = subprocess.run(
-            command, input=prompt, text=True, stdout=stdout, stderr=stderr,
-            env=env, timeout=1200,
+            command, input=prompt, text=True, encoding="utf-8", stdout=stdout,
+            stderr=stderr, env=env, timeout=1200,
         )
     assert result.returncode == 0, f"Codex failed; inspect {log} and its .stderr"
-    events = [json.loads(line) for line in log.read_text().split("\n") if line.strip()]
+    events = [
+        json.loads(line)
+        for line in log.read_text(encoding="utf-8").split("\n")
+        if line.strip()
+    ]
     assert any(e["type"] == "turn.completed" for e in events), log
     assert not any(e["type"] in {"error", "turn.failed"} for e in events), log
     thread_id = next(e["thread_id"] for e in events if e["type"] == "thread.started")

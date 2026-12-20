@@ -43,7 +43,7 @@ def _require_openspec(repo_root: Path) -> Path:
             encoding="utf-8",
             timeout=30,
         )
-    except OSError as exc:
+    except (OSError, subprocess.TimeoutExpired) as exc:
         pytest.skip(f"Failed to run {binary} --version: {exc}")
     if res.returncode != 0:
         pytest.skip(f"openspec --version exited {res.returncode}")
@@ -273,6 +273,17 @@ Do not invent completed reviewers or skip required reads. Keep the fixture conci
     brief = workspace / "concepts_brief.md"
     assert brief.is_file() and len(brief.read_text(encoding="utf-8").strip()) > 100
 
+    bundle_dir = workspace / "openspec/changes" / slug
+    bundle_rel_paths = sorted(
+        p.relative_to(workspace).as_posix()
+        for p in bundle_dir.rglob("*")
+        if p.is_file()
+    )
+    review_readonly_hashes = {
+        **readonly_hashes,
+        **_VAL["snapshot_hashes"](workspace, bundle_rel_paths),
+    }
+
     review_prompt = f"""Run the installed EGM plugin's egm-review skill on
 `openspec/changes/{slug}/` from your available skills inventory (do not load a source
 checkout).
@@ -314,7 +325,7 @@ Do not invent completed reviewers or skip required reads. Keep reports concise.
         slug,
         openspec_bin,
         require_tasks=True,
-        readonly_hashes=readonly_hashes,
+        readonly_hashes=review_readonly_hashes,
         readonly_dirs=readonly_dirs,
     )
     for name in (
@@ -323,6 +334,7 @@ Do not invent completed reviewers or skip required reads. Keep reports concise.
         "critic_report.md",
         "intermediate_zoom_out_report.md",
         "implementation_readiness_report.md",
+        "consolidated_review_report.md",
     ):
         report = workspace / name
         assert report.is_file(), f"Missing scratch artifact outside openspec/: {name}"
@@ -372,6 +384,14 @@ Noninteractive integration fixture:
     )
     child_reads = [_CODEX["successful_reads"](child) for child in children.values()]
     _VAL["assert_no_structural_reviewer"](child_reads, plugin_root)
+    all_child_reads = {p.resolve() for reads in child_reads for p in reads}
+    for expected_agent in ("agents/design_critic.md", "agents/style.md"):
+        assert (plugin_root / expected_agent).resolve() in all_child_reads, (
+            f"Expected reviewer persona {expected_agent} was not read by any child"
+        )
+    critic_report = workspace / "critic_report.md"
+    assert critic_report.is_file(), "Missing critic_report.md outside openspec/"
+    assert len(critic_report.read_text(encoding="utf-8").strip()) > 50
     _VAL["assert_openspec_bundle_valid"](
         workspace,
         "sample-lite",

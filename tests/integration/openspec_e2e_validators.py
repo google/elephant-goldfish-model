@@ -21,12 +21,18 @@ SCRATCH_PATTERNS = (
     "SITEMAP.md",
 )
 
+_SCRATCH_PATTERNS_LOWER = frozenset(name.lower() for name in SCRATCH_PATTERNS)
 _ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_WRAPPERS = frozenset({"env", "command", "exec", "nohup", "time"})
-_SHELL_INTERPRETERS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_POSIX_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_CMD_SHELLS = frozenset({"cmd", "cmd.exe"})
+_POWERSHELL_SHELLS = frozenset({"powershell", "powershell.exe", "pwsh", "pwsh.exe"})
+_POSIX_C_FLAG_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
 _NPX_RUNNERS = frozenset({"npx", "pnpx", "bunx"})
 _PKG_MANAGERS = frozenset({"npm", "pnpm", "yarn"})
-_OPENSPEC_BINARIES = frozenset({"openspec", "openspec.cmd", "openspec.exe"})
+_OPENSPEC_BINARIES = frozenset(
+    {"openspec", "openspec.cmd", "openspec.exe", "openspec.ps1"}
+)
 
 
 def snapshot_hashes(root: Path, rel_paths: Iterable[str]) -> dict[str, str]:
@@ -161,10 +167,8 @@ def resolve_openspec_binary(repo_root: Path) -> Path | None:
 
 
 def _is_scratch_filename(name: str) -> bool:
-    if name in SCRATCH_PATTERNS:
-        return True
     lower = name.lower()
-    return lower.endswith("_report.md") or lower.endswith("_drift_report.md")
+    return lower in _SCRATCH_PATTERNS_LOWER or lower.endswith("_report.md")
 
 
 def assert_no_scratch_in_openspec(workspace: Path) -> None:
@@ -189,62 +193,213 @@ def _is_openspec_package_token(token: str) -> bool:
     return lower.startswith("openspec@")
 
 
+def _strip_quotes(token: str) -> str:
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in {"'", '"'}:
+        return token[1:-1]
+    return token
+
+
+def _extract_command_substitutions(raw_cmd: str) -> list[str]:
+    """Extracts unquoted or double-quoted $(...) and `...` command substitutions."""
+    subs: list[str] = []
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(raw_cmd)
+    while i < n:
+        ch = raw_cmd[i]
+        if ch == "\\" and not in_single and i + 1 < n:
+            i += 2
+            continue
+        if ch == "'" and not in_double:
+            in_single = not in_single
+            i += 1
+            continue
+        if ch == '"' and not in_single:
+            in_double = not in_double
+            i += 1
+            continue
+        if not in_single and ch == "$" and i + 1 < n and raw_cmd[i + 1] == "(":
+            start = i + 2
+            depth = 1
+            j = start
+            sub_single = False
+            sub_double = False
+            while j < n and depth > 0:
+                c = raw_cmd[j]
+                if c == "\\" and not sub_single and j + 1 < n:
+                    j += 2
+                    continue
+                if c == "'" and not sub_double:
+                    sub_single = not sub_single
+                elif c == '"' and not sub_single:
+                    sub_double = not sub_double
+                elif not sub_single and not sub_double:
+                    if c == "(":
+                        depth += 1
+                    elif c == ")":
+                        depth -= 1
+                j += 1
+            if depth == 0:
+                subs.append(raw_cmd[start:j - 1])
+                i = j
+                continue
+        if not in_single and ch == "`":
+            start = i + 1
+            j = start
+            while j < n:
+                if raw_cmd[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if raw_cmd[j] == "`":
+                    break
+                j += 1
+            if j < n:
+                subs.append(raw_cmd[start:j])
+                i = j + 1
+                continue
+        i += 1
+    return subs
+
+
+def _scan_runner_args(args: list[str]) -> bool:
+    idx = 0
+    after_dd = False
+    while idx < len(args):
+        tok = _strip_quotes(args[idx])
+        if not after_dd and tok == "--":
+            after_dd = True
+            idx += 1
+            continue
+        if not after_dd and tok in {"-p", "--package"}:
+            if idx + 1 < len(args):
+                if _is_openspec_package_token(_strip_quotes(args[idx + 1])):
+                    return True
+                idx += 2
+                continue
+            idx += 1
+            continue
+        if not after_dd and tok.startswith("--package="):
+            if _is_openspec_package_token(_strip_quotes(tok.split("=", 1)[1])):
+                return True
+            idx += 1
+            continue
+        if not after_dd and tok.startswith("-"):
+            idx += 1
+            continue
+        return _is_openspec_package_token(tok)
+    return False
+
+
 def _command_runs_openspec(raw_cmd: str) -> bool:
     """Returns True if any shell command segment invokes openspec in command position."""
+    for sub in _extract_command_substitutions(raw_cmd):
+        if _command_runs_openspec(sub):
+            return True
+
     try:
-        lexer = shlex.shlex(raw_cmd, posix=True, punctuation_chars=";&|")
+        lexer = shlex.shlex(raw_cmd, posix=False, punctuation_chars=";&|\n")
+        lexer.whitespace = " \t\r"
         lexer.whitespace_split = True
         tokens = list(lexer)
     except ValueError:
-        tokens = raw_cmd.split()
+        tokens = [
+            tok for tok in re.split(r"[ \t\r]+|(\n|&&|\|\||[;|&])", raw_cmd) if tok
+        ]
 
     segments: list[list[str]] = [[]]
     for token in tokens:
-        if token in {";", "&&", "||", "|", "&"}:
+        if token and all(ch in ";&|\n" for ch in token):
             segments.append([])
         else:
             segments[-1].append(token)
 
     for seg in segments:
         idx = 0
+        skip_segment = False
         while idx < len(seg):
-            tok = seg[idx]
+            tok = _strip_quotes(seg[idx])
             if _ENV_ASSIGN_RE.match(tok):
                 idx += 1
                 continue
             base = Path(tok.replace("\\", "/")).name.lower()
             if base in _SHELL_WRAPPERS:
                 idx += 1
+                while idx < len(seg):
+                    flag = _strip_quotes(seg[idx])
+                    if flag == "--":
+                        idx += 1
+                        break
+                    if not flag.startswith("-"):
+                        break
+                    if base == "command" and flag in {"-v", "-V"}:
+                        skip_segment = True
+                        break
+                    if (
+                        base == "env"
+                        and flag in {"-u", "-C", "-S", "--unset", "--chdir"}
+                    ) or (base == "exec" and flag == "-a"):
+                        idx += 2
+                        continue
+                    idx += 1
+                if skip_segment:
+                    break
                 continue
             break
-        if idx >= len(seg):
+        if skip_segment or idx >= len(seg):
             continue
-        cmd_tok = seg[idx]
+        cmd_tok = _strip_quotes(seg[idx])
         rest = seg[idx + 1:]
         base = Path(cmd_tok.replace("\\", "/")).name.lower()
         if base in _OPENSPEC_BINARIES:
             return True
-        if base in _NPX_RUNNERS:
-            for arg in rest:
-                if arg.startswith("-"):
+        if base in _NPX_RUNNERS and _scan_runner_args(rest):
+            return True
+        if base in _PKG_MANAGERS:
+            sub_idx = 0
+            while sub_idx < len(rest):
+                flag = _strip_quotes(rest[sub_idx])
+                if flag in {"--prefix", "-C", "--dir"}:
+                    sub_idx += 2
                     continue
-                if _is_openspec_package_token(arg):
-                    return True
+                if flag.startswith("-"):
+                    sub_idx += 1
+                    continue
                 break
-        if base in _PKG_MANAGERS and rest:
-            sub = rest[0].lower()
-            if sub in {"exec", "dlx"}:
-                for arg in rest[1:]:
-                    if arg.startswith("-") or arg == "--":
-                        continue
-                    if _is_openspec_package_token(arg):
+            if (
+                sub_idx < len(rest)
+                and _strip_quotes(rest[sub_idx]).lower() in {"exec", "dlx"}
+                and _scan_runner_args(rest[sub_idx + 1:])
+            ):
+                return True
+        if base in _POSIX_SHELLS:
+            for pos, raw_arg in enumerate(rest):
+                arg = _strip_quotes(raw_arg)
+                if arg == "--":
+                    break
+                if _POSIX_C_FLAG_RE.match(arg) and pos + 1 < len(rest):
+                    if _command_runs_openspec(_strip_quotes(rest[pos + 1])):
                         return True
                     break
-        if base in _SHELL_INTERPRETERS:
-            for pos, arg in enumerate(rest):
-                if arg in {"-c", "-lc", "-cl"} and pos + 1 < len(rest):
-                    if _command_runs_openspec(rest[pos + 1]):
+        if base in _CMD_SHELLS:
+            for pos, raw_arg in enumerate(rest):
+                if _strip_quotes(raw_arg).lower() in {"/c", "/k"} and pos + 1 < len(rest):
+                    tail = rest[pos + 1:]
+                    inner = _strip_quotes(tail[0]) if len(tail) == 1 else " ".join(tail)
+                    if _command_runs_openspec(inner):
                         return True
+                    break
+        if base in _POWERSHELL_SHELLS:
+            for pos, raw_arg in enumerate(rest):
+                if (
+                    _strip_quotes(raw_arg).lower() in {"-c", "-command"}
+                    and pos + 1 < len(rest)
+                ):
+                    tail = rest[pos + 1:]
+                    inner = _strip_quotes(tail[0]) if len(tail) == 1 else " ".join(tail)
+                    if _command_runs_openspec(inner):
+                        return True
+                    break
     return False
 
 

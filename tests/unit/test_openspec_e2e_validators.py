@@ -334,14 +334,26 @@ def test_no_openspec_command_in_trace_distinguishes_paths_from_commands() -> Non
         _event("cat openspec/specs/auth/spec.md"),
         _event("rg SESSION_TTL openspec/specs src/"),
         _event('echo "openspec validate"'),
+        _event("echo '$(openspec --version)'"),
+        _event("command -v openspec"),
     ])
 
     for forbidden in (
         "openspec validate auth --json",
         "OPENSPEC_TELEMETRY=0 /usr/local/bin/openspec status --json",
         "npx -y @fission-ai/openspec@1.2.0 validate",
+        "npx -p foo openspec validate",
         "npm exec -- @fission-ai/openspec status",
-        'bash -lc "openspec --version"',
+        "npm --silent exec -- @fission-ai/openspec status",
+        'bash -elc "openspec --version"',
+        "set -e\nopenspec validate auth --json",
+        "env -i openspec status --json",
+        'echo "$(openspec --version)"',
+        "echo `openspec status`",
+        r"C:\bin\openspec.cmd status --json",
+        r'cmd.exe /c "C:\bin\openspec.cmd validate"',
+        'powershell.exe -NoProfile -Command "openspec validate"',
+        'pwsh -Command "& \'C:\\bin\\openspec.ps1\' status"',
     ):
         with pytest.raises(AssertionError, match="executed openspec"):
             VAL["assert_no_openspec_command_in_trace"]([_event(forbidden)])
