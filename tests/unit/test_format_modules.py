@@ -238,6 +238,14 @@ def test_symmetric_format_delegation_contract() -> None:
       assert "re-read" in text.lower(), (
           "egm-draft/SKILL.md must re-read the active Format Module across drafting turns"
       )
+    if skill == "egm-review":
+      assert "Intent Check" in text and "What this proposes" in text, (
+          "egm-review/SKILL.md must carry Stage 6's Intent Check paraphrase into consolidated_review_report.md"
+      )
+    if skill == "egm-resolve":
+      assert "**Active Scope Files:**" in text and "repeat `Location` / `Change`" in text, (
+          "egm-resolve/SKILL.md must format multi-file scope lists cleanly and support multi-file edits"
+      )
 
 
 STYLE_SYNTAX_GUARD_TOKENS = (

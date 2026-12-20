@@ -93,18 +93,20 @@ Construct the final report and save it named `goldfish_review_report.md` in the 
 ```markdown
 # Goldfish Annotated Review Report
 
-**Target:** `[BundleRoot or TargetFile]` (`ActiveScopeFiles`: `[repo-relative-path list or LineRange]`)
+**Target:** `[BundleRoot or TargetFile]` *(for single-file runs: `LineRange`)*
+**Active Scope Files:** *(include when reviewing multiple files)*
+- `<repo-relative-path>`
 
 ## Prioritized Findings & AI Suggestions
 
 {{range findings, ordered by Severity}}
 ### [Issue 1] [`[ReviewerPersona]`] - Severity: [Blocker | Major | Nit]
-*   **Affected Scope:** [[RelativePath]:L[Start]-L[End]]([RelativePath]#L[Start]-L[End]) ([Sub-header])
+*   **Affected Scope:** [[RelativePath]:L[Start]-L[End]]([RelativePath]#L[Start]-L[End]) ([Sub-header]) *(list each affected file when a finding spans multiple active files)*
 *   **Discrepancy Description:** [copied from FindingsList]
 *   **Rationale:** [copied from FindingsList]
 *   ***AI Suggestion:*** [CONTEST | ESCALATE | PROPOSE FIX | DECLINE]
 *   ***Justification:*** [Detailed reason]
-*   ***Proposed Edit:***
+*   ***Proposed Edit:*** *(repeat `Location` / `Change` for each affected file when a fix spans multiple active files)*
     *   Location: `[RelativePath]` — [Line/Header]
     *   Change: [Precise replacement string or deletion note]
 {{end}}
@@ -155,11 +157,11 @@ Interpret the user's action/response as follows (every edit branch below MUST en
 
         ```markdown
         ### Breakdown Item [i]: [Issue Title] [`[ReviewerPersona]`]
-        * **Scope:** [[RelativePath]:L[Start]-L[End]]([RelativePath]#L[Start]-L[End]) ([Sub-header])
+        * **Scope:** [[RelativePath]:L[Start]-L[End]]([RelativePath]#L[Start]-L[End]) ([Sub-header]) *(list each affected file when a finding spans multiple active files)*
         * **Description:** [Description]
         * **AI Suggestion:** [CONTEST | ESCALATE | PROPOSE FIX]
         * **Explanation & Justification:** [Detailed reason and background explaining why the fix is proposed or why the finding is contested]
-        * **Proposed Edit:** [Precise replacement text or deletion note]
+        * **Proposed Edit:** [Precise per-file `Location` and replacement text or deletion note for each affected file]
         ```
 
         Then prompt the user in chat for their decision on this item (calling
