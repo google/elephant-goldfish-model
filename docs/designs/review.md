@@ -137,6 +137,12 @@ flowchart TD
         repository-relative write boundary with rationale, API signatures match
         current codebase reality, and step-by-step test plans exist.
 
+In Uninterrupted Full Flow, `consolidated_review_report.md` opens with a compact
+**Intent Check** (carrying forward Stage 6's verbatim `What this proposes` and
+`How the existing system works, per this document` paraphrases) and a
+severity-by-file summary table ahead of prioritized tasks and the Traceability
+Matrix.
+
 --------------------------------------------------------------------------------
 
 ## Reviewer Persona Catalog

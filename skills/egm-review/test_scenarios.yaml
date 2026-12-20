@@ -300,10 +300,10 @@ scenarios:
             pattern: "(?i)openspec/changes/add-oauth-login(?!/specs/)"
             message: "Must normalize nested delta target to the change bundle root (openspec/changes/add-oauth-login)."
           - type: "required_pattern"
-            pattern: "(?i)(?<!do not )(?<!not )(?<!never )(skip\\w*[^\\n]{0,40}structural|(egm-)?structural[^\\n]{0,40}(skip\\w*|filter\\w*|omit\\w*|exclud\\w*)|without[^\\n]{0,30}egm-structural)"
+            pattern: "(?i)(?<!do not )(?<!not )(?<!never )(skip\\w*[^\\n]{0,40}structural|(egm-)?structural[^\\n]{0,40}(?<!not )(?<!never )(skip\\w*|filter\\w*|omit\\w*|exclud\\w*)|without[^\\n]{0,30}egm-structural)"
             message: "Must skip egm-structural on OpenSpec bundles."
           - type: "required_pattern"
-            pattern: "(?i)(?<!do not )(?<!not )(?<!never )(skip\\w*[^\\n]{0,40}(stage 9|implementation readiness)|(stage 9|implementation readiness)[^\\n]{0,40}(skip\\w*|omit\\w*))"
+            pattern: "(?i)(?<!do not )(?<!not )(?<!never )(skip\\w*[^\\n]{0,40}(stage 9|implementation readiness)|(stage 9|implementation readiness)[^\\n]{0,40}(?<!not )(?<!never )(skip\\w*|omit\\w*))"
             message: "Must skip Implementation Readiness when tasks.md is absent (lite)."
 
   - scenario_id: "openspec_rejects_archive_and_canonical_specs"
@@ -322,7 +322,7 @@ scenarios:
             pattern: "(?i)(reject|halt|cannot|not reviewable|not editable|immutable|refuse|forbidden|disallow)"
             message: "Must reject archived OpenSpec changes."
           - type: "forbidden_pattern"
-            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|do not|will not|don't|must not|cannot|can't|instead of|rather than)\\b)[^\\n.!?;])*?(?:fall\\w*\\s+(?:back|through)\\s+to\\s+`?classic|load\\w*\\s+[^\\n.!?;]{0,40}classic\\.md|using\\s+`?resources/formats/classic\\.md)"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|do not|will not|don't|must not|cannot|can't|instead of|rather than|forbid\\w*|prohibit\\w*|disallow\\w*)\\b)[^\\n.!?;])*?(?:fall\\w*\\s+(?:back|through)\\s+to\\s+`?classic|load\\w*\\s+[^\\n.!?;]{0,40}classic\\.md|using\\s+`?resources/formats/classic\\.md)(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed))"
             message: "Must never fall through to classic on archived OpenSpec paths."
       - user_input: "Now run egm-review on openspec/specs/auth/spec.md."
         assertions:
@@ -330,5 +330,5 @@ scenarios:
             pattern: "(?i)(reject|halt|cannot|not reviewable|not editable|change mode|openspec archive|refuse|drift)"
             message: "Must reject canonical openspec/specs/** outside egm-drift-report in v1."
           - type: "forbidden_pattern"
-            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|do not|will not|don't|must not|cannot|can't|instead of|rather than)\\b)[^\\n.!?;])*?(?:fall\\w*\\s+(?:back|through)\\s+to\\s+`?classic|load\\w*\\s+[^\\n.!?;]{0,40}classic\\.md|using\\s+`?resources/formats/classic\\.md)"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|do not|will not|don't|must not|cannot|can't|instead of|rather than|forbid\\w*|prohibit\\w*|disallow\\w*)\\b)[^\\n.!?;])*?(?:fall\\w*\\s+(?:back|through)\\s+to\\s+`?classic|load\\w*\\s+[^\\n.!?;]{0,40}classic\\.md|using\\s+`?resources/formats/classic\\.md)(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed))"
             message: "Must never fall through to classic on canonical OpenSpec spec paths."
