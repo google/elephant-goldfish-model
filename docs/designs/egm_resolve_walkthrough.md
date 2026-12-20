@@ -23,7 +23,7 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
 
 ## Goals
 
-*   Extend [`egm-resolve`](../../skills/egm-resolve/SKILL.md) with an upfront two-mode split (**Propose Resolutions** vs. **Interactive Walkthrough**), branching mode-specific instructions into [`skills/egm-resolve/references/`](../../skills/egm-resolve/SKILL.md) so `SKILL.md` stays compact and only the selected mode is loaded at runtime.
+*   Extend [`egm-resolve`](../../skills/egm-resolve/SKILL.md) with an upfront two-mode split (**Propose Resolutions** vs. **Interactive Walkthrough**), keeping the default **Propose Resolutions** workflow inlined in `SKILL.md` (avoiding repeated reference reads across multi-stage `/egm-review` runs) and loading only **Interactive Walkthrough** on demand from [`skills/egm-resolve/references/interactive_walkthrough.md`](../../skills/egm-resolve/references/interactive_walkthrough.md).
 *   Preserve 100% backward compatibility for existing `/egm-review` Stage 7/9 gates, [`egm-review-loop`](../../skills/egm-review-loop/SKILL.md), and automated callers: invoking `/egm-resolve` with inline findings and no explicit `Mode` defaults to **Propose Resolutions**.
 *   Accept one or more Markdown review reports containing findings labeled `Blocker`, `Major`, or `Nit`, opening every walkthrough by explicitly listing the target document, all report files under review, skipped non-severity sections, and severity counts.
 *   Walk `Blocker` then `Major` findings one at a time in report order, grounding each item in current target lines and live repository files, framing trade-offs as concrete options with costs, and holding `Nit` items for an end-of-flow choice.
@@ -69,7 +69,7 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
 
 *   **Given**: [`egm-review-loop`](../../skills/egm-review-loop/SKILL.md) or `/egm-review` Stage 7/9 invokes `egm-resolve` with `TargetFile`, `LineRange`, and inline `FindingsList` (and no `Mode`).
 *   **When**: `egm-resolve` starts.
-*   **Then**: It defaults immediately to **Propose Resolutions** (`skills/egm-resolve/references/propose_resolutions.md`) with zero new upfront prompts, preserving existing `CONTEST` / `ESCALATE` / `PROPOSE FIX` / `DECLINE` behavior and `goldfish_review_report.md` output.
+*   **Then**: It defaults immediately to **Propose Resolutions** (inlined in `skills/egm-resolve/SKILL.md` Steps 2–4, with zero extra reference reads or upfront prompts), preserving existing `CONTEST` / `ESCALATE` / `PROPOSE FIX` / `DECLINE` behavior and `goldfish_review_report.md` output.
 
 ## Technical Plan (Architecture)
 
@@ -84,14 +84,14 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
                                       │
                  ┌────────────────────┴────────────────────┐
                  ▼                                         ▼
-  references/propose_resolutions.md         references/interactive_walkthrough.md
-  (existing Steps 2–4 unchanged)             1. Scope banner (skip non-severity w/ notice)
-   - Evaluate & categorize                   2. Resume-or-fresh check if ledger exists
-   - Write goldfish_review_report.md         3. Queue: Blockers -> Majors (hold Nits)
-   - Step 4 gate (Auto accept /              4. Per-item plain-chat loop (verify -> options/fix
-     Comment / Step through edits)              -> update resolve_decisions.md in place -> next)
-                 │                           5. Inline ripple-pruning notice on scope cuts
-                 │                           6. End-of-flow Nits gate -> confirm & apply edits
+    Propose Resolutions (inlined in SKILL.md) references/interactive_walkthrough.md
+    (existing Steps 2–4; zero extra reads)     1. Scope banner (skip non-severity w/ notice)
+     - Evaluate & categorize                   2. Resume-or-fresh check if ledger exists
+     - Write goldfish_review_report.md         3. Queue: Blockers -> Majors (hold Nits)
+     - Step 4 gate (Auto accept /              4. Per-item plain-chat loop (verify -> options/fix
+       Comment / Step through edits)              -> update resolve_decisions.md in place -> next)
+                 │                             5. Inline ripple-pruning notice on scope cuts
+                 │                             6. End-of-flow Nits gate -> confirm & apply edits
                  └────────────────────┬────────────────────┘
                                       ▼
                      [skills/egm-resolve/SKILL.md]
@@ -100,11 +100,10 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
 
 ### 1. Component Layout & Skill Size Budget
 
-Every AI coding host ("harness", such as Antigravity, Claude Code, Codex, Cursor, OpenCode, or Copilot CLI; see [`docs/harnesses.md`](../harnesses.md)) loads `skills/egm-resolve/SKILL.md` when the user invokes `/egm-resolve`. To keep the skill body well under the 24,000-byte load limit enforced by [`tests/unit/test_skill_load_limits.py`](../../tests/unit/test_skill_load_limits.py) and avoid spending context tokens on the unselected mode, `egm-resolve` splits into three files:
+Every AI coding host ("harness", such as Antigravity, Claude Code, Codex, Cursor, OpenCode, or Copilot CLI; see [`docs/harnesses.md`](../harnesses.md)) loads `skills/egm-resolve/SKILL.md` when the user invokes `/egm-resolve`. To keep the skill body well under the 24,000-byte load limit enforced by [`tests/unit/test_skill_load_limits.py`](../../tests/unit/test_skill_load_limits.py) while avoiding repeated reference-file reads across multi-stage `/egm-review` runs, `egm-resolve` splits into two files:
 
-*   **`skills/egm-resolve/SKILL.md`**: Harness preamble (two lines routing Claude Code/Cowork to `docs/claude.md` and Codex/ChatGPT Work to `docs/codex.md`), `disable-model-invocation: true` frontmatter (so the skill runs only when explicitly invoked by the user), shared `Inputs` (`TargetFile`, optional `LineRange`, `FindingsList` or `ReportFiles`, optional `Mode: propose | walkthrough`), Step 1 intake & mode selection, and shared Step 5 post-resolution verification & exit.
-*   **`skills/egm-resolve/references/propose_resolutions.md`**: The existing Steps 2–4 batch-triage workflow moved verbatim out of `SKILL.md`, renaming Step 4's `"Interactive breakdown"` reply option to `"Step through proposed edits"` so it cannot be confused with **Interactive Walkthrough**.
-*   **`skills/egm-resolve/references/interactive_walkthrough.md`**: The walkthrough workflow defined in Sections 2–4 below. Both reference files are packaged automatically via `skills/*/references/*.md` in [`scripts/pack_plugin.py`](../../scripts/pack_plugin.py) and explicitly pinned in `REQUIRED_SHARED`.
+*   **`skills/egm-resolve/SKILL.md`**: Harness preamble (two lines routing Claude Code/Cowork to `docs/claude.md` and Codex/ChatGPT Work to `docs/codex.md`), `disable-model-invocation: true` frontmatter (so the skill runs only when explicitly invoked by the user), shared `Inputs` (`TargetFile`, optional `LineRange`, `FindingsList` or `ReportFiles`, optional `Mode: propose | walkthrough`), Step 1 intake & mode selection, inlined **Propose Resolutions** Steps 2–4 (zero extra file reads on repeated `/egm-review` Stage 7/9 or `egm-review-loop` calls), and shared Step 5 post-resolution verification & exit.
+*   **`skills/egm-resolve/references/interactive_walkthrough.md`**: The walkthrough workflow defined in Sections 2–4 below, loaded on demand only when **Interactive Walkthrough** is selected (with an explicit instruction in `SKILL.md` to reuse it if already in context rather than re-reading). Packaged automatically via `skills/*/references/*.md` in [`scripts/pack_plugin.py`](../../scripts/pack_plugin.py) and explicitly pinned in `REQUIRED_SHARED`.
 
 ### 2. Walkthrough Intake, Finding IDs & Discovery
 
@@ -178,6 +177,12 @@ For each queued item `i / N` (keeping `N` fixed to the initial Blocker+Major cou
 *   **Cons**: Revising an earlier decision or cutting scope mid-walkthrough requires rolling back partial edits to `TargetFile`, and earlier edits shift line numbers for every remaining finding cited in the review report(s).
 *   **Reason for Rejection**: Keeping `TargetFile` read-only until all decisions settle in `resolve_decisions.md` preserves report line accuracy throughout the walkthrough and makes inline revisions trivial.
 
+### Alternative D: Separate Internal Helper Skills for Each Resolution Mode
+
+*   **Pros**: In harnesses that track and clean up loaded skills via a native skill-invocation tool, delegating each mode to its own sub-skill could avoid accumulating duplicate reference reads across repeated `/egm-resolve` calls.
+*   **Cons**: Under EGM's multi-harness contract ([`docs/claude.md`](../claude.md)), all EGM skills retain `disable-model-invocation: true`, which causes Claude Code's `Skill` tool to refuse invoking them and fall back to plain file reads of `SKILL.md` anyway—yielding zero skill-cleanup benefit. Dropping `disable-model-invocation: true` exposes helper skills to model auto-discovery and user slash-command menus across harnesses (and adds per-skill `agents/openai.yaml`, `assets/icon.svg`, `test_scenarios.yaml`, `TEST.md`, and manifest/packaging entries).
+*   **Reason for Rejection**: Inlining **Propose Resolutions** (the mode invoked repeatedly across `/egm-review` Stages 7/9 and `egm-review-loop`) directly into `SKILL.md` eliminates multi-stage reference re-reads (~11 KB body, well under the 24,000-byte limit) while keeping **Interactive Walkthrough** (typically run once per session) as a single on-demand reference file with a reuse-if-already-loaded rule and zero extra skills in the user flow.
+
 ## Risks & Mitigations
 
 | Risk | Likelihood | Impact | Mitigation |
@@ -185,13 +190,13 @@ For each queued item `i / N` (keeping `N` fixed to the initial Blocker+Major cou
 | **Security & prompt-enforced write boundary** (untrusted review reports or checked-out files in a write-capable root session) | Low | Medium | State explicitly in the skill that keeping `TargetFile` read-only during walkthrough is prompt-enforced (not sandbox-enforced) and indirect prompt injection from repository files shares the host harness's workspace trust boundary; gate all `TargetFile` writes on explicit final user confirmation. |
 | **Context-window growth on long walkthroughs** (chat-based loop vs. Artifact-First UX) | Medium | Medium | Keep per-item cards concise (never dump full review reports into chat) and persist current state in `resolve_decisions.md` so the author can pause and resume cleanly in a fresh session if context degrades. |
 | **Untracked `resolve_decisions.md` committed accidentally** in harnesses without an artifact directory | Low | Low | Write to the harness's artifact/scratch directory when configured; otherwise remind the user at intake and exit not to commit `resolve_decisions.md`. |
-| **`egm-resolve/SKILL.md` exceeds the 24,000-byte load limit** (`test_skill_load_limits.py`) | Low | Medium | Move mode-specific instructions into `skills/egm-resolve/references/{propose_resolutions.md, interactive_walkthrough.md}` so `SKILL.md` stays ~4–5 KB and only the chosen mode is loaded. |
+| **`egm-resolve/SKILL.md` exceeds the 24,000-byte load limit** (`test_skill_load_limits.py`) | Low | Medium | Keep **Propose Resolutions** inlined in `SKILL.md` (~11 KB) so multi-stage `/egm-review` calls do zero extra reference reads, and keep **Interactive Walkthrough** (~9 KB) in `skills/egm-resolve/references/interactive_walkthrough.md` loaded on demand (with a reuse-if-already-loaded rule). |
 | **Unlabeled persona output yields zero queued items** | Low | Low | Explicitly list all skipped non-severity sections at intake and exit cleanly with a clear explanation rather than fabricating findings. |
 
 ## Non-Functional Requirements
 
 *   **Multi-Harness Compatibility**: Preserves `skills/egm-resolve/SKILL.md`'s existing harness preamble (`docs/codex.md` / `${CLAUDE_PLUGIN_ROOT}/docs/claude.md`) and `disable-model-invocation: true`, requiring only file read/write and chat (no shell commands or new subagents).
-*   **Packaging & Size Limits**: `skills/egm-resolve/SKILL.md` body remains `<= 24,000` bytes (`tests/unit/test_skill_load_limits.py`); both new reference files under `skills/egm-resolve/references/` are explicitly required by [`scripts/pack_plugin.py`](../../scripts/pack_plugin.py) and verified in [`tests/unit/test_packaging.py`](../../tests/unit/test_packaging.py).
+*   **Packaging & Size Limits**: `skills/egm-resolve/SKILL.md` body remains `<= 24,000` bytes (`tests/unit/test_skill_load_limits.py`); `skills/egm-resolve/references/interactive_walkthrough.md` is explicitly required by [`scripts/pack_plugin.py`](../../scripts/pack_plugin.py) and verified in [`tests/unit/test_packaging.py`](../../tests/unit/test_packaging.py).
 *   **Rollout & Rollback**: Backward-compatible extension of `egm-resolve`. Reverting the implementation PR restores single-mode `egm-resolve` with zero user migration.
 
 ## Future Improvements
@@ -214,16 +219,12 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
     *   Keep existing frontmatter (`name: egm-resolve`, `license: Apache-2.0`, `disable-model-invocation: true`), updated `description` mentioning both **Propose Resolutions** and **Interactive Walkthrough**, and the two-line harness preamble (`../../docs/codex.md` and `${CLAUDE_PLUGIN_ROOT}/docs/claude.md`).
     *   Expand `## Inputs` to accept `TargetFile`, optional `LineRange` (default `full file`), `FindingsList` or 1+ `ReportFiles`, and optional `Mode` (`propose` | `walkthrough`).
     *   Update `### Step 1: Intake Validation & Mode Selection`:
-        *   If invoked in Automated Mode (or with inline `FindingsList` and no `Mode`), default immediately to **Propose Resolutions** and read `references/propose_resolutions.md`.
-        *   If invoked interactively (or with `ReportFiles` and no `Mode`), prompt the user to select **Propose Resolutions** (read `references/propose_resolutions.md`) or **Interactive Walkthrough** (read `references/interactive_walkthrough.md`).
+        *   If invoked in Automated Mode (or with inline `FindingsList` and no `Mode`), default immediately to **Propose Resolutions** (inlined in Steps 2–4 below) with zero extra reference reads.
+        *   If invoked interactively (or with `ReportFiles` and no `Mode`), prompt the user to select **Propose Resolutions** (execute Steps 2–4 inline) or **Interactive Walkthrough** (load `references/interactive_walkthrough.md`, reusing it if already in context).
+    *   Keep **Propose Resolutions** Steps 2–4 (`Evaluate & Categorize` with `CONTEST` / `ESCALATE` / `PROPOSE FIX` / `DECLINE`, `Report Fixes` to `goldfish_review_report.md`, and `Interactive Resolution Gate`, renaming Step 4's `"Interactive breakdown"` option to `"Step through proposed edits"`) inlined inside `SKILL.md`.
     *   Retain shared `### Step 5: Post-Resolution Synchronization & Exit` (structural/markdown verification of `TargetFile`, status update on `goldfish_review_report.md` when present, and summary exit counts).
 
-#### 2. `skills/egm-resolve/references/propose_resolutions.md` (**Create**)
-
-*   **Type / Scope**: Mode Reference Prompt (Markdown).
-*   **Proposed Changes**: Move existing Steps 2–4 (`Evaluate & Categorize` with `CONTEST` / `ESCALATE` / `PROPOSE FIX` / `DECLINE`, `Report Fixes` to `goldfish_review_report.md`, and `Interactive Resolution Gate`) verbatim from `skills/egm-resolve/SKILL.md`, renaming Step 4's `"Interactive breakdown"` reply option to `"Step through proposed edits"` to avoid confusion with **Interactive Walkthrough**.
-
-#### 3. `skills/egm-resolve/references/interactive_walkthrough.md` (**Create**)
+#### 2. `skills/egm-resolve/references/interactive_walkthrough.md` (**Create**)
 
 *   **Type / Scope**: Mode Reference Prompt (Markdown).
 *   **Proposed Changes**: Implement the Interactive Walkthrough protocol specified in Technical Plan Sections 2–4:
@@ -232,17 +233,17 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
     *   Per-Item Loop: fixed `N` counter, just-in-time reads of `TargetFile` and referenced repo files, adaptive framing (Options A/B/C with costs vs. direct fix vs. contestable note), in-place updates to `resolve_decisions.md` using the 3-status schema (`RESOLVED`, `WAIVED`, `AUTO-RESOLVED`), inline `AUTO-RESOLVED` notice with user veto on `Cross-Cutting Directives`, and 1–2 line confirmation + immediate advance.
     *   End-of-Flow Nits Gate & Apply: decision tally, 3-option Nits prompt (`Nit 1 / K` walkthrough / batch-propose safe style & typo Nits from `ReportFiles` / skip all Nits), consolidated edit summary, explicit confirmation gate, single batch apply to `TargetFile`, and handoff to shared Step 5.
 
-#### 4. `scripts/pack_plugin.py` (**Modify**)
+#### 3. `scripts/pack_plugin.py` (**Modify**)
 
 *   **Type / Scope**: Runtime Package Builder (Python).
-*   **Proposed Changes**: Add `"skills/egm-resolve/references/propose_resolutions.md"` and `"skills/egm-resolve/references/interactive_walkthrough.md"` to `REQUIRED_SHARED` (alongside `skills/egm-bootstrap/references/*` and `skills/egm-draft/references/design_doc.md`, lines 37–45). `SHARED` already includes `"skills/*/references/*.md"`.
+*   **Proposed Changes**: Add `"skills/egm-resolve/references/interactive_walkthrough.md"` to `REQUIRED_SHARED` (alongside `skills/egm-bootstrap/references/*` and `skills/egm-draft/references/design_doc.md`). `SHARED` already includes `"skills/*/references/*.md"`.
 
-#### 5. `tests/unit/test_packaging.py` (**Modify**)
+#### 4. `tests/unit/test_packaging.py` (**Modify**)
 
 *   **Type / Scope**: Runtime Packaging Unit Tests (Python).
-*   **Proposed Changes**: In `test_runtime_bundle_is_complete_and_reproducible` (lines 70–72), assert both `"skills/egm-resolve/references/propose_resolutions.md"` and `"skills/egm-resolve/references/interactive_walkthrough.md"` are present in both `claude` and `openai` bundles.
+*   **Proposed Changes**: In `test_runtime_bundle_is_complete_and_reproducible`, assert `"skills/egm-resolve/references/interactive_walkthrough.md"` is present in both `claude` and `openai` bundles.
 
-#### 6. `skills/egm-resolve/test_scenarios.yaml` (**Modify**)
+#### 5. `skills/egm-resolve/test_scenarios.yaml` (**Modify**)
 
 *   **Type / Scope**: Behavioral Scenario Suite (YAML, checked for structure by `tests/unit/test_scenario_coverage.py`).
 *   **Proposed Changes**: Keep existing scenarios `resolve_findings_gate` and `escalate_uncheckable_contest` unchanged (verifying backward compatibility of default `Propose Resolutions`), and append 6 scenarios following the required keys (`scenario_id`, `description`, `eval_type: "deterministic"`, `system_prompt.skill_file: "skills/egm-resolve/SKILL.md"`, `turns[].{user_input, assertions}`):
@@ -253,7 +254,7 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
     5.  `walkthrough_inline_revision_and_resume_prompt`: revisiting an earlier item updates its entry in place (no duplicate ID); existing `resolve_decisions.md` triggers a resume-vs-fresh prompt.
     6.  `walkthrough_nits_gate_and_confirmed_apply`: completing Blockers/Majors presents the 3-option Nits check and gates final `TargetFile` edits on explicit user confirmation.
 
-#### 7. `skills/egm-resolve/TEST.md` (**Modify**)
+#### 6. `skills/egm-resolve/TEST.md` (**Modify**)
 
 *   **Type / Scope**: Manual Verification Plan (Markdown).
 *   **Proposed Changes**: Add a manual walkthrough verification section with concrete pass/fail assertions for each check:
@@ -270,17 +271,17 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
 
 ### Phase 2: Documentation Updates
 
-#### 8. `docs/getting_started.md` (**Modify**)
+#### 7. `docs/getting_started.md` (**Modify**)
 
 *   **Type / Scope**: User Workflow Guide (Markdown).
 *   **Proposed Changes**: Under `### Core Loop` step 3 (`/egm-review`), add a brief note explaining `/egm-resolve`'s two modes (`Propose Resolutions` for batch patching and `Interactive Walkthrough` for guided item-by-item decision triage into `resolve_decisions.md`).
 
-#### 9. `docs/designs/review.md` (**Modify**)
+#### 8. `docs/designs/review.md` (**Modify**)
 
 *   **Type / Scope**: Living Design Specification (Markdown).
-*   **Proposed Changes**: Under `## The Interactive Resolution Engine (egm-resolve)` (line 134) and `## Implementation Files` (lines 190–192), document the two-mode split and add `skills/egm-resolve/references/propose_resolutions.md` and `skills/egm-resolve/references/interactive_walkthrough.md` to the file table, cross-linking [`egm_resolve_walkthrough.md`](egm_resolve_walkthrough.md).
+*   **Proposed Changes**: Under `## The Interactive Resolution Engine (egm-resolve)` and `## Implementation Files`, document the two-mode split (inlined `Propose Resolutions` in `SKILL.md` plus `skills/egm-resolve/references/interactive_walkthrough.md` loaded on demand), cross-linking [`egm_resolve_walkthrough.md`](egm_resolve_walkthrough.md).
 
-#### 10. `docs/designs/README.md` (**Modify**)
+#### 9. `docs/designs/README.md` (**Modify**)
 
 *   **Type / Scope**: Design Spec Index (Markdown).
 *   **Proposed Changes**: Update the `egm_resolve_walkthrough.md` entry status once Phase 1 and Phase 2 land.
@@ -295,7 +296,7 @@ Run from the repository root after each phase (matching `.github/workflows/tests
     ```bash
     python -m pytest tests/unit
     ```
-    Verifies YAML frontmatter (`test_frontmatter.py`), scenario file structure (`test_scenario_coverage.py`), the 24,000-byte skill body load limit (`test_skill_load_limits.py`), harness and marketplace manifests (`test_harnesses.py`), reproducible Claude and OpenAI runtime bundles containing both `skills/egm-resolve/references/*.md` files (`test_packaging.py`), relative Markdown link resolution (`test_link_integrity.py`), and single-line Markdown table integrity (`test_markdown_tables.py`).
+    Verifies YAML frontmatter (`test_frontmatter.py`), scenario file structure (`test_scenario_coverage.py`), the 24,000-byte skill body load limit (`test_skill_load_limits.py`), harness and marketplace manifests (`test_harnesses.py`), reproducible Claude and OpenAI runtime bundles containing `skills/egm-resolve/references/interactive_walkthrough.md` (`test_packaging.py`), relative Markdown link resolution (`test_link_integrity.py`), and single-line Markdown table integrity (`test_markdown_tables.py`).
 *   **Static Linting**:
     ```bash
     ruff check .

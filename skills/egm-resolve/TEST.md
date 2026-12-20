@@ -4,7 +4,7 @@ Frontmatter, scenario structure, skill load limits, packaging, table formatting,
 
 ## Protocol Verification Checklist
 
-### Mode 1: Propose Resolutions (`references/propose_resolutions.md`)
+### Mode 1: Propose Resolutions (inlined in `SKILL.md`)
 
 When evaluating `egm-resolve` in **Propose Resolutions** mode (or Automated Mode with inline `FindingsList`):
 
