@@ -257,7 +257,7 @@ scenarios:
             message: "The Major must be marked unverified when the stage report has no citation."
 
   - scenario_id: "stage5_manual_update_pause_points_to_egm_resolve"
-    description: "Asserts that choosing \"I will update doc first\" at the Stage 5 gate gets a reply that mentions egm-resolve and \"interactive breakdown\"."
+    description: "Asserts that choosing \"I will update doc first\" at the Stage 5 gate gets a reply that mentions egm-resolve and \"interactive breakdown\" without starting egm-resolve."
     eval_type: "deterministic"
     system_prompt:
       skill_file: "skills/egm-review/SKILL.md"
