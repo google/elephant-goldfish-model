@@ -63,6 +63,9 @@ context:
     instances of each requested reviewer (e.g., `Hostile Design Critic A` and
     `Hostile Design Critic B`) to maximize finding recall and eliminate
     non-deterministic evaluation gaps.
+*   **Reviewer Dispatch & Status Tracking**: Dispatches the requested
+    `Reviewers` list (optionally as A/B instances) and records each reviewer's
+    status (`completed` or `not run`).
 *   **Severity Triage**: Categorizes all aggregated findings into three tiers:
     *   🔴 **Blocker**: Architectural flaws, unaddressed SPOFs, missing file
         targets, or unresolvable dependencies.
@@ -82,9 +85,15 @@ context:
 ### 2. `Mode: BRAINSTORM` (Concept Ideation)
 
 *   **7-Lens Swarm**: Spawns parallel brainstormers across seven perspectives:
-    `Skeptical Architect`, `Codebase Grounding Auditor`, `UX & Ergonomics`,
-    `Naive Comprehension`, `Implementation Feasibility`, `Structural Design`, and
-    `Inventive Catalyst (Contradiction Resolution)`.
+    `Contrarian / YAGNI` (`zoom_out`), `Cost, Quota & Token Economics`
+    (`design_critic`), `UX & Developer Ergonomics` (`comprehension`),
+    `Migration & Backward Compatibility` (`implementation_readiness`),
+    `Observability & SRE Debuggability` (`codebase_details`),
+    `Long-Term Tech Debt & Maintenance` (`structural`), and
+    `Inventive Catalyst` (`inventive_catalyst`).
+*   **Role Title Enforcement**: Subagent role titles end in `-Brainstormer`
+    (e.g., `Skeptical Architect Brainstormer`, `UX & Ergonomics Brainstormer`,
+    `Inventive Catalyst Brainstormer`).
 *   **Concept Synthesis**: Aggregates divergent ideas, highlights hidden risks,
     identifies existing infrastructure reuse opportunities, and compiles a
     unified `concepts_brief.md` artifact.
