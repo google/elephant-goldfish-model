@@ -2,7 +2,7 @@
 
 # OpenCode V2 integration (experimental)
 
-This adapter targets OpenCode CLI **2.4.5** (`@opencode/cli`) with native V2 `agents`, `permissions`, `commands`, `skills`, `plugins`, and the `subagent` tool.
+This adapter targets OpenCode CLI **2.6.6** (`@opencode/cli`) with native V2 `agents`, `permissions`, `commands`, `skills`, `plugins`, and the `subagent` tool.
 For OpenCode 1.18.29, see [the V1 guide](opencode.md).
 Installation checks and scripted probes do not establish workflow or isolation support.
 Maintainer approval, live workflows, and isolation verification remain pending under [#282](https://github.com/google/elephant-goldfish-model/issues/282).
@@ -17,11 +17,11 @@ The installer copies the complete canonical resource trees and the guard plugin.
 ```sh
 git rev-parse HEAD
 python3 adapters/opencode/install.py --interface v2 /absolute/egm-opencode-v2-candidate
-npm install --prefix /absolute/opencode-v2 @opencode/cli@2.4.5
+npm install --prefix /absolute/opencode-v2 @opencode/cli@2.6.6
 /absolute/opencode-v2/node_modules/.bin/opencode --version
 ```
 
-Require version `2.4.5` before launch.
+Require version `2.6.6` before launch.
 Inspect the generated `opencode.json` and `installation.json` before use.
 `installation.json` records package identity, the host version, the SHA-256 of `opencode.json`, and hashes of every bundled and plugin file.
 The configuration contains nine commands, eight reviewers, the `egm` primary agent, and the `egm-guard` plugin.
@@ -36,7 +36,7 @@ OpenCode loads configuration and plugins from the reviewed project, and project 
 For an untrusted repository or a verification run, also set `OPENCODE_DISABLE_PROJECT_CONFIG=1`, which skips project configuration, plugins, skills, and the project `AGENTS.md`.
 
 Model calls require separate user authorization.
-The configuration makes `egm` the default agent; the 2.4.5 terminal UI has no `--agent` flag. Keep `egm` selected for EGM workflows. The guard denies reviewer dispatch from other agents.
+The configuration makes `egm` the default agent; the 2.6.6 terminal UI has no `--agent` flag. Keep `egm` selected for EGM workflows. The guard denies reviewer dispatch from other agents.
 For review text, use an ordinary message rather than a slash command, for example `Use the egm-review skill to review /absolute/path/design.md.`
 OpenCode evaluates shell blocks (an exclamation mark followed by a command in backticks) in slash-command arguments before agent tool permissions apply, whether or not the template contains `$ARGUMENTS`.
 Do not paste untrusted review material into slash-command arguments.
@@ -107,7 +107,7 @@ Tool rules and plugin hooks are not process or filesystem isolation.
 - The write block is held in memory and covers `write` and `edit` only: a restart clears it, and `shell` can still write files after approval.
 - When OpenCode offers no `subagent` tool, nothing stops a model from writing a report without reviewers; only the prompt tells it to stop.
 - Hard links, races between a permission check and the read, and plugins that run after the guard are out of its reach.
-- The guard relies on OpenCode 2.4.5 details such as `metadata.experimental.instructions` and the read output header. Keep the version pinned and rerun the probe before changing it.
+- The guard relies on OpenCode 2.6.6 details such as `metadata.experimental.instructions` and the read output header. Keep the version pinned and rerun the probe before changing it.
 
 Run the offline checks and the scripted native probe, which uses a local mock provider instead of a model:
 
@@ -141,7 +141,7 @@ paths. It exits with a failure if any dispatch does not match the plan.
 
 ## Interface sources
 
-Reference material for the OpenCode 2.4.5 interface:
+Reference material for the OpenCode 2.6.6 interface:
 
 - [Configuration and precedence](https://opencode.ai/docs/config/)
 - [Agents](https://opencode.ai/docs/agents/)
