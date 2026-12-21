@@ -33,7 +33,10 @@ Format Module resolved via [format resolver](../../resources/formats/resolver.md
     `${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md`; pathless `<SKILL>`:
     `~/.gemini/config/plugins/egm/resources/formats/resolver.md`), and the
     selected Format Module (`ActiveFormatModule`; stop and report if
-    unreadable). Preserve all
+    unreadable). Never resolve `../../` against `cwd`, skip unset
+    `${CLAUDE_PLUGIN_ROOT}`, and never substitute workspace files; do not read
+    repository format config/metadata files or run external format CLIs until
+    the selected Format Module is read. Preserve all
     workflow invariants below (no-code guardrails, silent compliance, plain
     English, adversarial scrutiny, author-decides-architecture, and
     one-question-at-a-time pacing) across every Format Module; apply
@@ -163,18 +166,23 @@ generation order in the same turn:
     [format resolver](../../resources/formats/resolver.md) (Claude Code:
     `${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md`; pathless `<SKILL>`:
     `~/.gemini/config/plugins/egm/resources/formats/resolver.md`) to select and
-    read the active Format Module (stop and report if unreadable, and halt on
-    any rejected target path without falling through to a default format; do not
-    classify `Context File` predecessor briefs as format targets). Record the
+    read the active Format Module (stop and report if unreadable, never
+    resolving `../../` against `cwd`, skipping unset `${CLAUDE_PLUGIN_ROOT}`,
+    never substituting workspace files, and never reading repository format
+    config/metadata files or running external format CLIs until the selected
+    Format Module is read; halt on any rejected target path without falling
+    through to a default format, and do not classify `Context File` predecessor
+    briefs as format targets). Record the
     resolved path as `ActiveFormatModule`, run its non-mutating Step 1 preflight
     and profile selection (`## Validation Commands`), and wait until after
     Step 1.3 consensus before running repo-mutating setup or author-header
     resolution.
 2.  **Context File / Polymorphic Intake**: Always ingest predecessor context
-    (including when resuming an existing target bundle so Step 6 reconciliation
-    has the original brief):
-    *   If `Context File` is explicitly specified, read and parse it directly
-        (alongside existing bundle files when resuming a target bundle).
+    (including when resuming an existing target RFC or bundle so Step 6
+    reconciliation has the original brief):
+    *   If `Target Bundle` / Target Path points to an existing RFC or bundle,
+        read those existing target files first.
+    *   If `Context File` is explicitly specified, read and parse it directly.
     *   Otherwise probe in strict priority order (checking `./`, the resolved
         scratch / configured `EGM artifact directory`, the conversation artifact
         directory, and `scratch/`):
@@ -183,11 +191,11 @@ generation order in the same turn:
             not found, check for `discussion_summary.md`. Do **NOT** warn of
             deprecation and do **NOT** prompt the user to start `egm-brainstorm`.
         *   **Priority 3 (Interactive Chat Prompt)**: If neither file exists
-            (and no existing bundle provides context), prompt the user in chat
-            for the problem statement, goals, and technical context, or suggest
-            starting `egm-brainstorm` with the host's command form (for example
-            `/egm:egm-brainstorm` in Claude Code and agy CLI, or the skill
-            picker in Codex).
+            (and no existing target RFC or bundle provides context), prompt the
+            user in chat for the problem statement, goals, and technical
+            context, or suggest starting `egm-brainstorm` with the host's
+            command form (for example `/egm:egm-brainstorm` in Claude Code and
+            agy CLI, or the skill picker in Codex).
 3.  **Verify State, Consensus & Post-Approval Setup**: Present a quick
     confirmation of the ingested context, `ActiveFormatModule`, and chosen depth
     profile (if applicable), and get explicit approval to start drafting. Once
