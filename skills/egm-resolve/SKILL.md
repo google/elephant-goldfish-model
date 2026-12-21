@@ -53,7 +53,7 @@ The caller or orchestration driver provides exactly these parameters:
         the user's response after each turn. Once all inputs are specified,
         display the final setup and verify the user is ready to continue.
 
-2.  Read the *Plugin-Root Resource Paths* section of [execution instructions](../../resources/execution_instructions.md) (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md`; pathless `<SKILL>`: `~/.gemini/config/plugins/egm/resources/execution_instructions.md`; do not apply the drafting-only section here), then read [format resolver](../../resources/formats/resolver.md) (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md`; pathless `<SKILL>`: `~/.gemini/config/plugins/egm/resources/formats/resolver.md`) to select and read the active Format Module (or read the caller-supplied `ActiveFormatModule`; stop and report if unreadable). Run the active Format Module's Step 1 preflight (`## Validation Commands`). If invoked standalone on a bundle path without caller-supplied scope tuples, bind `ActiveScopeFiles` and `ReadOnlyContextFiles` via `## Review Scope Mapping` (binding `DetailedScope` with `FeatureScope` read-only for detailed-only findings, `FeatureScope` + `DetailedScope` with canonical base specs read-only for mixed-scope reports such as `consolidated_review_report.md`, and `FeatureScope` with canonical base specs read-only otherwise). Read `ActiveScopeFiles` (or `TargetFile` at `LineRange`) and parse `FindingsList`.
+2.  Read the *Plugin-Root Resource Paths* section of [execution instructions](../../resources/execution_instructions.md) (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md`; pathless `<SKILL>`: `~/.gemini/config/plugins/egm/resources/execution_instructions.md`; do not apply the drafting-only section here), then read [format resolver](../../resources/formats/resolver.md) (Claude Code: `${CLAUDE_PLUGIN_ROOT}/resources/formats/resolver.md`; pathless `<SKILL>`: `~/.gemini/config/plugins/egm/resources/formats/resolver.md`) to select and read the active Format Module (or read the caller-supplied `ActiveFormatModule`; stop and report if unreadable; never resolve `../../` or `../` against `cwd`, skip unset `${CLAUDE_PLUGIN_ROOT}`, never substitute workspace files, and do not read repository format config/metadata files or run external format CLIs until the selected Format Module is read). Run the active Format Module's Step 1 preflight (`## Validation Commands`). If invoked standalone on a bundle path without caller-supplied scope tuples, bind `ActiveScopeFiles` and `ReadOnlyContextFiles` via `## Review Scope Mapping` (binding `DetailedScope` with `FeatureScope` read-only for detailed-only findings, `FeatureScope` + `DetailedScope` with canonical base specs read-only for mixed-scope reports such as `consolidated_review_report.md`, and `FeatureScope` with canonical base specs read-only otherwise). Read `ActiveScopeFiles` (or `TargetFile` at `LineRange`) and parse `FindingsList`.
 
 ### Step 2: Evaluate & Categorize
 
@@ -138,12 +138,14 @@ You **MUST** immediately yield active execution by calling **zero tools** in
 this turn payload. You must stop execution and go idle, waiting for the human
 developer to comment on/edit the artifact or reply in the chat.
 
-Interpret the user's action/response as follows (every edit branch below MUST enforce the active `LineRange` / `ActiveScopeFiles` scope, the active Format Module's `## Write Boundary`, and all pre-edit rules in `## Validation Commands`, and MUST route to Step 5 before exiting):
+Interpret the user's action/response as follows (every edit branch below MUST stay strictly within `ActiveScopeFiles` / active `LineRange` plus new files permitted by `## Write Boundary` for the active scope outside `ReadOnlyContextFiles`, enforce `## Write Boundary` and all pre-edit rules in `## Validation Commands`, and route to Step 5 before exiting):
 
 -   **"Auto accept" / "Accept all suggestions" / User clicks "Proceed" without
     contesting**: Apply all fixes where the AI suggestion was `PROPOSE FIX`
-    strictly within `ActiveScopeFiles` / active `LineRange`, the active Format
-    Module's `## Write Boundary`, and pre-edit rules in `## Validation Commands`
+    strictly within `ActiveScopeFiles` / active `LineRange` (plus new files
+    permitted by `## Write Boundary` for the active scope, outside
+    `ReadOnlyContextFiles`), `## Write Boundary`, and pre-edit rules in
+    `## Validation Commands`
     in a single batch using your file-editing tool. Any items categorized as
     `CONTEST`, `ESCALATE`, or `DECLINE` are explicitly bypassed. Then proceed
     to Step 5.
@@ -179,14 +181,17 @@ Interpret the user's action/response as follows (every edit branch below MUST en
         file editing tools during this sequential loop.**
 
     3.  Once all items have been decided, summarize the accepted edits, execute
-        them strictly within `ActiveScopeFiles` / active `LineRange`,
-        `## Write Boundary`, and pre-edit rules in `## Validation Commands`
-        using your file-editing tool, and proceed to Step 5.
+        them strictly within `ActiveScopeFiles` / active `LineRange` (plus new
+        files permitted by `## Write Boundary` for the active scope, outside
+        `ReadOnlyContextFiles`), `## Write Boundary`, and pre-edit rules in
+        `## Validation Commands` using your file-editing tool, and proceed to
+        Step 5.
 
 -   **Custom instruction / Out-of-band edit**: If the user provides targeted
     instructions, apply them strictly within `ActiveScopeFiles` / active
-    `LineRange`, `## Write Boundary`, and pre-edit rules in
-    `## Validation Commands`, then proceed to Step 5.
+    `LineRange` (plus new files permitted by `## Write Boundary` for the active
+    scope, outside `ReadOnlyContextFiles`), `## Write Boundary`, and pre-edit
+    rules in `## Validation Commands`, then proceed to Step 5.
 
 ### Step 5: Post-Resolution Synchronization & Exit
 

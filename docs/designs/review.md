@@ -194,7 +194,9 @@ and manages interactive triage.
 For each finding, the Elephant determines:
 
 *   **`PROPOSE FIX`**: The critique is valid. Generates exact replacement
-    strings or structural edits targeting an allowed path in `ActiveScopeFiles`.
+    strings or structural edits targeting an allowed path in `ActiveScopeFiles`
+    (or a new file permitted by `## Write Boundary` for the active scope,
+    outside `ReadOnlyContextFiles`).
 *   **`CONTEST`**: The critique is invalid or based on a misunderstanding. Cites
     concrete codebase evidence defending the current text.
 *   **`ESCALATE`**: The critique is invalid, but only knowledge outside the
@@ -212,9 +214,11 @@ Severities cannot be changed without a contest.
 `egm-resolve` enforces the prompt-enforced `## Write Boundary` and
 `## Validation Commands` declared by the active Format Module:
 
-*   Edits are strictly limited to allowed target paths in `ActiveScopeFiles`;
-    read-only metadata, archived directories, and canonical base specs excluded
-    by the active Format Module are never modified directly.
+*   Edits are strictly limited to allowed target paths in `ActiveScopeFiles`
+    and new files permitted by `## Write Boundary` for the active scope
+    (outside `ReadOnlyContextFiles`); read-only metadata, archived directories,
+    and canonical base specs excluded by the active Format Module are never
+    modified directly.
 *   Before editing format-managed artifacts, `egm-resolve` runs any pre-edit
     instruction lookups required by the active Format Module.
 *   At exit (Step 5), `egm-resolve` runs the active Format Module's
