@@ -261,6 +261,10 @@ The `concepts_brief.md` artifact follows this structure:
         `<SKILL>`:
         `~/.gemini/config/plugins/egm/resources/formats/resolver.md`) to select
         and read the active Format Module (stop and report if unreadable).
+        Never resolve `../../` against `cwd`, skip unset
+        `${CLAUDE_PLUGIN_ROOT}`, and never substitute workspace files; do not
+        read repository format config/metadata files or run external format CLIs
+        until the selected Format Module is read.
     *   **Option 0 (`Publish proposal / RFC to repository for team feedback`) &
         Option 1 (`Proceed to egm-draft (Initialize specification)`)**: Execute
         the active Format Module's `## Stage Artifacts` (writing or keeping the
