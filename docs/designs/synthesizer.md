@@ -131,17 +131,21 @@ context:
         from format-bound `ReadOnlyContextFiles`).
     *   `ScratchDir` & report filename: Parent callers (`egm-review`,
         `egm-review-loop`, `egm-brainstorm`) pass the resolved scratch directory
-        explicitly (always outside format-managed specification directories; on
-        Claude Code, pass an `EGM artifact directory: <path>` line as expected
-        by `.claude-plugin/agents/synthesizer.md` and `docs/claude.md`, which
-        otherwise falls back to `cwd`). In `Mode: REVIEW`, the synthesizer
-        writes `<ScratchDir>/<report filename>` (default
-        `goldfish_review_report.md`). `Mode: BRAINSTORM` always writes
+        explicitly (always outside excluded format-managed specification
+        directories; `.claude-plugin/agents/synthesizer.md` accepts task
+        `ScratchDir` or `EGM artifact directory: <path>` and validates the
+        resolved folder before spawning subagents, refusing excluded
+        format-managed specification directories rather than falling back). In
+        `Mode: REVIEW`, the synthesizer writes `<ScratchDir>/<report filename>`
+        (default `goldfish_review_report.md`). `Mode: BRAINSTORM` always writes
         `<ScratchDir>/concepts_brief.md`.
 2.  **Output Contract**:
     *   The synthesizer must never output the full report text in chat or via
         `send_message`.
-    *   It writes the report to disk inside `ScratchDir` using file-writing tools.
+    *   Unless refusing a write into an excluded format-managed specification
+        directory (in which case it spawns no subagents, writes nothing, and
+        notifies the parent), it writes the report to disk inside `ScratchDir`
+        using file-writing tools.
     *   It returns a single message via `send_message` containing:
         *   Total count of findings by severity.
         *   Per-reviewer execution status (`completed` or `not run`).
@@ -153,7 +157,7 @@ context:
 | :-------- | :--- | :----------------------------- |
 | `agents/synthesizer.md` | Persona Prompt | Format-agnostic system prompt and operational logic for the `synthesizer` orchestration persona. |
 | `.claude-plugin/agents/synthesizer.md` | Claude Code Adapter | Registers the synthesizer with Claude Code, loads the persona, and sets its tool permissions and artifact directory handling. |
-| `resources/formats/resolver.md` | Format Resolver | Selects the active Format Module whose `## Review Scope Mapping` defines the `ActiveScopeFiles`, `ReadOnlyContextFiles`, and scratch directory rules passed by callers. |
+| `resources/formats/resolver.md` | Format Resolver | Selects the active Format Module whose `## Stage Artifacts` and `## Review Scope Mapping` define the `ActiveScopeFiles`, `ReadOnlyContextFiles`, and scratch directory rules passed by callers. |
 
 ## References
 

@@ -348,8 +348,12 @@ def test_agents_multi_file_scope_citation_and_scratch_contract() -> None:
   assert synth_text.count("defaulting to the working directory only when `ScratchDir` is omitted") == 2, (
       "agents/synthesizer.md must document the omitted-ScratchDir fallback in both BRAINSTORM and REVIEW modes"
   )
-  assert synth_text.count("write nothing and notify the Elephant") == 2, (
-      "agents/synthesizer.md must fail closed in both BRAINSTORM and REVIEW modes when ScratchDir is omitted inside a specification directory"
+  assert synth_text.count("spawn no subagents, write nothing and notify the Elephant") == 2, (
+      "agents/synthesizer.md must fail closed before spawning subagents in both BRAINSTORM and REVIEW modes when the resolved output directory is excluded"
+  )
+  claude_synth = (ROOT / ".claude-plugin/agents/synthesizer.md").read_text(encoding="utf-8")
+  assert "ScratchDir" in claude_synth and "spawn no subagents, write nothing and notify the parent" in claude_synth, (
+      ".claude-plugin/agents/synthesizer.md must accept task ScratchDir and fail closed before spawning subagents"
   )
   assert "## Summary" in synth_text and "**Active Scope Files:**" in synth_text, (
       "agents/synthesizer.md must include a severity-by-file Summary table and readable multi-file Active Scope Files layout"
