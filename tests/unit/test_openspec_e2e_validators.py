@@ -329,18 +329,43 @@ def test_no_openspec_command_in_trace_distinguishes_paths_from_commands() -> Non
             },
         }
 
-    # Path arguments and non-command mentions are allowed.
+    def _cmd_event(command: list[str] | str) -> dict:
+        return {
+            "type": "event_msg",
+            "payload": {
+                "type": "item_completed",
+                "item": {
+                    "type": "CommandExecution",
+                    "command": command,
+                    "parsed_cmd": None,
+                },
+            },
+        }
+
+    # Path arguments, quoted heredoc bodies, trailing-slash paths, and non-command mentions are allowed.
     VAL["assert_no_openspec_command_in_trace"]([
         _event("cat openspec/specs/auth/spec.md"),
         _event("rg SESSION_TTL openspec/specs src/"),
         _event('echo "openspec validate"'),
         _event("echo '$(openspec --version)'"),
         _event("command -v openspec"),
+        _event("openspec/"),
+        _event("node scripts/check.js openspec/specs/auth/spec.md"),
+        _cmd_event([
+            "/bin/bash",
+            "-lc",
+            "cat <<'EOF' > 2026-12-21_DRIFT_REPORT.md\n"
+            "## `openspec/specs/auth/spec.md`\n"
+            "Do not run `openspec` or `openspec/`.\n"
+            "EOF\n",
+        ]),
     ])
 
     for forbidden in (
         "openspec validate auth --json",
         "OPENSPEC_TELEMETRY=0 /usr/local/bin/openspec status --json",
+        "FOO='a b' openspec status --json",
+        'FOO="a b" openspec status --json',
         "npx -y @fission-ai/openspec@1.2.0 validate",
         "npx -p foo openspec validate",
         "npm exec -- @fission-ai/openspec status",
@@ -348,8 +373,14 @@ def test_no_openspec_command_in_trace_distinguishes_paths_from_commands() -> Non
         'bash -elc "openspec --version"',
         "set -e\nopenspec validate auth --json",
         "env -i openspec status --json",
+        'env -S "openspec validate"',
         'echo "$(openspec --version)"',
         "echo `openspec status`",
+        "cat <<'EOF' > report.md\nok\nEOF\nopenspec validate",
+        "cat <<EOF\n$(openspec --version)\nEOF\n",
+        "/usr/lib/node_modules/@fission-ai/openspec/bin/openspec.js validate",
+        "node --no-warnings /usr/lib/node_modules/@fission-ai/openspec/bin/openspec.js status",
+        r"node.exe C:\npm\openspec.js status",
         r"C:\bin\openspec.cmd status --json",
         r'cmd.exe /c "C:\bin\openspec.cmd validate"',
         'powershell.exe -NoProfile -Command "openspec validate"',
@@ -357,6 +388,14 @@ def test_no_openspec_command_in_trace_distinguishes_paths_from_commands() -> Non
     ):
         with pytest.raises(AssertionError, match="executed openspec"):
             VAL["assert_no_openspec_command_in_trace"]([_event(forbidden)])
+
+    for forbidden_argv in (
+        ["/bin/bash", "-lc", "cd '/tmp/repo' && openspec status"],
+        ["node", "/usr/lib/node_modules/@fission-ai/openspec/bin/openspec.js", "validate"],
+        ["/usr/bin/env", "FOO=a b", "openspec", "status"],
+    ):
+        with pytest.raises(AssertionError, match="executed openspec"):
+            VAL["assert_no_openspec_command_in_trace"]([_cmd_event(forbidden_argv)])
 
 
 def test_resolve_openspec_binary_falls_back_to_local_ci_install(

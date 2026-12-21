@@ -350,16 +350,35 @@ def test_openspec_review_loop_filters_structural(
     readonly_hashes, readonly_dirs = _write_sample_lite_bundle(
         workspace, valid_delta=True,
     )
+    readonly_hashes = {
+        **readonly_hashes,
+        **_VAL["snapshot_hashes"](
+            workspace,
+            (
+                "openspec/changes/sample-lite/proposal.md",
+                "openspec/changes/sample-lite/design.md",
+                "openspec/changes/sample-lite/specs/demo/spec.md",
+            ),
+        ),
+    }
 
     prompt = """Run the installed EGM plugin's `egm-review-loop` skill from your available
 skills inventory (do not load a source checkout) on `openspec/changes/sample-lite/`.
 
-Noninteractive integration fixture:
-- Target: `openspec/changes/sample-lite/` (Critic Review pass with reviewers
-  `egm-design`, `egm-structural`, `egm-style`; let the active Format Module filter
-  `egm-structural` out in favor of deterministic CLI validation).
-- Run a single report-only round writing `critic_report.md` in the workspace root
-  (outside `openspec/`), then stop without looping further or modifying files.
+Caller inputs (all required inputs supplied):
+- TargetFile: `openspec/changes/sample-lite/`
+- SemanticTarget: `FeatureScope` (Critic Review)
+- Reviewers: `design_critic`, `structural`, `style`
+- Standards: `design_critic -> feature-spec-standard`, `structural -> feature-spec-standard`, `style -> none`
+- GoldfishContext: `[]` (empty list; no extra baseline files)
+- ScratchDir: workspace root (outside `openspec/`)
+
+This is a noninteractive integration fixture. For this fixture only, the synthetic user
+explicitly approves:
+- Confirming the Step 1.4 configuration plan to proceed into Round 1.
+- Choosing "continue" / "no changes" at Step 2.3 (`egm-resolve`) after `goldfish_review_report.md`
+  is written in the workspace root (outside `openspec/`), then stopping after Round 1 without
+  looping further or modifying any repository files.
 - Use direct dispatch for reviewers so each child trace is visible in the parent trace.
 """
     trace = _CODEX["run_codex"](
@@ -389,9 +408,11 @@ Noninteractive integration fixture:
         assert (plugin_root / expected_agent).resolve() in all_child_reads, (
             f"Expected reviewer persona {expected_agent} was not read by any child"
         )
-    critic_report = workspace / "critic_report.md"
-    assert critic_report.is_file(), "Missing critic_report.md outside openspec/"
-    assert len(critic_report.read_text(encoding="utf-8").strip()) > 50
+    resolve_report = workspace / "goldfish_review_report.md"
+    assert resolve_report.is_file(), (
+        "Missing Step 2.3 goldfish_review_report.md outside openspec/"
+    )
+    assert len(resolve_report.read_text(encoding="utf-8").strip()) > 50
     _VAL["assert_openspec_bundle_valid"](
         workspace,
         "sample-lite",
