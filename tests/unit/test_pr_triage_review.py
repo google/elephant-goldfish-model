@@ -1389,3 +1389,12 @@ def test_false_positive_filter_keeps_hidden_directory_prefix() -> None:
       [finding(".github/missing.md")], existing_repo_paths=existing, files=[]
   )
   assert len(kept) == 1
+
+
+def test_repo_inventory_skips_claude_code_worktrees(tmp_path: pathlib.Path) -> None:
+  (tmp_path / "a.md").write_text("a\n", encoding="utf-8")
+  worktree = tmp_path / ".claude" / "worktrees" / "feature"
+  worktree.mkdir(parents=True)
+  (worktree / "a.md").write_text("a\n", encoding="utf-8")
+
+  assert review_pr.collect_repo_inventory(tmp_path) == ("- a.md", {"a.md"})

@@ -1407,6 +1407,7 @@ scenarios:
     for bad_payload in (
         ["not-a-dict"],
         {},
+        {"workspace_id": "wrkspc_1"},
         {"id": "wrkspc_other"},
         {"id": "wrkspc_1", "archived_at": "2026-01-01T00:00:00Z"},
         {"id": "wrkspc_1", "data_retention": True},

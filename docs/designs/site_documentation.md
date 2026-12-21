@@ -67,9 +67,9 @@ This proposal has a separate scope. Issue #7 and the worked-example issue #58 re
 
 ### Install the plugin
 
-- **Given:** A reader uses a supported desktop application or command-line application.
+- **Given:** A reader uses a supported application.
 - **When:** The reader opens `/install`.
-- **Then:** The published ChatGPT and Codex desktop link appears first, with its desktop-only limit.
+- **Then:** The first link opens the EGM plugin for ChatGPT (web or desktop) and Codex desktop.
 - **Then:** Separate sections explain Claude Cowork and the existing command-line install paths.
 - **Then:** The reader can continue to the first-project guide and inspect host-support limits.
 

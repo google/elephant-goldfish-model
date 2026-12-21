@@ -5,6 +5,9 @@ skills and reviewers. Update the rules here; link to them from human guides
 instead of maintaining separate summaries of their requirements.
 
 - [Execution instructions](execution_instructions.md)
+- [Cross-format resolver](formats/resolver.md)
+- [Classic format module](formats/classic.md)
+- [OpenSpec format module](formats/openspec.md)
 - [Feature specification standard](document_standards/feature-spec-standard.md)
 - [Heilmeier standard](document_standards/heilmeier-standard.md)
 - [Implementation readiness standard](document_standards/implementation-readiness-standard.md)

@@ -8,10 +8,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_test_and_harness_workflows_use_hash_locked_python_dependencies() -> None:
+def test_test_harness_and_release_workflows_use_hash_locked_python_dependencies() -> None:
   workflows = (
       ROOT / ".github/workflows/tests.yml",
       ROOT / ".github/workflows/harness-probes.yml",
+      ROOT / ".github/workflows/release.yml",
   )
   installs = []
   for workflow in workflows:
