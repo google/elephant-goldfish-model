@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "fast-check": "5.0.1",
     "puppeteer-core": "26.0.0",
     "typescript": "^6.0.3"
   }
