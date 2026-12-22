@@ -16,8 +16,8 @@ that each copy matches the table below.
 
 | Harness | Install |
 | --- | --- |
-| ChatGPT desktop | Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) (desktop-only listing); see [packaging](codex.md#test-a-local-package) for personal testing |
-| Codex desktop | Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) (desktop-only listing) |
+| ChatGPT (web or desktop) | Open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**. See [packaging](codex.md#test-a-local-package) for local testing. |
+| Codex desktop | Open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**. |
 | Antigravity CLI | `agy plugin install https://github.com/google/elephant-goldfish-model` |
 | Antigravity App | Run `/plugin` or see [installation instructions](#antigravity-app-and-antigravity-for-ides) |
 | Antigravity for IDEs | Run `/plugin` or see [installation instructions](#antigravity-app-and-antigravity-for-ides) |
@@ -134,6 +134,16 @@ files. Codex's `fork_context: false` and `fork_turns: "none"` isolate parent
 turns; they do not establish that project or user instructions are excluded.
 Keep stable workspace conventions in instruction files. State review
 assumptions that the Goldfish must challenge as explicit review criteria.
+
+## Question Gates
+
+Skills say "ask one question and wait for the answer". Where a harness has a
+structured question tool, the skill uses it; otherwise it asks in plain chat.
+Some harnesses run every tool call in one model response as a batch. On such
+a harness, a question tool called with other tools, or with more than one
+question (`len(questions) > 1`), may not pause for the user. Finish file reads
+and writes in an earlier step, then call the question tool alone with one
+question.
 
 ## Artifact Directory
 

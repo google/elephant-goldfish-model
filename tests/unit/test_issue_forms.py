@@ -33,7 +33,8 @@ DOCS_LINKING_TEMPLATES = (
     "ACCESSIBILITY.md",
     "docs/getting_started.md",
 )
-IGNORED_DIRS = {".git", ".astro", ".venv", "node_modules", "dist", "__pycache__"}
+IGNORED_DIRS = {
+    ".git", ".astro", ".claude", ".venv", "node_modules", "dist", "__pycache__"}
 
 
 def form(name: str) -> dict:

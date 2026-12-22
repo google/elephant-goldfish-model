@@ -54,8 +54,7 @@ The built-in draft and design-review workflow targets software. For other docume
 
 ## Who is it not for?
 
-- Review workflows require an application that can run isolated subagents. Cloud support remains partial. Check the [install guide](/install) for the current limits.
-- The ChatGPT and Codex desktop listing is desktop only.
+- Independent reviews need isolated reviewers. In ChatGPT on the web or desktop, you can also use `egm-in-chat` to review a document in the current conversation.
 - For small iterations, spec revisions, refactors, and bug fixes, use [Lite](/skills/egm-lite) (`/egm-lite`) instead of a full design review.
 
 ## How do I get AI to find the gaps in my plan?
@@ -74,7 +73,7 @@ EGM does that by starting fresh reviewers from zero. They report what is missing
 
 ## Is there a Claude Code plugin for reviewing plans and specs?
 
-EGM is an open-source plugin that runs in Claude Code. It also runs in ChatGPT and Codex desktop, Codex CLI, Claude Cowork, and Antigravity.
+Yes. EGM runs in Claude Code, Claude Cowork, ChatGPT, Codex desktop, Codex CLI, and Antigravity.
 
 Follow the [install guide](/install) for the commands, setup steps, and current application limits. Start a new session after installation, then review a plan or spec with `/egm-review` followed by the path to your document. You can also [view the source](https://github.com/google/elephant-goldfish-model).
 

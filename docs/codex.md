@@ -5,6 +5,26 @@ SPDX-License-Identifier: Apache-2.0
 
 # Codex integration
 
+## Choose or resume a workflow
+
+Start with `/egm` (or select **/egm** in the skill picker) to choose or resume
+the next workflow from the request and current artifacts. The router reads
+the selected skill from the same installation and preserves its approval gates.
+Check requirements for the active phase; supported intake or checklist work
+does not require tools needed only by a later independent review.
+
+Describe the task, or use an action such as `/egm draft` or `/egm review`.
+Explicitly named specialists take precedence; otherwise active workflow state
+owns its phase triggers before action arguments select another workflow.
+EGM uses relevant project context and adapts explanations to stated preferences
+and familiarity shown in the conversation. New users get a brief explanation;
+active work resumes without repeated onboarding. Guidance never changes gates.
+Existing specialist commands remain available.
+
+Command spelling and skill discovery depend on the host. Verify the installed
+entry point in a fresh session. If a required capability is absent, stop the
+affected phase, name what is missing, and preserve any completed artifacts.
+
 ## Check capabilities before starting
 
 The OpenAI archive contains `egm-in-chat` alongside the full EGM skills in one
@@ -20,15 +40,15 @@ or reviewer dispatch. Web and desktop labels do not establish capabilities.
 - Repository workflows additionally require access to the requested repository
   and command execution. Do not assume that installing the plugin grants either.
 
-If a required capability is absent, stop that full workflow before starting,
+If a required capability is absent, stop before starting the affected phase,
 name what is missing, and offer `egm-in-chat` if it is in the installed skill
 inventory. Continue with same-context document work only if the user chooses it.
-Repository-based installs that expose only the eight canonical skills must not
-claim the document skill is installed.
+Repository-based installs expose the nine shared skills. Check the inventory
+for `egm-in-chat` before offering it.
 
 ## Install and locate the plugin
 
-For the desktop app, install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357). This listing is desktop-only.
+For Codex desktop, open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
 
 For Codex CLI, install the whole plugin, including its personas and standards:
 
@@ -121,7 +141,7 @@ the plugin alone does not establish end-to-end workflow support.
 
 ## ChatGPT
 
-Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) in the ChatGPT desktop app. This listing is desktop-only; it does not establish support for cloud Work sessions.
+In ChatGPT on the web or desktop, open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
 
 ### Test a local package
 
@@ -132,19 +152,17 @@ Package the runtime files from the repository root:
 python3 scripts/pack_plugin.py --target openai --output /tmp/egm-chatgpt
 ```
 
-Use a fresh output directory. The candidate `egm-openai.zip` contains all nine
+Use a fresh output directory. The candidate `egm-openai.zip` contains all ten
 skills under the existing `egm` identity. Upload the same archive for private
 testing in ChatGPT web and desktop, then use **Try in chat** in clean threads.
-The published listing remains desktop-only until a revised release is approved
-and published; these source changes do not update it.
 Keep repository marketplace catalogs and development files outside this archive.
 The candidate omits the plugin-wide local-executor requirement: document work
 needs none, while full workflows check their requirements before starting.
 The portable manifest's OpenAI extension and Codex compatibility manifest
 retain matching listing metadata. The Claude build and repository-based coding
-harness installs have eight canonical skills, including engineering `egm-lite`.
-The OpenAI archive adds document-first `egm-in-chat` to those eight; both new
-workflows are part of the v0.2.0 candidate.
+harness installs have nine shared skills, including the `egm` router and
+engineering `egm-lite`. The OpenAI archive also includes document-first
+`egm-in-chat`. Engineering Lite and EGM in Chat are part of the v0.2.0 candidate.
 Keep `.claude-plugin/` outside the OpenAI archive: its agent adapters belong
 to the Claude Code integration. Public directory plugins cannot include hooks.
 

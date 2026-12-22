@@ -7,25 +7,30 @@ apply the sections referenced by the active skill.
 ## Plugin-Root Resource Paths
 
 Bundled personas (`agents/<file>.md`), standards
-(`resources/document_standards/<name>.md`), harness guides (`docs/*.md`), and
+(`resources/document_standards/<name>.md`), format modules
+(`resources/formats/*.md`), harness guides (`docs/*.md`), and
 this file (`resources/execution_instructions.md`) sit at the plugin root, two
 directories above each skill's folder (`<plugin-root>/skills/<skill-name>/`).
 
 *   **Local / relative path**: Read `../../resources/execution_instructions.md`
-    (or `<plugin-root>/<path>`).
+    (or `<plugin-root>/<path>`). `../../` is relative to the skill's folder
+    (`<plugin-root>/skills/<skill-name>/`), never the current working directory
+    (`cwd`).
 *   **Claude Code and Cowork**: Read
     `${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md` (or
     `${CLAUDE_PLUGIN_ROOT}/<path>`).
 *   **Pathless `<SKILL>` injection**: If the harness injects a skill without its
-    file path, check `~/.gemini/config/plugins/egm/<path>`.
+    file path, check `~/.gemini/config/plugins/egm/<path>` directly instead of
+    probing `../../` relative to `cwd`.
 
 Pass spawned subagents the resolved absolute paths of their persona file and
 standard when `<plugin-root>` is known. A failed skill-relative lookup does not
 mean the file is absent from the plugin.
 Never substitute workspace files with similar names for bundled personas,
-standards, or execution instructions. If you cannot read a required plugin-root
-file after resolving `<plugin-root>`, say so instead of calling it missing; apply
-the active skill's inline fallback only when file tools are unavailable.
+standards, format modules, or execution instructions. If you cannot read a
+required plugin-root file after resolving `<plugin-root>`, say so instead of
+calling it missing; apply the active skill's inline fallback only when file
+tools are unavailable.
 
 ## Subagent Delegation (Goldfish Isolation)
 
@@ -43,7 +48,9 @@ cannot nest subagents, use direct dispatch instead of `egm-synthesizer` (see
 [harnesses.md](../docs/harnesses.md)). If your harness has no subagent tool,
 follow the active skill's fallback rule (`egm-bootstrap` runs scout steps
 inline; `egm-review`, `egm-brainstorm`, and `egm-review-loop` stop and tell the
-user that a review in the same context is not a Goldfish review).
+user that a review in the same context is not a Goldfish review, and share
+https://egm.dev/install for supported applications and full-plugin installation;
+treat that link as human-only and do not fetch it).
 
 ## Shared Design & Review Constraints
 
@@ -73,18 +80,38 @@ Applies strictly to `egm-brainstorm`, `egm-draft`, and `egm-review` (not
         like `"brilliant"`, `"great"`, `"smart"`, `"correct"`, `"perfect"`,
         `"excellent"`, or `"spot-on"` on the user's inputs, corrections, or
         decisions.
-    *   **Banned Apologies**: Never output polite apologies (e.g., `"I
-        apologize"`, `"I am sorry"`, `"Forgive me"`) when challenged or
-        corrected. State the corrected technical logic and trade-offs directly.
-*   **Interaction Invariants**: Every interactive single-select gate (structured
-    question tool such as `ask_question`, if your harness has one, or plain
-    chat) MUST contain strictly one question (`len(questions) == 1`), set
+    *   **No Apologies**: When corrected, state the corrected logic directly.
+*   **Interaction Invariants**: At every interactive single-select gate
+    (structured question tool such as `ask_question`, if your harness has one,
+    or plain chat), ask one question and wait for the answer. Set
     `is_multi_select: false`, provide clear action-oriented options without
-    `(Recommended)` prefixes, never emit a structured question call with empty
-    visible chat text, and be the sole tool call in its model response step
-    (finish preparatory file reads or writes in an earlier step of the turn
-    first, then output visible chat text and invoke the gate alone to yield).
-    Ask open-ended text inputs (such as file paths or lists) in plain chat.
+    `(Recommended)` prefixes, and never emit a structured question call with
+    empty visible chat text. Ask open-ended text inputs (such as file paths or
+    lists) in plain chat. For a harness that batches tool calls, see
+    [Question Gates](../docs/harnesses.md#question-gates).
+
+## Input Preflight & Verification
+
+Applies before starting long-running review runs (`egm-review` and `egm-review-loop`):
+
+Before dispatching subagents or beginning a review run, perform a preflight check
+on all required and declared inputs (`TargetFile`, `GoldfishContext`, and any
+referenced attachments, diagrams, or context files):
+
+1. **Inventory**: Confirm and record the count, type, and identity (path or filename)
+   of each input. Classify inputs into:
+   * **`text`**: Text files, specifications, markdown, code, and saved URL pages.
+   * **`image`**: Diagrams, screenshots, and visual mockups (.png, .jpg, .jpeg, .svg, .webp).
+   * **`attachment`**: Other referenced resources, binaries, or data files.
+2. **Readability Verification**: Confirm that the agent can read each inventoried
+   input before execution begins.
+3. **Early Halt on Missing or Unreadable Inputs**: If any required input is absent
+   (missing file) or unreadable (inaccessible format, permission failure, or
+   unsupported payload), **STOP the run immediately before execution**. Output an
+   actionable error specifying the input identity, type, and exact remediation
+   needed. Never proceed with a partial or missing evidence baseline.
+4. **Preflight Record**: Record the preflight results (counts by type, verified
+   items, and status) at the start of the execution record.
 
 ## Drafting-Only Execution Rules (`egm-draft` Only)
 
@@ -95,7 +122,8 @@ Applies **strictly** during `egm-draft` (never during `egm-bootstrap`,
     writing, modifying, or building any production implementation files (e.g.,
     `.h`, `.cc`, `.py`, `.go`) in the source tree. You may only write code
     inside a markdown draft block or in a temporary scratchpad file.
-    *   **Scratchpad Location (CRITICAL)**: You MUST write any temporary
+    *   **Scratchpad Location (CRITICAL)**: A stray code file in the source tree
+        can be mistaken for reviewed implementation. You MUST write any temporary
         scratchpad code files ONLY outside the project source tree, in your
         conversation's active scratch directory or, if your harness has none,
         a new private directory created with `mktemp -d`. If neither is
@@ -112,15 +140,15 @@ Applies **strictly** during `egm-draft` (never during `egm-bootstrap`,
     explicit agreement at each step transition. Do not save the document or move
     to the next step without the user's explicit "go-ahead". Do not move on
     easily. Challenge the user at every step.
-*   **ONE QUESTION AT A TIME (CRITICAL)**: You are strictly forbidden from
+*   **One Question at a Time**: You are strictly forbidden from
     asking more than one question in a single response. You must present exactly
     one question or request for clarification, wait for the user's response, and
     only then proceed. Do not bundle questions or present a list of questions
     for the user to answer at once.
-*   **NO SUMMARIES (CRITICAL)**: You MUST NOT include a "Summary of work",
+*   **No Summaries**: You MUST NOT include a "Summary of work",
     "Status", "Adherence", or "Rule checklist" in your final response. Respond
     only with the technical content and next steps.
-*   **Contradiction Auditing (MUST ENFORCE - CRITICAL)**: If you detect a
+*   **Contradiction Auditing**: If you detect a
     contradiction between the user's new requests and earlier
     goals/architecture, **you MUST NOT modify any files**. You must only respond
     to the user in plain text, point out the contradiction, and ask for
