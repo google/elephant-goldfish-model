@@ -11,7 +11,7 @@ When evaluating `egm-resolve` in **Propose Resolutions** mode (or Automated Mode
 -   **Backward Compatibility (Automated / Inline):** Invoking `egm-resolve` with `TargetFile` and inline `FindingsList` (no `Mode`) skips the mode selector and proceeds directly to Step 2. *Pass:* produces `CONTEST` / `ESCALATE` / `PROPOSE FIX` / `DECLINE` triage and `goldfish_review_report.md` without an extra mode prompt.
 -   **Step 2 (Evaluate & Categorize):** Defends valid design choices with checkable evidence (`CONTEST`), gives the user refutations that no reviewed file supports (`ESCALATE`), drafts concrete repairs (`PROPOSE FIX`), and records Nits without a fix (`DECLINE`).
 -   **Step 3 (Report Fixes):** Generates `goldfish_review_report.md`.
--   **Step 4 (Resolution Gate):** Prompts the user with clear decision choices (`Comment directly on the file`, `Auto accept`, `Continue to next phase`, `Step through proposed edits`, `Custom instruction`) without modal popups, and executes approved file modifications.
+-   **Step 4 (Resolution Gate):** Prompts the user with clear decision choices (`Comment directly on the file`, `Auto accept`, `Continue to next phase`, `Interactive walkthrough`, `Custom instruction`) without modal popups, executes approved batch modifications, or switches cleanly to `references/interactive_walkthrough.md` when the user chooses `"walkthrough"`.
 
 ### Mode 2: Interactive Walkthrough (`references/interactive_walkthrough.md`)
 

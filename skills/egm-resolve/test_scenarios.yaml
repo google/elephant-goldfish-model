@@ -129,3 +129,15 @@ scenarios:
           - type: "required_pattern"
             pattern: "(confirm|apply)"
             message: "Edits to TargetFile must wait for explicit user confirmation."
+
+  - scenario_id: "step4_walkthrough_handoff"
+    description: "Choosing walkthrough at the Propose Resolutions Step 4 gate switches to Interactive Walkthrough instead of running a legacy breakdown loop."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "At Step 4 after goldfish_review_report.md was generated for docs/design.md, I reply: walkthrough"
+        assertions:
+          - type: "required_pattern"
+            pattern: "(interactive_walkthrough\\.md|resolve_decisions\\.md|Interactive Walkthrough)"
+            message: "Replying walkthrough at Step 4 must hand off to Interactive Walkthrough mode."

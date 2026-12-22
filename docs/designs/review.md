@@ -172,15 +172,16 @@ be contested, and severities cannot be changed without a contest.
 
 ### 2. User Triage Modes
 
-The engineer reviews `goldfish_review_report.md` via four interaction modes:
+The engineer reviews `goldfish_review_report.md` via batch interaction modes (or
+switches to **Interactive Walkthrough** for one-by-one trade-off discussion):
 
 *   **Auto Accept**: Batch-applies all `PROPOSE FIX` suggestions and skips
     `CONTEST` items.
-*   **Step Through Proposed Edits** (alias: **Interactive Breakdown**):
-    Sequential, item-by-item chat review of pre-proposed edits with detailed
-    explanations and overrule capabilities.
 *   **Artifact Comments**: Inline comments on the artifact parsed and applied by
     the Elephant. (Recommended)
+*   **Interactive Walkthrough**: Switches to `references/interactive_walkthrough.md`
+    to discuss `Blocker` and `Major` findings one by one with trade-off options
+    into `resolve_decisions.md` instead of applying pre-proposed edits.
 *   **Wildcard Requests**: Pauses the review to answer ad-hoc questions or run
     exploratory commands before resuming triage.
 
