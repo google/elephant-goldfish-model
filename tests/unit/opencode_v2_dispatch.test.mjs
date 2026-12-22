@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import guard from "../../adapters/opencode/plugin/index.ts"
@@ -218,6 +218,17 @@ test("a retry of the same reviewer for a different target does not clear an inco
   await assert.rejects(guard.write("write"), /reviewer is incomplete/)
   // Retrying the same target clears it.
   await guard.start("x2", reads(standard))
+  await guard.finish("x2")
+  await guard.write("write")
+})
+
+test("a retry that spells the same file differently still clears an incomplete review", async () => {
+  const guard = await fixture(undefined, process.cwd(), "Review complete", undefined, [standard])
+  const reads = (path) => `EGM required reads:\n- ${path}`
+  await guard.start("x", reads(standard))
+  await guard.finish("x", "failed")
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
+  await guard.start("x2", reads(`${dirname(standard)}/./${basename(standard)}`))
   await guard.finish("x2")
   await guard.write("write")
 })

@@ -153,7 +153,8 @@ export default {
 
     // Dispatches that passed the checks in execute.before (sessionID -> tool call ID -> reviewer);
     // the permission hook allows only these.
-    // `target` identifies what the dispatch reviews: its declared required reads, sorted.
+    // `target` identifies what the dispatch reviews: its declared required reads, resolved and sorted,
+    // so an equivalent spelling of the same file (`./`, `..`, a symlink alias) still counts as a retry.
     type Dispatch = { agent: string; target: string; state: "running" | "incomplete" }
     const live = new Map<string, Map<string, Dispatch>>()
     const open = new Map<string, Set<Dispatch>>()
@@ -287,7 +288,7 @@ export default {
       if (!live.has(event.sessionID)) live.set(event.sessionID, new Map())
       if (!open.has(event.sessionID)) open.set(event.sessionID, new Set())
       const pending = open.get(event.sessionID)!
-      const dispatch: Dispatch = { agent: event.input.agent, target: JSON.stringify([...reads].sort()), state: "running" }
+      const dispatch: Dispatch = { agent: event.input.agent, target: JSON.stringify([...new Set(reads.map((path) => real(path) ?? resolvePath(path)))].sort()), state: "running" }
       pending.add(dispatch)
       try {
         // Fail before the reviewer runs rather than report an incomplete review afterwards.
