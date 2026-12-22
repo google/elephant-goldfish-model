@@ -137,8 +137,8 @@ def test_symmetric_format_delegation_contract() -> None:
       encoding="utf-8"
   )
   for expected in (
-      ">=1.2.0, <2.0.0",
-      "@fission-ai/openspec@^1.2.0",
+      ">=1.2.0, <3.0.0",
+      "@fission-ai/openspec@^2.0.0",
       "OPENSPEC_TELEMETRY=0",
       "NO_COLOR=1",
       "CI=1",
@@ -151,6 +151,12 @@ def test_symmetric_format_delegation_contract() -> None:
       "`progress.total == 0`",
       "halt unconditionally",
       "never** during read-only `/egm-review`",
+      "`presets:`",
+      "`preset:`",
+      "`store:`",
+      "`root.source`",
+      "`operationGuidance`",
+      "`lifecycle`",
       "non-relative `PATH` entries",
       "`realpath`",
       "verified absolute executable path",
@@ -161,6 +167,9 @@ def test_symmetric_format_delegation_contract() -> None:
       "openspec/schemas/**",
   ):
     assert expected in openspec_text, f"openspec.md missing {expected!r}"
+  assert "<2.0.0" not in openspec_text and "< 2.0.0" not in openspec_text, (
+      "openspec.md must not retain the old < 2.0.0 CLI cap"
+  )
   assert re.search(
       r"do \*\*not\*\*[\s\S]{0,40}require a classic `Target Scope & File Boundary`",
       openspec_text,
@@ -181,9 +190,9 @@ def test_symmetric_format_delegation_contract() -> None:
       "openspec.md must not reference unbundled workspace-relative .windsurf/rules/egm.md"
   )
   assert re.search(
-      r"npm install -g @fission-ai/openspec(?!@\^1\.2\.0\b)", openspec_text
+      r"npm install -g @fission-ai/openspec(?!@\^2\.0\.0\b)", openspec_text
   ) is None, (
-      "openspec.md must pin every install hint to @fission-ai/openspec@^1.2.0 in v1"
+      "openspec.md must pin every install hint to @fission-ai/openspec@^2.0.0"
   )
   wired_found = {
       skill_path.parent.name
