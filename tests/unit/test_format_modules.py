@@ -46,6 +46,7 @@ FORMAT_DESCRIPTORS = (
 # Skills wired to resources/formats/resolver.md; each stacked skill-wiring PR
 # adds its skill name here so dropped or misspelled links never silently skip.
 WIRED_SKILLS: frozenset[str] = frozenset({
+    "egm-draft",
     "egm-drift-report",
     "egm-resolve",
     "egm-review",
