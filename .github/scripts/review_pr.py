@@ -31,6 +31,7 @@ import http.client
 import json
 import os
 import pathlib
+import posixpath
 import re
 import secrets
 import sys
@@ -893,6 +894,23 @@ def _format_fallback_bullet(
   return f"- {anchor}{indented}"
 
 
+def _canonical_repo_path(path: str, changed_paths: set[str] | None = None) -> str:
+  """Maps a model-written path to the repository-relative form GitHub uses."""
+  cleaned = path.strip()
+  if not cleaned:
+    return ""
+  # normpath drops "./" and "x/./y"; lstrip("./") would also eat ".github/".
+  cleaned = posixpath.normpath(cleaned)
+  if cleaned == ".":
+    return ""
+  if changed_paths and cleaned not in changed_paths:
+    # Unified diffs label files "a/<path>" and "b/<path>".
+    for prefix in ("a/", "b/"):
+      if cleaned.startswith(prefix) and cleaned[len(prefix):] in changed_paths:
+        return cleaned[len(prefix):]
+  return cleaned
+
+
 def build_review_payload(
     head_sha: str,
     findings: Sequence[Mapping[str, Any]],
@@ -910,8 +928,12 @@ def build_review_payload(
     severity = str(item.get("severity", "")).strip().lower()
     if severity not in ("blocker", "major", "high", "critical"):
       continue
-    path = str(item.get("path", "")).strip()
+    path = _canonical_repo_path(str(item.get("path", "")), changed_paths)
     if changed_paths is not None and path and path not in changed_paths:
+      sys.stderr.write(
+          f"Warning: dropped {item.get('severity')} finding on {path}:"
+          f"{item.get('line')} because the file is not in this PR\n"
+      )
       continue
     line_num = _coerce_positive_line(item.get("line"))
     comment_body = format_inline_comment_body(item)
