@@ -17,3 +17,7 @@ When evaluating or exploring `egm-review` interactively in chat, verify:
     and Detailed Implementation Plan.
 -   **Step 5 (Initial Strategic Review):** Spawns `egm-zoom-out` and `egm-inventive-catalyst` in parallel to audit altitude and false architectural compromises.
 -   **Subflows:** Properly delegates Initial Strategic Review, Comprehension, Critic Review, Intermediate Zoom Out, and Readiness Test.
+-   **Manual-update pause:** At Stage 5, after "I will update doc first",
+    the agent tells the user they can start the `egm-resolve` skill on
+    `zoom_out_report.md` and choose "interactive breakdown" to resolve
+    findings item by item cooperatively with the agent.
