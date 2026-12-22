@@ -48,7 +48,7 @@ for `egm-in-chat` before offering it.
 
 ## Install and locate the plugin
 
-For the desktop app, install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357). This listing is desktop-only.
+For Codex desktop, open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
 
 For Codex CLI, install the whole plugin, including its personas and standards:
 
@@ -74,7 +74,10 @@ folder. Resolve a relative path against the working directory. If a path from
 `AGENTS.md` resolves outside the working directory, after following symbolic
 links, ask the user to confirm it before creating the folder or writing there.
 If they decline or no one can confirm, use the working directory and say why.
-Create the folder if it does not exist.
+Create the folder if it does not exist. Never place scratch briefs, drafts, or
+reports inside `openspec/`; if the working directory or a configured override
+resolves inside `openspec/`, stop and ask the user for an output directory
+outside `openspec/`.
 
 In ChatGPT Work, a skill may be exposed through a cloud resource identifier
 while supporting files live in the installed local bundle. Use the installed
@@ -141,7 +144,7 @@ the plugin alone does not establish end-to-end workflow support.
 
 ## ChatGPT
 
-Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) in the ChatGPT desktop app. This listing is desktop-only; it does not establish support for cloud Work sessions.
+In ChatGPT on the web or desktop, open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
 
 ### Test a local package
 
@@ -155,8 +158,6 @@ python3 scripts/pack_plugin.py --target openai --output /tmp/egm-chatgpt
 Use a fresh output directory. The candidate `egm-openai.zip` contains all ten
 skills under the existing `egm` identity. Upload the same archive for private
 testing in ChatGPT web and desktop, then use **Try in chat** in clean threads.
-The published listing remains desktop-only until a revised release is approved
-and published; these source changes do not update it.
 Keep repository marketplace catalogs and development files outside this archive.
 The candidate omits the plugin-wide local-executor requirement: document work
 needs none, while full workflows check their requirements before starting.

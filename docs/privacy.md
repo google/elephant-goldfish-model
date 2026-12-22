@@ -12,10 +12,10 @@ The host assistant reads the project files, design documents, prompts, and revie
 context supplied for the selected task. Those inputs can contain personal or
 confidential information. Provide only the files needed for the review.
 
-EGM writes briefs, design documents, README files, and review reports to the user's
-workspace or the host's artifact storage. Outputs can repeat information from
-the inputs. Local files persist until the user deletes them; EGM does not apply
-an automatic retention period.
+EGM writes briefs, design documents, OpenSpec Change bundles (when selected),
+README files, and review reports to the user's workspace or the host's artifact
+storage. Outputs can repeat information from the inputs. Local files persist
+until the user deletes them; EGM does not apply an automatic retention period.
 
 ## Processing and external services
 
@@ -27,15 +27,30 @@ backup, or model-provider retention.
 Bootstrap can run local discovery commands and writes formatted Markdown
 directly. It records project verification commands for the reader. The skill
 instructs agents to leave project formatters, scripts, and tests unexecuted.
+
+When OpenSpec Change mode (`resources/formats/openspec.md`) is selected or
+auto-detected, the parent session invokes the user's installed `openspec` CLI
+from `PATH` (verified outside the repository root) for scaffolding, template
+lookup, and validation. Every `openspec` invocation sets `OPENSPEC_TELEMETRY=0`
+(disabling OpenSpec's documented telemetry), `NO_COLOR=1` (plain output
+formatting), and `CI=1` (suppressing interactive prompts). EGM relies on
+OpenSpec's documented `OPENSPEC_TELEMETRY=0` flag rather than sandboxing
+third-party CLI network calls itself. `classic` mode and `/egm-drift-report`
+never invoke `openspec`.
+
 Tool permissions remain under the host's control. EGM's runtime declares no MCP
 server and installs no permission-approval hook.
 
 ## Development tools
 
-The source repository also contains opt-in integration tests. When explicitly
-enabled, they invoke host CLIs and inspect transcripts produced by their own test
-sessions to verify reviewer isolation. They are excluded from runtime release
-packages. Website and development tooling are also excluded.
+The source repository also contains opt-in integration tests and fixture checks.
+During `pytest tests/unit`, the OpenSpec fixture tests run automatically
+whenever a supported `openspec` binary (`>= 1.2.0, < 2.0.0`) is available on
+`PATH` (and fail if absent when `EGM_REQUIRE_OPENSPEC_CLI=1`). Opt-in
+integration tests invoke host or format CLIs when explicitly enabled and inspect
+outputs produced by their own test sessions to verify reviewer isolation and
+fixture compatibility. They are excluded from runtime release packages. Website
+and development tooling are also excluded.
 
 ## Questions
 

@@ -3,9 +3,9 @@ title: Install EGM
 description: Choose your AI application and install the plugin.
 ---
 
-## ChatGPT and Codex desktop
+## ChatGPT (web or desktop) and Codex desktop
 
-Open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) in ChatGPT or Codex desktop. Select **Install**. This listing is desktop only.
+Open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
 
 ## Claude Cowork
 

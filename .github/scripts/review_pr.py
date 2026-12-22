@@ -148,6 +148,7 @@ MAX_PARITY_CHECK_FILES = 500
 MAX_INVENTORY_PROMPT_PATHS = 250
 INVENTORY_SKIP_DIRS: frozenset[str] = frozenset({
     ".git",
+    ".claude",
     "__pycache__",
     ".pytest_cache",
     ".venv",

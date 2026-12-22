@@ -37,9 +37,9 @@ An automated pull request review later found that a chart had lost its standard 
 
 Choose your coding agent. Install the complete plugin so its skills can read the reviewer prompts and document standards. This quickstart covers the common hosts. The [install guide](docs/harnesses.md#install) lists every host, its full commands, and its known limits.
 
-### ChatGPT and Codex desktop
+### ChatGPT (web or desktop) and Codex desktop
 
-Open the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) in the desktop app and install it. This listing is desktop-only. For Codex CLI, use the commands below.
+Open the [EGM plugin page](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) and select **Install**.
 
 ### Antigravity CLI
 
@@ -141,6 +141,8 @@ See the [workflow guide](docs/getting_started.md) for the full process, includin
 
 Goldfish reviews require fresh subagent contexts. If your agent cannot create them, EGM stops the review. A review does not replace tests or human judgment. See [supported environments and verification limits](docs/harnesses.md#support-status--contributing-other-harnesses).
 
+By default, EGM works on single-file Markdown design documents under `docs/designs/` (`classic` mode, zero external CLI required). Repositories using OpenSpec can optionally use the same skills in place on OpenSpec Change bundles (`openspec/changes/<slug>/`, `lite` or `full`) when `@fission-ai/openspec` (`>= 1.2.0, < 2.0.0`) is installed on `PATH`; see the [format resolver](resources/formats/resolver.md).
+
 ## Choose a skill
 
 Start with `/egm` to select or resume the next workflow. You can also name an action or invoke a specialist directly. You do not have to follow the full sequence.
@@ -162,7 +164,8 @@ Start with `/egm` to select or resume the next workflow. You can also name an ac
 
 ## Learn more
 
-- [Getting started](docs/getting_started.md): the workflow and project layout.
+- [Getting started](docs/getting_started.md): the workflow and project layout (classic and optional OpenSpec Change mode).
+- [Format resolver](resources/formats/resolver.md): how EGM selects `classic` vs. OpenSpec Change bundles.
 - [Setup](docs/harnesses.md): installation, agent capabilities, and known limits.
 - [Architecture](https://github.com/google/elephant-goldfish-model/blob/main/docs/designs/architecture.md): how skills and reviewers fit together.
 - [Testing](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md): checks, execution records, and verification limits.

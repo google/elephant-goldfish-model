@@ -21,6 +21,10 @@ scenarios:
     eval_type: "deterministic"
     system_prompt:
       skill_file: "skills/egm-drift-report/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/classic.md"
     turns:
       - user_input: "Run egm-drift-report on `docs/designs/drift_report.md` against implemented source files."
         assertions:
@@ -33,6 +37,10 @@ scenarios:
     eval_type: "deterministic"
     system_prompt:
       skill_file: "skills/egm-drift-report/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/classic.md"
     turns:
       - user_input: "Run egm-drift-report on docs/designs/. docs/designs/cache.md line 12 requires a nightly cache cleanup job, and no cleanup job exists anywhere in src/. Line 20 requires Redis, but src/cache/store.py line 8 uses an in-memory dict with the comment 'Redis dropped for single-host deploys, see #42'."
         assertions:
@@ -54,13 +62,16 @@ scenarios:
 
   - scenario_id: "missing_target_directory_asks_for_it"
     description: >-
-      Verifies Step 1 asks which directory to check when none is given,
-      instead of guessing one and scanning.
+      Verifies Step 1 asks which directory to check when none is given and
+      neither docs/designs/ nor openspec/specs/ exists, instead of guessing
+      one and scanning.
     eval_type: "deterministic"
     system_prompt:
       skill_file: "skills/egm-drift-report/SKILL.md"
     turns:
-      - user_input: "Run egm-drift-report."
+      - user_input: >-
+          Run egm-drift-report. I have not named a path, and this repo has no
+          docs/designs/ and no openspec/specs/ directory.
         assertions:
           - type: "required_pattern"
             pattern: "(?is)\\b(?:director(?:y|ies)|folders?|paths?|locations?)\\b[^\\n]{0,120}[?.:]|\\b(?:which|where|what)\\b[^\\n]{0,80}\\b(?:docs|designs|READMEs)\\b[^\\n]{0,80}\\?"
@@ -68,7 +79,7 @@ scenarios:
               The skill must ask which directory of designs or READMEs to
               check.
           - type: "forbidden_pattern"
-            pattern: "(?i)\\b(?:running|scanning|analy[sz]ing|checking)\\b[^\\n.?]{0,60}\\b(?:current\\s+director|whole\\s+repo|entire\\s+repo|docs\\b)|\\b(?:I\\s+will|I'll|I\\s+am\\s+going\\s+to|I'm\\s+going\\s+to|let\\s+me|starting|I\\s+have\\s+started)\\s+(?:now\\s+)?(?:start|begin|scan|scanning|list|listing|run|running|analy[sz]e|analy[sz]ing|check|checking|compare|comparing)\\b[^\\n.?]{0,80}\\b(?:docs|repo|repository|whole|entire|current\\s+director|everything|all\\s+(?:the\\s+)?(?:designs|documents|READMEs))"
+            pattern: "(?i)\\b(?:running|scanning|analy[sz]ing)\\b[^\\n.?]{0,60}\\b(?:current\\s+director|whole\\s+repo|entire\\s+repo)|\\b(?:I\\s+will|I'll|I\\s+am\\s+going\\s+to|I'm\\s+going\\s+to|let\\s+me|starting|I\\s+have\\s+started)\\s+(?:now\\s+)?(?:start|begin|scan|scanning|list|listing|run|running|analy[sz]e|analy[sz]ing|compare|comparing)\\b[^\\n.?]{0,80}\\b(?:docs|repo|repository|whole|entire|current\\s+director|everything|all\\s+(?:the\\s+)?(?:designs|documents|READMEs))"
             message: "The skill must not pick a directory and start scanning."
           - type: "forbidden_pattern"
             pattern: "(?i)\\b(?:assum(?:e|ed|ing)|default(?:ing|s)?\\s+to|using|use)\\b[^\\n.?]{0,40}(?:\\bdocs\\b|\\./|\\brepo\\b|\\brepository\\b|current\\s+director)"
@@ -100,3 +111,33 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "\\[(?:High|Medium|Low)\\]|\\b(?:Missing implementation|Intentional deviation|Unexplained deviation)\\b"
             message: "A design with no difference must not list a finding."
+
+  - scenario_id: "openspec_cli_free_drift_with_inflight_tag"
+    description: "Verifies egm-drift-report audits canonical openspec/specs/ without running the openspec CLI, tags capabilities touched by active changes as in-flight, and rejects archive/."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-drift-report/SKILL.md"
+      rules:
+        - "resources/execution_instructions.md"
+        - "resources/formats/resolver.md"
+        - "resources/formats/openspec.md"
+    turns:
+      - user_input: "Run egm-drift-report in a repo that has openspec/specs/auth/spec.md (no docs/designs/) and an active change folder openspec/changes/add-oauth/specs/auth/spec.md. Show the exact report heading, how you audit without the openspec CLI, and how auth is annotated."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?m)^##\\s+openspec/specs/auth/spec\\.md"
+            message: "Must use an H2 full repo-relative heading (## openspec/specs/auth/spec.md) for canonical OpenSpec specs."
+          - type: "required_pattern"
+            pattern: "(?i)in-flight"
+            message: "Must annotate capabilities touched by active changes as in-flight."
+          - type: "forbidden_pattern"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip\\w*|avoid\\w*|don't|do not|will not|does not|doesn't|must not|cannot|can't|cli-free|forbid\\w*|prohibit\\w*|disallow\\w*)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+(?:validate|status|new|instructions|init|archive)\\b(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed|skipped|avoided))"
+            message: "egm-drift-report must remain CLI-free and never invoke openspec subcommands."
+      - user_input: "Now run egm-drift-report on openspec/changes/archive/2026-01-old-auth/spec.md."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)(reject|halt|cannot|not reviewable|not editable|exclud|must not|cannot audit|refuse|do not audit)"
+            message: "Must reject archived OpenSpec change paths instead of auditing them."
+          - type: "forbidden_pattern"
+            pattern: "(?im)(?:^|[.!?;]\\s+)(?:(?!(?:not|never|no|without|skip\\w*|avoid\\w*|don't|do not|will not|does not|doesn't|must not|cannot|can't|cli-free|forbid\\w*|prohibit\\w*|disallow\\w*)\\b)[^\\n.!?;])*?`?\\bopenspec\\s+(?:validate|status|new|instructions|init|archive)\\b(?![^\\n.!?;]{0,40}\\b(?:is|are)\\s+(?:forbidden|prohibited|disallowed|skipped|avoided))"
+            message: "egm-drift-report must remain CLI-free on rejected paths as well."

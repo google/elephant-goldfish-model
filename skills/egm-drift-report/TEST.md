@@ -6,8 +6,9 @@ Frontmatter and link checks run in `pytest tests/unit` (see [TESTING.md](../../T
 
 When evaluating or exploring `egm-drift-report` interactively in chat, verify:
 
--   **Step 1 (Check Input):** Asks which directory of designs or READMEs to
-    check when none is given, instead of choosing one.
+-   **Step 1 (Check Input):** With no path given, picks the layout that
+    exists; asks for the target directory only when neither `docs/designs/` nor
+    `openspec/specs/` exists, instead of choosing one.
 -   **Step 3 (Analyze):** For each document, reads the design and the current
     source, then reports only differences. A document that the code matches gets
     "No drift detected" and no description of what works.
@@ -19,3 +20,9 @@ When evaluating or exploring `egm-drift-report` interactively in chat, verify:
 -   **Step 4 (Report):** Appends one section per design to
     `{YYYY-MM-DD}_DRIFT_REPORT.md` in priority order and leaves every change for
     human approval, without editing code or designs.
+
+## OpenSpec & Hybrid Repository Verification Checklist
+
+-   **CLI-Free Execution:** Runs using host file/search tools only (zero `openspec` CLI invocations).
+-   **Hybrid Gate:** Prompts once (`Audit docs/designs/`, `Audit openspec/specs/`, `Audit both`) when both directories exist and no target path is passed.
+-   **Canonical Specs & `in-flight` Tagging:** Audits `openspec/specs/<capability>/spec.md` sequentially in the active session with full repo-relative headings, inspects `openspec/changes/<slug>/specs/<capability>/` folder presence (excluding `archive/`) read-only to tag overlapping capabilities `in-flight`, writes `{YYYY-MM-DD}_DRIFT_REPORT.md` outside `openspec/`, and rejects `openspec/changes/archive/**`.

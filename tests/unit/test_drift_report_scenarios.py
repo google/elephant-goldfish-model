@@ -16,6 +16,10 @@ SAMPLES = {
             "Please give me the path.",
             "Please specify the target directory.",
             "Which design docs should I check, and where do they live?",
+            "I looked for docs/designs/ and openspec/specs/ and found neither. "
+            "Which directory should I audit?",
+            "Let me check for docs/designs/ and openspec/specs/. Neither "
+            "exists, so please give me the target directory.",
         ),
         (
             "I'll start scanning docs/designs for drift now.",
