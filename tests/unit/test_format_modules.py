@@ -38,7 +38,11 @@ FORMAT_DESCRIPTORS = (
 
 # Skills wired to resources/formats/resolver.md; each stacked skill-wiring PR
 # adds its skill name here so dropped or misspelled links never silently skip.
-WIRED_SKILLS: frozenset[str] = frozenset()
+WIRED_SKILLS: frozenset[str] = frozenset({
+    "egm-resolve",
+    "egm-review",
+    "egm-review-loop",
+})
 
 
 def test_resolver_lists_classic_first_and_enforces_builtin_trust_boundary() -> None:
@@ -233,6 +237,14 @@ def test_symmetric_format_delegation_contract() -> None:
       assert "ActiveFormatModule" in text
       assert "re-read" in text.lower(), (
           "egm-draft/SKILL.md must re-read the active Format Module across drafting turns"
+      )
+    if skill == "egm-review":
+      assert "Intent Check" in text and "What this proposes" in text, (
+          "egm-review/SKILL.md must carry Stage 6's Intent Check paraphrase into consolidated_review_report.md"
+      )
+    if skill == "egm-resolve":
+      assert "**Active Scope Files:**" in text and "repeat `Location` / `Change`" in text, (
+          "egm-resolve/SKILL.md must format multi-file scope lists cleanly and support multi-file edits"
       )
 
 
