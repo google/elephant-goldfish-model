@@ -12,6 +12,7 @@ def test_test_harness_and_release_workflows_use_hash_locked_python_dependencies(
   workflows = (
       ROOT / ".github/workflows/tests.yml",
       ROOT / ".github/workflows/harness-probes.yml",
+      ROOT / ".github/workflows/openspec-fixtures.yml",
       ROOT / ".github/workflows/release.yml",
   )
   installs = []
