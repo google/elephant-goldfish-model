@@ -45,11 +45,11 @@ dependencies. They validate YAML frontmatter schemas and relative link
 integrity, the portable plugin manifest, shared metadata consistency, and
 marketplace/component paths.
 
-The read-hook tests require a POSIX `sh`, and the workflow-gate tests require
-`bash` on `PATH` to execute the workflow's actual shell step. On Windows, use
-Git for Windows and run the tests from Git Bash, or prepend its `bin` directory
-(containing `sh.exe` and `bash.exe`) to `PATH` in the current PowerShell
-session so it takes precedence over the `WindowsApps\bash.EXE` WSL relay. The
+The workflow-gate tests require `bash` on `PATH` to execute the workflow's
+actual shell step. On Windows, use Git for Windows and run the tests from Git
+Bash, or prepend its `bin` directory (containing `bash.exe`) to `PATH` in the
+current PowerShell session so it takes precedence over the
+`WindowsApps\bash.EXE` WSL relay. The
 symlink tests (`test_packaging.py`, `test_opencode_adapter.py`, and
 `test_pr_triage_review.py`) also require Windows Developer Mode or symlink
 creation privileges. Create
@@ -59,6 +59,12 @@ in Git Bash. Install the test dependencies as described above.
 Shell scripts use LF line endings through `.gitattributes`, including when
 Git's `core.autocrlf` is enabled. CI runs this offline suite on Ubuntu and
 Windows; this does not establish native host workflow support.
+
+The site-page tests (`tests/unit/test_site_skill_pages.py`) compare each
+website skill page in `docs/site/skills/` with its skill: the page must link
+to the skill, invoke it in the example, and name the skill's documented
+output file names. They fail when a `SKILL.md` changes a name without the
+page following.
 
 The `CI` check waits for both unit jobs and fails if validation fails, is
 cancelled, or is skipped. Workflows that include site validation must list it
@@ -75,6 +81,7 @@ pytest tests/unit -v
 # Run a specific unit test module
 pytest tests/unit/test_frontmatter.py -v
 pytest tests/unit/test_link_integrity.py -v
+pytest tests/unit/test_site_skill_pages.py -v
 ```
 
 ---

@@ -7,25 +7,30 @@ apply the sections referenced by the active skill.
 ## Plugin-Root Resource Paths
 
 Bundled personas (`agents/<file>.md`), standards
-(`resources/document_standards/<name>.md`), harness guides (`docs/*.md`), and
+(`resources/document_standards/<name>.md`), format modules
+(`resources/formats/*.md`), harness guides (`docs/*.md`), and
 this file (`resources/execution_instructions.md`) sit at the plugin root, two
 directories above each skill's folder (`<plugin-root>/skills/<skill-name>/`).
 
 *   **Local / relative path**: Read `../../resources/execution_instructions.md`
-    (or `<plugin-root>/<path>`).
+    (or `<plugin-root>/<path>`). `../../` is relative to the skill's folder
+    (`<plugin-root>/skills/<skill-name>/`), never the current working directory
+    (`cwd`).
 *   **Claude Code and Cowork**: Read
     `${CLAUDE_PLUGIN_ROOT}/resources/execution_instructions.md` (or
     `${CLAUDE_PLUGIN_ROOT}/<path>`).
 *   **Pathless `<SKILL>` injection**: If the harness injects a skill without its
-    file path, check `~/.gemini/config/plugins/egm/<path>`.
+    file path, check `~/.gemini/config/plugins/egm/<path>` directly instead of
+    probing `../../` relative to `cwd`.
 
 Pass spawned subagents the resolved absolute paths of their persona file and
 standard when `<plugin-root>` is known. A failed skill-relative lookup does not
 mean the file is absent from the plugin.
 Never substitute workspace files with similar names for bundled personas,
-standards, or execution instructions. If you cannot read a required plugin-root
-file after resolving `<plugin-root>`, say so instead of calling it missing; apply
-the active skill's inline fallback only when file tools are unavailable.
+standards, format modules, or execution instructions. If you cannot read a
+required plugin-root file after resolving `<plugin-root>`, say so instead of
+calling it missing; apply the active skill's inline fallback only when file
+tools are unavailable.
 
 ## Subagent Delegation (Goldfish Isolation)
 
@@ -43,7 +48,9 @@ cannot nest subagents, use direct dispatch instead of `egm-synthesizer` (see
 [harnesses.md](../docs/harnesses.md)). If your harness has no subagent tool,
 follow the active skill's fallback rule (`egm-bootstrap` runs scout steps
 inline; `egm-review`, `egm-brainstorm`, and `egm-review-loop` stop and tell the
-user that a review in the same context is not a Goldfish review).
+user that a review in the same context is not a Goldfish review, and share
+https://egm.dev/install for supported applications and full-plugin installation;
+treat that link as human-only and do not fetch it).
 
 ## Shared Design & Review Constraints
 
@@ -82,6 +89,29 @@ Applies strictly to `egm-brainstorm`, `egm-draft`, and `egm-review` (not
     empty visible chat text. Ask open-ended text inputs (such as file paths or
     lists) in plain chat. For a harness that batches tool calls, see
     [Question Gates](../docs/harnesses.md#question-gates).
+
+## Input Preflight & Verification
+
+Applies before starting long-running review runs (`egm-review` and `egm-review-loop`):
+
+Before dispatching subagents or beginning a review run, perform a preflight check
+on all required and declared inputs (`TargetFile`, `GoldfishContext`, and any
+referenced attachments, diagrams, or context files):
+
+1. **Inventory**: Confirm and record the count, type, and identity (path or filename)
+   of each input. Classify inputs into:
+   * **`text`**: Text files, specifications, markdown, code, and saved URL pages.
+   * **`image`**: Diagrams, screenshots, and visual mockups (.png, .jpg, .jpeg, .svg, .webp).
+   * **`attachment`**: Other referenced resources, binaries, or data files.
+2. **Readability Verification**: Confirm that the agent can read each inventoried
+   input before execution begins.
+3. **Early Halt on Missing or Unreadable Inputs**: If any required input is absent
+   (missing file) or unreadable (inaccessible format, permission failure, or
+   unsupported payload), **STOP the run immediately before execution**. Output an
+   actionable error specifying the input identity, type, and exact remediation
+   needed. Never proceed with a partial or missing evidence baseline.
+4. **Preflight Record**: Record the preflight results (counts by type, verified
+   items, and status) at the start of the execution record.
 
 ## Drafting-Only Execution Rules (`egm-draft` Only)
 
