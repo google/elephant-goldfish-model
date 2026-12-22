@@ -87,6 +87,17 @@ Maintain `resolve_decisions.md` as a **current-state ledger updated in place**:
     *   `WAIVED`: intentional no-change or deferred item, with brief rationale.
     *   `AUTO-RESOLVED`: superseded by a logged `Cross-Cutting Directive` or an
         earlier item decision.
+*   Tag every item entry with a lightweight **Decision Scope** (`design
+    decision` or `implementation detail`):
+    *   `design decision`: architectural, scope, or policy trade-offs (Option
+        A/B/C calls), `Cross-Cutting Directives`, and `WAIVED` `Blocker`/`Major`
+        findings whose rationale should survive future cold Goldfish reviews and
+        implementation sessions.
+    *   `implementation detail`: tactical or editorial repairs (broken links,
+        missing flags/paths, wording/style fixes, and `Nit` items).
+    *   Auto-tag each entry silently using these defaults rather than adding an
+        extra per-item classification prompt; echo the tag in the confirmation
+        line so the author can flip it inline at any time.
 
 ```markdown
 # Review Walkthrough Decision Log
@@ -98,9 +109,9 @@ Maintain `resolve_decisions.md` as a **current-state ledger updated in place**:
 - **<Directive Title> (<YYYY-MM-DD>):** <Scope cut or architectural rule and affected areas>
 
 ## Item Decisions
-- **<ID> (<Blocker|Major|Nit>) — RESOLVED:** <Concrete edit directive + affected lines/sections>
-- **<ID> (<Blocker|Major|Nit>) — WAIVED:** <Rationale or deferral note>
-- **<ID> (<Blocker|Major|Nit>) — AUTO-RESOLVED:** <Prior directive/item that settled it>
+- **<ID> (<Blocker|Major|Nit>) [<design decision|implementation detail>] — RESOLVED:** <Concrete edit directive + affected lines/sections>
+- **<ID> (<Blocker|Major|Nit>) [<design decision|implementation detail>] — WAIVED:** <Rationale or deferral note>
+- **<ID> (<Blocker|Major|Nit>) [<design decision|implementation detail>] — AUTO-RESOLVED:** <Prior directive/item that settled it>
 
 ## Nit Policy
 - <Walked individually | Batch-apply safe style/typo Nits | Skip all Nits>
@@ -140,8 +151,11 @@ Walk through undecided queued items one at a time:
         extra blocking turn. Keep `N` fixed (skipping pruned items with a brief
         note).
 5.  **Record & Advance**: Once the user settles Item `i / N`, update
-    `resolve_decisions.md`, echo a 1–2 line *"Logged `<ID>`: ..."* confirmation,
-    and present the next undecided item in the same turn.
+    `resolve_decisions.md` with its status and auto-assigned scope tag
+    (`design decision` or `implementation detail`), echo a 1–2 line
+    *"Logged `<ID>` (`<design decision|implementation detail>`): ..."*
+    confirmation (so the user can flip the tag inline if desired), and present
+    the next undecided item in the same turn.
 
 ---
 
@@ -158,10 +172,25 @@ Once all `Blocker` and `Major` items are settled:
     *   **Batch-apply safe style & typo Nits** using the already-loaded
         `ReportFiles` alongside the settled `RESOLVED` directives.
     *   **Skip all Nits** (apply only settled `Blocker`/`Major` directives).
-3.  **Explicit Final Confirmation Gate**: Present a concise consolidated summary
-    of all planned edits to `TargetFile` derived from `resolve_decisions.md`
-    (plus any delegated Nits). Yield and wait for explicit user confirmation
-    before modifying `TargetFile`.
+3.  **Explicit Final Confirmation Gate (with Design Decision Persistence)**:
+    *   Gather all `RESOLVED` directives, any delegated Nits, and every
+        `Cross-Cutting Directive` or `[design decision]` entry (including
+        `WAIVED` design decisions whose rationale would otherwise stay only in
+        the transient `resolve_decisions.md`).
+    *   Plan where to persist each `design decision` rationale in `TargetFile`
+        so future cold Goldfish reviewers and implementers do not re-litigate
+        settled calls: prefer existing matching sections (`## Alternatives
+        Considered` for chosen trade-offs and rejected options, `## Non-Goals`
+        for scope cuts or deferred features, or the affected architecture
+        section); if `TargetFile` has no matching section, propose a concise
+        `## Design Decisions` subsection. Keep `[implementation detail]` entries
+        limited to their direct edit (if `RESOLVED`) or ledger-only (if
+        `WAIVED`/`AUTO-RESOLVED`).
+    *   Present a concise consolidated summary of all planned edits to
+        `TargetFile`—calling out persisted `design decision` additions
+        distinctly so the author can confirm, trim, or keep any entry
+        ledger-only—then yield and wait for explicit user confirmation before
+        modifying `TargetFile`.
 4.  **Batch Apply & Exit**: Once confirmed, apply all approved edits to
     `TargetFile` using your file-editing tool and return to `SKILL.md` Step 5
     (Post-Resolution Synchronization & Exit).

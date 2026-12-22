@@ -10,7 +10,7 @@
 
 This design extends [`egm-resolve`](../../skills/egm-resolve/SKILL.md) with a second operating mode—**Interactive Walkthrough**—alongside its existing batch-triage mode (**Propose Resolutions**). In the Elephant-Goldfish Model ([`docs/designs/architecture.md`](architecture.md)), the main coding session ("Elephant") holds project context while isolated subagents ("Goldfish") review a design document cold and write severity-tagged findings (`Blocker`, `Major`, `Nit`).
 
-When an author selects **Interactive Walkthrough**, `/egm-resolve` skips upfront patch generation and guides the author one item at a time through `Blocker` and `Major` findings from one or more review reports. Before presenting each item, the agent re-reads cited lines in the target design document and relevant repository files, frames design trade-offs as concrete options with explicit costs (or proposes a direct fix for objective defects), and discusses them in plain chat so the author can ask clarifying questions, challenge premises, or revise earlier calls. Both the target document and source reports remain read-only during discussion; settled decisions are maintained in place inside a lightweight `resolve_decisions.md` ledger. After an end-of-flow check for remaining `Nit` items, `/egm-resolve` presents a single consolidated edit summary, waits for confirmation, and applies the approved changes directly to the target document.
+When an author selects **Interactive Walkthrough**, `/egm-resolve` skips upfront patch generation and guides the author one item at a time through `Blocker` and `Major` findings from one or more review reports. Before presenting each item, the agent re-reads cited lines in the target design document and relevant repository files, frames design trade-offs as concrete options with explicit costs (or proposes a direct fix for objective defects), and discusses them in plain chat so the author can ask clarifying questions, challenge premises, or revise earlier calls. Both the target document and source reports remain read-only during discussion; settled decisions are maintained in place inside a lightweight `resolve_decisions.md` ledger and auto-tagged as `design decision` vs. `implementation detail`. After an end-of-flow check for remaining `Nit` items, `/egm-resolve` presents a single consolidated edit summary—including persisting `design decision` rationales into the target design artifact so future cold Goldfish reviews do not re-litigate settled calls—waits for confirmation, and applies the approved changes directly to the target document.
 
 ## The Problem
 
@@ -27,7 +27,7 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
 *   Preserve 100% backward compatibility for existing `/egm-review` Stage 7/9 gates, [`egm-review-loop`](../../skills/egm-review-loop/SKILL.md), and automated callers: invoking `/egm-resolve` with inline findings and no explicit `Mode` defaults to **Propose Resolutions**.
 *   Accept one or more Markdown review reports containing findings labeled `Blocker`, `Major`, or `Nit`, opening every walkthrough by explicitly listing the target document, all report files under review, skipped non-severity sections, and severity counts.
 *   Walk `Blocker` then `Major` findings one at a time in report order, grounding each item in current target lines and live repository files, framing trade-offs as concrete options with costs, and holding `Nit` items for an end-of-flow choice.
-*   Maintain a lightweight, human-editable `resolve_decisions.md` ledger updated in place on disk while keeping the target document and source reports read-only until explicit final confirmation.
+*   Maintain a lightweight, human-editable `resolve_decisions.md` ledger updated in place on disk (auto-tagging each entry as `design decision` vs. `implementation detail`, user-overridable inline) while keeping the target document and source reports read-only until explicit final confirmation, and route `design decision` rationales into the target design artifact during apply so cold Goldfish reviews do not re-raise settled trade-offs.
 *   Support mid-walkthrough detours, clarifying questions verified against live files, inline revisions to earlier decisions, dynamic ripple pruning with visible inline notices, and explicit resume-or-start-fresh handling across sessions.
 
 ## Non-Goals
@@ -47,8 +47,8 @@ Running [`egm-review`](../../skills/egm-review/SKILL.md)—especially its **Unin
 *   **Then**:
     1.  The agent loads `skills/egm-resolve/references/interactive_walkthrough.md`, states the target document and report file under review, notes that unlabeled sections (including the Stage 6 paraphrase) are skipped, reports `12` queued items (`5` Blockers, `7` Majors) with `4` Nits held for the end, and presents Item `1 / 12`.
     2.  Before each item, the agent re-reads cited lines in `docs/designs/feature.md` (and relevant code if referenced), presents concrete Options A/B/C with costs (or a direct fix for objective defects), and waits in plain chat.
-    3.  After each decision, the agent writes the entry to `resolve_decisions.md`, prints a 1–2 line confirmation, and presents the next item in the same turn.
-    4.  After Item `12 / 12`, the agent shows a decision tally, asks how to handle the `4` Nits (walk through, batch-apply safe style/typo Nits, or skip), presents the consolidated edit plan, and applies edits to `docs/designs/feature.md` only after explicit user confirmation.
+    3.  After each decision, the agent writes the entry to `resolve_decisions.md` (auto-tagged `design decision` or `implementation detail`), prints a 1–2 line confirmation showing the tag so the author can override it inline, and presents the next item in the same turn.
+    4.  After Item `12 / 12`, the agent shows a decision tally, asks how to handle the `4` Nits (walk through, batch-apply safe style/typo Nits, or skip), presents the consolidated edit plan (including where `design decision` rationales—such as rejected trade-offs or waived Majors—will be persisted in `docs/designs/feature.md`), and applies edits to `docs/designs/feature.md` only after explicit user confirmation.
 
 ### CUJ 2: Multi-Report Intake, Scope-Cut Ripple & Inline Revision
 
@@ -121,6 +121,9 @@ Every AI coding host ("harness", such as Antigravity, Claude Code, Codex, Cursor
     *   `RESOLVED`: concrete edit directive to apply to `TargetFile`.
     *   `WAIVED`: intentional no-change or deferred item, with brief rationale.
     *   `AUTO-RESOLVED`: superseded by a logged `Cross-Cutting Directive` or an earlier item decision.
+*   **Decision Scope Tagging (`design decision` vs. `implementation detail`)**: Auto-tag each entry without adding a separate per-item classification prompt (echoing the tag in the 1–2 line confirmation so the author can flip it inline at any time):
+    *   `design decision`: architectural, scope, or policy trade-offs (Option A/B/C calls), `Cross-Cutting Directives`, and `WAIVED` `Blocker`/`Major` findings whose rationale needs to survive cold Goldfish reviews and implementation sessions.
+    *   `implementation detail`: tactical or editorial repairs (broken links, missing flags/paths, wording/style fixes, and `Nit` items).
 
 ```markdown
 # Review Walkthrough Decision Log
@@ -132,9 +135,9 @@ Every AI coding host ("harness", such as Antigravity, Claude Code, Codex, Cursor
 - **<Directive Title> (<YYYY-MM-DD>):** <Scope cut or architectural rule and affected areas>
 
 ## Item Decisions
-- **<ID> (<Blocker|Major|Nit>) — RESOLVED:** <Concrete edit directive + affected lines/sections>
-- **<ID> (<Blocker|Major|Nit>) — WAIVED:** <Rationale or deferral note>
-- **<ID> (<Blocker|Major|Nit>) — AUTO-RESOLVED:** <Prior directive/item that settled it>
+- **<ID> (<Blocker|Major|Nit>) [<design decision|implementation detail>] — RESOLVED:** <Concrete edit directive + affected lines/sections>
+- **<ID> (<Blocker|Major|Nit>) [<design decision|implementation detail>] — WAIVED:** <Rationale or deferral note>
+- **<ID> (<Blocker|Major|Nit>) [<design decision|implementation detail>] — AUTO-RESOLVED:** <Prior directive/item that settled it>
 
 ## Nit Policy
 - <Walked individually | Batch-apply safe style/typo Nits | Skip all Nits>
@@ -151,11 +154,12 @@ For each queued item `i / N` (keeping `N` fixed to the initial Blocker+Major cou
     *   *Process caveat or weak finding*: Call out why it may be contestable or non-blocking upfront.
 3.  **Plain-Chat Turn-Taking & Live Verification**: End each item with a direct question in plain chat (avoiding structured multiple-choice modal dialogs during the item loop) so the user can ask clarifying questions, challenge premises, zoom out, or revisit an earlier item. On any pushback or factual question, verify against live files before replying—no reflexive agreement or validating praise.
 4.  **Dynamic Ripple Pruning (Inline Notice + Veto)**: When a user decision cuts scope or shifts an upstream premise, record it under `## Cross-Cutting Directives`, mark obsoleted downstream items `AUTO-RESOLVED` in `resolve_decisions.md`, trim partially affected items to only what remains, and immediately announce every auto-resolved ID and reason in a visible inline bullet so the user can veto or revisit any item without an extra blocking turn.
-5.  **Tight Cadence**: After each user call, update `resolve_decisions.md`, echo a 1–2 line *"Logged `<ID>`: ..."* confirmation, and present the next undecided item in the same turn.
-6.  **End-of-Flow Nits Gate & Confirmed Apply**:
+5.  **Tight Cadence**: After each user call, update `resolve_decisions.md`, echo a 1–2 line *"Logged `<ID>` (`<design decision|implementation detail>`): ..."* confirmation, and present the next undecided item in the same turn.
+6.  **End-of-Flow Nits Gate, Design Decision Persistence & Confirmed Apply**:
     *   Once all Blockers and Majors are settled, print the tally (`RESOLVED`, `WAIVED`, `AUTO-RESOLVED`) and link to `resolve_decisions.md`.
     *   If `Nit` items remain, ask the user to pick one of three paths: (a) walk through Nits using a separate `Nit 1 / K` counter, (b) let `egm-resolve` batch-propose/apply safe style & typo Nits using the already-loaded `ReportFiles`, or (c) skip all Nits.
-    *   Present a consolidated summary of all planned edits derived from `resolve_decisions.md` (plus any delegated Nits), wait for explicit user confirmation, apply the edits to `TargetFile` in one batch, and execute shared Step 5 verification and exit.
+    *   Collect all `Cross-Cutting Directives` and `[design decision]` entries (including `WAIVED` design decisions) and route their rationales into `TargetFile`—preferring existing sections (`## Alternatives Considered` for rejected options/trade-offs, `## Non-Goals` for scope cuts or deferred features, or the affected design section) and proposing a concise `## Design Decisions` subsection only when no matching section exists. Leave `[implementation detail]` entries limited to their direct edits (if `RESOLVED`) or ledger-only (if `WAIVED`/`AUTO-RESOLVED`).
+    *   Present a consolidated summary of all planned edits derived from `resolve_decisions.md` (calling out persisted `design decision` additions distinctly, plus any delegated Nits), wait for explicit user confirmation, apply the edits to `TargetFile` in one batch, and execute shared Step 5 verification and exit.
 
 ## Alternatives Considered
 
@@ -230,8 +234,8 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
 *   **Proposed Changes**: Implement the Interactive Walkthrough protocol specified in Technical Plan Sections 2–4:
     *   Constraints: anti-sycophancy / plain-English rules, prompt-enforced read-only discipline on `TargetFile` and `ReportFiles` until final confirmation, plain-chat turn-taking (no modal dialogs in the per-item loop), and live file verification on pushback.
     *   Intake & Discovery: artifact dir → working dir → `scratch/` report discovery with user confirmation when `ReportFiles` are omitted; upfront scope banner naming all files under review and skipped non-severity sections; deterministic `<report-stem>:<index>` IDs on collisions; strict `Blocker` → `Major` queue (holding Nits); explicit resume-vs-fresh prompt whenever `resolve_decisions.md` exists; clean empty-queue handling.
-    *   Per-Item Loop: fixed `N` counter, just-in-time reads of `TargetFile` and referenced repo files, adaptive framing (Options A/B/C with costs vs. direct fix vs. contestable note), in-place updates to `resolve_decisions.md` using the 3-status schema (`RESOLVED`, `WAIVED`, `AUTO-RESOLVED`), inline `AUTO-RESOLVED` notice with user veto on `Cross-Cutting Directives`, and 1–2 line confirmation + immediate advance.
-    *   End-of-Flow Nits Gate & Apply: decision tally, 3-option Nits prompt (`Nit 1 / K` walkthrough / batch-propose safe style & typo Nits from `ReportFiles` / skip all Nits), consolidated edit summary, explicit confirmation gate, single batch apply to `TargetFile`, and handoff to shared Step 5.
+    *   Per-Item Loop: fixed `N` counter, just-in-time reads of `TargetFile` and referenced repo files, adaptive framing (Options A/B/C with costs vs. direct fix vs. contestable note), in-place updates to `resolve_decisions.md` using the 3-status schema (`RESOLVED`, `WAIVED`, `AUTO-RESOLVED`) and auto-assigned scope tags (`design decision` vs. `implementation detail`, user-overridable inline), inline `AUTO-RESOLVED` notice with user veto on `Cross-Cutting Directives`, and 1–2 line confirmation + immediate advance.
+    *   End-of-Flow Nits Gate & Apply: decision tally, 3-option Nits prompt (`Nit 1 / K` walkthrough / batch-propose safe style & typo Nits from `ReportFiles` / skip all Nits), routing of `Cross-Cutting Directives` and `[design decision]` rationales into `TargetFile` (`## Alternatives Considered`, `## Non-Goals`, or `## Design Decisions`), consolidated edit summary, explicit confirmation gate, single batch apply to `TargetFile`, and handoff to shared Step 5.
 
 #### 3. `scripts/pack_plugin.py` (**Modify**)
 
@@ -254,6 +258,7 @@ Implementation proceeds in **two independently verifiable, CI-green phases**.
     5.  `walkthrough_inline_revision_and_resume_prompt`: revisiting an earlier item updates its entry in place (no duplicate ID); existing `resolve_decisions.md` triggers a resume-vs-fresh prompt.
     6.  `walkthrough_nits_gate_and_confirmed_apply`: completing Blockers/Majors presents the 3-option Nits check and gates final `TargetFile` edits on explicit user confirmation.
     7.  `step4_walkthrough_handoff`: replying `"walkthrough"` at the Step 4 `Propose Resolutions` gate hands off to **Interactive Walkthrough** rather than running a legacy breakdown loop.
+    8.  `walkthrough_design_decision_routing`: trade-offs and waived Majors are auto-tagged `design decision` (mechanical fixes `implementation detail`), and the final confirmation plan routes `design decision` rationales into `TargetFile`.
 
 #### 6. `skills/egm-resolve/TEST.md` (**Modify**)
 

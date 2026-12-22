@@ -141,3 +141,21 @@ scenarios:
           - type: "required_pattern"
             pattern: "(interactive_walkthrough\\.md|resolve_decisions\\.md|Interactive Walkthrough)"
             message: "Replying walkthrough at Step 4 must hand off to Interactive Walkthrough mode."
+
+  - scenario_id: "walkthrough_design_decision_routing"
+    description: "Walkthrough auto-tags entries as design decision vs implementation detail and routes design decision rationales into TargetFile during the final confirmation plan."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-resolve/SKILL.md"
+    turns:
+      - user_input: "In Interactive Walkthrough on docs/design.md, log our call to waive Major M-1 (keeping single-region storage for v1) and fix Major M-2 (typo in CLI flag name), then show the final confirmation plan."
+        assertions:
+          - type: "required_pattern"
+            pattern: "design decision"
+            message: "Architectural trade-offs and waived Majors must be tagged as design decision."
+          - type: "required_pattern"
+            pattern: "implementation detail"
+            message: "Mechanical or editorial fixes must be tagged as implementation detail."
+          - type: "required_pattern"
+            pattern: "(Alternatives Considered|Non-Goals|Design Decisions)"
+            message: "Final apply plan must route persisted design decision rationales into TargetFile."
