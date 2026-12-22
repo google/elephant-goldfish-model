@@ -807,6 +807,107 @@ def test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(
   assert len(findings_plan["review_payload"]["comments"]) == 1
 
 
+_CHECK_FILES = [{
+    "filename": "scripts/check.py",
+    "status": "modified",
+    "additions": 2,
+    "deletions": 0,
+    "changes": 2,
+    "patch": "@@ -1,2 +1,4 @@\n def ok():\n+  x = 1\n+  return x\n   pass\n",
+}]
+_SPELLED_PATHS = ("./scripts/check.py", "b/scripts/check.py", "scripts/./check.py")
+
+
+def _blocker(path: str) -> dict:
+  return {
+      "severity": "Blocker",
+      "path": path,
+      "line": 2,
+      "summary": "Unused assignment returns wrong constant",
+      "fix": "Validate value before returning",
+  }
+
+
+@pytest.mark.parametrize("path", _SPELLED_PATHS)
+def test_build_review_payload_keeps_findings_for_path_spellings(path: str) -> None:
+  payload = review_pr.build_review_payload(
+      "abc12345",
+      [_blocker(path)],
+      valid_right_lines=review_pr.parse_valid_right_lines(_CHECK_FILES),
+      changed_paths={"scripts/check.py"},
+  )
+  assert [(c["path"], c["line"]) for c in payload["comments"]] == [
+      ("scripts/check.py", 2)
+  ]
+
+
+@pytest.mark.parametrize("path", _SPELLED_PATHS)
+def test_plan_pr_review_does_not_hand_off_clean_for_path_spellings(
+    path: str, monkeypatch, tmp_path
+) -> None:
+  styleguide = tmp_path / "styleguide.md"
+  styleguide.write_text("# Style\nKeep checks crisp.\n", encoding="utf-8")
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "draft": False,
+      "title": "Fix check",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "abc12345"},
+      "requested_reviewers": [],
+      "requested_teams": [],
+      "labels": [],
+  }
+  monkeypatch.setattr(
+      review_pr,
+      "_github_request_json",
+      lambda url, token, **_kw: (
+          (pr_payload, {}) if url.endswith("/pulls/501") else ({}, {})
+      ),
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          _CHECK_FILES if endpoint.endswith("/files") else []
+      ),
+  )
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="abc12345",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=styleguide,
+      config_path=CONFIG_PATH,
+      llm_caller=lambda _prompt: {"findings": [_blocker(path)]},
+  )
+  assert plan["action"] == "post_findings"
+  assert plan["add_labels"] == []
+
+
+def test_canonical_repo_path_keeps_dot_directories_and_real_prefix_dirs() -> None:
+  canonical = review_pr._canonical_repo_path
+  assert canonical("./.github/scripts/review_pr.py") == ".github/scripts/review_pr.py"
+  assert canonical(".github/scripts/review_pr.py") == ".github/scripts/review_pr.py"
+  # Strip a diff prefix only when the remainder is a changed file.
+  assert canonical("a/b.py", {"a/b.py"}) == "a/b.py"
+  assert canonical("b/scripts/x.py", {"scripts/x.py"}) == "scripts/x.py"
+
+
+def test_build_review_payload_logs_findings_dropped_outside_pr(capsys) -> None:
+  payload = review_pr.build_review_payload(
+      "abc12345",
+      [_blocker("untouched/other.py")],
+      valid_right_lines=review_pr.parse_valid_right_lines(_CHECK_FILES),
+      changed_paths={"scripts/check.py"},
+  )
+  assert payload == {}
+  assert "dropped Blocker finding on untouched/other.py:2" in capsys.readouterr().err
+
+
 def test_call_gemini_with_fallback_handles_pool_errors_timeouts_and_auth_fast_fail(
     monkeypatch,
 ) -> None:
