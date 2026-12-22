@@ -59,6 +59,8 @@ subagent completion:
     diff, they start the Phase 4 diff review. An out-of-order command (a review with nothing to
     review, or a spec review before a checklist exists) returns a `> **BLUF:**` state advisory
     that names the valid next command.
+*   **Protocol Exit**: Standalone `exit-egm-lite` exits the protocol with a one-line exit note.
+    A read-only side question is answered without exiting, and the current gate stays paused.
 *   **Subagent Integrity Guard**: Phases 2B and 4 require an isolated, fresh-context subagent
     tool (`invoke_subagent`). In single-agent environments without subagent capabilities,
     the protocol halts and informs the developer rather than executing a biased, same-context
@@ -117,7 +119,9 @@ flowchart TD
     `egm_lite_alternatives.md` (led by a `> **BLUF:**` on the recommended option and trade-off)
     and links the artifact in chat without inline discussion (omitting it for trivial or single-path
     tasks).
-*   **Completion Gate**: Halts execution; awaits the `checklist` command. An `exec`, `review` or
+*   **Completion Gate**: Treats the text after `/egm-lite` as input to critique, never as an
+    execution command. Writes no repository files or deliverables (only
+    `egm_lite_alternatives.md`) and halts awaiting the `checklist` command. An `exec`, `review` or
     `goldfish` command at this point returns a state advisory directing the user to generate a
     checklist first.
 
@@ -259,8 +263,9 @@ Verification enforces six core behavioral invariants:
 
 1.  **State Machine & Pause Gating (Phases 1 & 2):** Asserts that mutating operations
     pause for user confirmation (`checklist`, then `exec` or **Proceed**),
-    `egm_lite_checklist.md` is initialized with GFM checkboxes, and competing
-    architectures are recorded in `egm_lite_alternatives.md`.
+    `egm_lite_checklist.md` is initialized with GFM checkboxes, competing
+    architectures are recorded in `egm_lite_alternatives.md`, and Phase 1 treats the
+    prompt as critique input and writes no other deliverable.
 2.  **Scope-Contained Execution & Convergence (Phase 3):** Verifies that code edits
     stay strictly within approved checklist items, local tests execute with
     autonomous monotonic convergence, and completed tasks are marked `- [x]`.
@@ -276,8 +281,9 @@ Verification enforces six core behavioral invariants:
 6.  **Adaptive Gating & Command Routing (Phases 2A, 2B & 5):** Asserts that Phase 2A
     offers both `exec` and `goldfish` / `review` with a recommendation for non-trivial
     changes, the spec review subagent receives the checklist and the Spec Review Rubric,
-    a spec LGTM prompts for `exec` without closing the task, and an out-of-order command
-    returns a state advisory.
+    a spec LGTM prompts for `exec` without closing the task, an out-of-order command
+    returns a state advisory, standalone `exit-egm-lite` exits with a one-line note, and a
+    read-only side question leaves the current gate paused.
 
 #### Test Execution
 
