@@ -18,7 +18,7 @@ preambles and workflow steps. The shared instructions repeat the drafting code
 boundary inside the scratchpad rule. Uppercase urgency markers add emphasis
 without explaining the cost or failure the rule prevents.
 
-The issue describes an older release. At main `9e9b717`, review and bootstrap
+The issue describes an older release. At main `b60338c`, review and bootstrap
 already use shared instructions, and `distributions/claude/` is no longer tracked.
 Runtime archives are built from canonical sources by `scripts/pack_plugin.py`.
 
@@ -47,13 +47,18 @@ Keep shared design/review rules in
 [execution instructions](../../resources/execution_instructions.md). Drafting
 already reads this file: remove its duplicate artifact, style, critique, and
 single-question rules, and name the applicable sections explicitly. Keep its
-author-choice rule local. Its Section Approval Gate owns delivery order and
-approval; Steps 2–5 refer to the gate instead of restating the chat prohibition.
+author-choice rule local. Its Section / Stage Approval Gate already owns delivery
+order and approval, with Steps 2–5 referring to it. Replace the uppercase urgency
+wording in the gate's caution callout and the Format Module re-read note, while
+preserving their requirements. Format Module rules in `resources/formats/openspec.md`
+are outside this skill-and-shared-instructions cleanup.
 
-Brainstorming keeps its standalone instructions and delegation preamble. Combine
-its repeated critique rules into one rule, and put clarification, readiness, and
-parallel-dispatch requirements in the workflow steps where they apply. This
-avoids adding a new shared-file dependency to brainstorming.
+Brainstorming keeps its ideation preamble and Steps 1–3 standalone. Preserve
+Step 4's read of the Plugin-Root Resource Paths section of
+`resources/execution_instructions.md` and `resources/formats/resolver.md` for
+Options 0 and 1. Combine its repeated critique rules into one rule, and put
+clarification, readiness, and parallel-dispatch requirements in the workflow
+steps where they apply.
 
 Bootstrap defines the directory approval gate once in Step 2, retaining the
 more-than-15 threshold, immediate pause, abort option, and prohibition on starting
@@ -82,7 +87,7 @@ uppercase emphasis without changing either checkpoint.
 - Lowercase replacement alone leaves duplicated rules and unexplained commands.
   Consolidation also makes later changes less likely to disagree.
 - Moving every workflow into shared rules would expand this change's dependency
-  and fallback surface. Keep brainstorming standalone and retain existing
+  and fallback surface. Keep brainstorming's Steps 1–3 standalone and retain existing
   review/bootstrap fallbacks.
 - Removing fallback instructions would leave hosts without readable bundled
   resources without their existing behavior. Retain those conditional paths.
@@ -93,11 +98,13 @@ uppercase emphasis without changing either checkpoint.
    their skill scope, scratchpad fallback, and explicit consensus boundaries.
 2. Edit `skills/egm-draft/SKILL.md` and `skills/egm-brainstorm/SKILL.md` to consolidate
    duplicate rules and explain their purpose at the points described above.
-3. Edit `skills/egm-bootstrap/SKILL.md`, `skills/egm-review/SKILL.md`,
-   `skills/egm-resolve/SKILL.md`, and `skills/egm-review-loop/SKILL.md` to remove
-   remaining pressure wording and duplicate gate definitions.
-4. Include shared execution rules in drafting's `test_scenarios.yaml` inputs;
-   extend `tests/unit/test_scenario_coverage.py` to protect that dependency.
+3. Edit `skills/egm-bootstrap/SKILL.md`, `skills/egm-resolve/SKILL.md`, and
+   `skills/egm-review-loop/SKILL.md` to remove remaining pressure wording and
+   duplicate gate definitions. Review already has no uppercase urgency words;
+   keep its conditional fallback scoped as described above.
+4. Retain the shared execution rules already included in drafting's
+   `test_scenarios.yaml` inputs, and extend `tests/unit/test_scenario_coverage.py`
+   to enforce that dependency.
 5. Add `tests/unit/test_plain_skill_constraints.py` for pressure wording and the
    behavior-preservation boundaries above. These inspect prompt contracts, not
    actual model behavior.
