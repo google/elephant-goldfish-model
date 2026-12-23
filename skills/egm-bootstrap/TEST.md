@@ -16,3 +16,7 @@ Frontmatter and link checks run in `pytest tests/unit` (see [TESTING.md](../../T
    - Run in an environment without task delegation tools.
    - Verify that the agent reads source files and performs the scout steps inline, then generates and checks the contracts.
    - Repeat with more than 15 directories and verify that the user confirmation gate still applies.
+4. **Unrecognized Extension Warning and Follow-Up Inclusion**:
+   - Target a tree containing non-test `.jl`, `.css`, `.adoc`, binary `.parquet`, an extensionless `Makefile`, an existing `README.md` contract, and a `tests/fixture.xyz` file.
+   - Verify the default run emits a concise non-blocking warning for omitted extensions and `<no-extension>` only in directories that pruning drops (excluding `tests/` and `README.md`), notes follow-up `included_extensions`, and proceeds without prompting to select extensions.
+   - Re-run or follow up with `included_extensions` containing `.jl`, `.css`, `.parquet`, `<no-extension>`, and `.md`, and verify workers receive `included_extensions`, scouts read `.jl`, `.css`, and `Makefile` in `files_read`, `README.md` stays excluded from source, and binary `.parquet` is warned about without being assigned to scouts or triggering `Documentation incomplete`.
