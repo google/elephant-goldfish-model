@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import guard from "../../adapters/opencode/plugin/index.ts"
@@ -19,6 +19,7 @@ async function fixture(
   directory = process.cwd(),
   reviewText = "Review complete",
   projectDirectory = undefined,
+  extraReads = [],
 ) {
   const tool = {}, session = {}, permission = {}
   const options = { primary: "egm", bundle, reviewers: { reviewer: persona }, agents: { reviewer: {} } }
@@ -39,6 +40,8 @@ async function fixture(
         { type: "text", text: reviewText },
         { type: "tool", name: "read", state: { status: "completed", input: { path: persona },
           content: [{ type: "text", text: `Read file ${persona}, lines 1-${lines}` }] } },
+        ...extraReads.map((path) => ({ type: "tool", name: "read", state: { status: "completed", input: { path },
+          content: [{ type: "text", text: `Read file ${path}, lines 1-${readFileSync(path, "utf8").trimEnd().split("\n").length}` }] } })),
       ] }],
     },
   })
@@ -201,6 +204,32 @@ test("a sibling's success does not clear an incomplete review; a later retry can
   await guard.start("retry")
   await guard.finish("a", "failed")
   await guard.finish("retry")
+  await guard.write("write")
+})
+
+test("a retry of the same reviewer for a different target does not clear an incomplete review", async () => {
+  const guard = await fixture(undefined, process.cwd(), "Review complete", undefined, [standard])
+  const reads = (path) => `EGM required reads:\n- ${path}`
+  await guard.start("x", reads(standard))
+  assert.match(await guard.finish("x", "failed"), /EGM: incomplete review/)
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
+  await guard.start("y", reads(persona))
+  assert.match(await guard.finish("y"), /\nreview\n/)
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
+  // Retrying the same target clears it.
+  await guard.start("x2", reads(standard))
+  await guard.finish("x2")
+  await guard.write("write")
+})
+
+test("a retry that spells the same file differently still clears an incomplete review", async () => {
+  const guard = await fixture(undefined, process.cwd(), "Review complete", undefined, [standard])
+  const reads = (path) => `EGM required reads:\n- ${path}`
+  await guard.start("x", reads(standard))
+  await guard.finish("x", "failed")
+  await assert.rejects(guard.write("write"), /reviewer is incomplete/)
+  await guard.start("x2", reads(`${dirname(standard)}/./${basename(standard)}`))
+  await guard.finish("x2")
   await guard.write("write")
 })
 
