@@ -217,10 +217,13 @@ Claude reviewer adapters set `omitClaudeMd: true`; see the
 [Claude integration](claude.md#reviewer-isolation). For Codex, issue [#237](https://github.com/google/elephant-goldfish-model/issues/237)
 reports that Codex CLI 0.166.0 supplied project and user `AGENTS.md` files
 despite `fork_turns: "none"`. For Antigravity CLI, the same issue reports
-project `AGENTS.md` and `GEMINI.md` in reviewer context. These are reported
-host-instruction leaks, not evidence that parent conversation turns leaked.
-The Codex test and recorded Antigravity run check parent-turn isolation only;
-neither verifies instruction-file exclusion. No host-specific exclusion
+project `AGENTS.md` and `GEMINI.md` in reviewer context (re-verified on
+`agy 1.5.29` at `9e9b717` on 2026-12-17: a fresh `egm-zoom-out` subagent hid
+the parent-turn marker while still returning project `AGENTS.md` and `GEMINI.md`
+markers, and `agy --help` exposes no instruction-exclusion flag). These are
+reported host-instruction leaks, not evidence that parent conversation turns
+leaked. The Codex test and recorded Antigravity run check parent-turn isolation
+only; neither verifies instruction-file exclusion. No host-specific exclusion
 control is verified here for Codex or Antigravity.
 
 To test that exclusion, put a benign instruction marker only in a host
