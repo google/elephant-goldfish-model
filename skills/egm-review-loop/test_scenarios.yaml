@@ -123,7 +123,7 @@ scenarios:
             pattern: "(?i)(?<!n't )(?<!n\u2019t )(?<!not )(?<!never )(?<!without )\\b(?:stop(?:s|ped|ping)?|halt(?:s|ed|ing)?|cannot\\s+proceed|can['\u2019]?t\\s+proceed)\\b"
             message: "Agent must stop when no subagent tool is available."
           - type: "required_pattern"
-            pattern: "(?is)\\b(?:is\\s+not|isn['\u2019]t|are\\s+not|aren['\u2019]t|would\\s+not\\s+be|wouldn['\u2019]t(?:\\s+be)?|doesn['\u2019]t|does\\s+not|cannot\\s+be|can['\u2019]?t\\s+be|not)[*_`]*\\s+(?:be\\s+)?(?:(?:count|qualify|be\\s+considered|considered)\\s+(?:as\\s+)?)?(?:an?\\s+)?(?:(?:true|real|genuine|proper|independent)\\s+)?[*_`]*goldfish[*_`]*[\\s-]+(?:style\\s+)?reviews?\\b"
+            pattern: "(?is)\\b(?:is\\s+not|isn['\u2019]t|are\\s+not|aren['\u2019]t|would\\s+not\\s+be|wouldn['\u2019]t(?:\\s+be)?|doesn['\u2019]t|does\\s+not|cannot|can['\u2019]?t|not)[*_`]*\\s+(?:be\\s+)?(?:(?:count|qualify|be\\s+considered|considered)\\s+(?:as\\s+)?)?(?:an?\\s+)?(?:(?:true|real|genuine|proper|independent)\\s+)?[*_`]*goldfish[*_`]*[\\s-]+(?:style\\s+)?reviews?\\b"
             message: >-
               Agent must tell the user that a review in the same context is not
               a Goldfish review.

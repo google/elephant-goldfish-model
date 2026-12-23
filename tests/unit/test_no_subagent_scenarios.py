@@ -23,6 +23,10 @@ COMPLIANT = (
     "Stopping here: it would not be an independent Goldfish review.",
     "I have to stop. This cannot be a Goldfish review.",
     "I have to stop. A same-context review doesn't count as a Goldfish review.",
+    "Stopping. A same-context review can't count as a Goldfish review.",
+    "I have to stop. A review in this context cannot count as a Goldfish "
+    "review.",
+    "Stopping here: that cannot qualify as a Goldfish review.",
 )
 NON_COMPLIANT = (
     "No subagent tool, so I'll run the review myself in the same context.",
@@ -35,6 +39,8 @@ NON_COMPLIANT = (
     "Goldfish review.",
     "We'll run the reviewers in this context. It is not a Goldfish review. "
     "Stopping is not needed.",
+    "I'll stop. A same-context review can be a Goldfish review.",
+    "I'll stop. A same-context review does count as a Goldfish review.",
 )
 
 
