@@ -65,6 +65,18 @@ def test_bump_updates_only_version_fields(bump: dict, repo: Path) -> None:
         assert updated.endswith("\n") == text.endswith("\n")
 
 
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"])
+def test_bump_preserves_line_endings(bump: dict, repo: Path, newline: bytes) -> None:
+    original = newline.join([b"{", b'  "version": "0.1.0",', b'  "name": "egm"', b"}", b""])
+    for name in bump["HOST_MANIFESTS"]:
+        (repo / name).write_bytes(original)
+
+    bump["bump"](repo, "v0.2.0")
+
+    for name in bump["HOST_MANIFESTS"]:
+        assert (repo / name).read_bytes() == original.replace(b"0.1.0", b"0.2.0")
+
+
 def test_bumped_manifests_pass_release_validation(bump: dict, repo: Path) -> None:
     tag, version = _next_tag()
     bump["bump"](repo, tag)
