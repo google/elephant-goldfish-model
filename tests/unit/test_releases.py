@@ -82,6 +82,35 @@ def test_prepare_exact_archives(release: dict, tmp_path: Path) -> None:
         release["prepare"](ROOT, f"v{version}", destination, commit)
 
 
+def test_checksum_manifest_uses_lf_line_endings(
+    release: dict, tmp_path: Path,
+) -> None:
+    version = json.loads((ROOT / "plugin.json").read_text())["version"]
+    destination = tmp_path / "release"
+    release["prepare"](ROOT, f"v{version}", destination, "a" * 40)
+    data = (destination / "SHA256SUMS").read_bytes()
+    assert data.endswith(b"\n")
+    assert b"\r\n" not in data
+    entries = data.split(b"\n")
+    assert entries[-1] == b""
+    lines = entries[:-1]
+    assert data == b"".join(line + b"\n" for line in lines)
+    assert len(lines) == 2
+    names = set()
+    for line in lines:
+        digest, name = line.split(b"  ")
+        assert len(digest) == 64
+        assert all(char in b"0123456789abcdef" for char in digest)
+        archive = destination / name.decode("ascii")
+        assert archive.is_file()
+        assert (
+            hashlib.sha256(archive.read_bytes()).hexdigest().encode("ascii")
+            == digest
+        )
+        names.add(name.decode("ascii"))
+    assert names == {f"egm-claude-{version}.zip", f"egm-openai-{version}.zip"}
+
+
 @pytest.mark.parametrize("commit", ["HEAD", "a" * 39, "a" * 41, "A" * 40,
                                    "g" * 40, "a" * 39 + "\n", "１" * 40])
 def test_reject_invalid_commit_without_writing(
