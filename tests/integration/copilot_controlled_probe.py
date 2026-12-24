@@ -137,7 +137,8 @@ def main() -> None:
             )
             server.shutdown()
 
-        events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
+        # Literal LF only: splitlines() would also split Unicode separators inside JSON strings.
+        events = [json.loads(line) for line in result.stdout.split('\n') if line.startswith('{')]
         children = [item for item in observations if item['child']]
         assert result.returncode == 0, result.stderr[-500:]
         assert children, 'Native child did not reach provider'

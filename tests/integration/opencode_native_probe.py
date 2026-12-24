@@ -181,9 +181,10 @@ def main() -> None:
             assert (
                 result.returncode == 0
             ), f'OpenCode exited {result.returncode}; inspect stderr.txt'
+            # Literal LF only: splitlines() would also split Unicode separators inside JSON strings.
             trace = [
                 json.loads(line)
-                for line in result.stdout.splitlines()
+                for line in result.stdout.split('\n')
                 if line.strip()
             ]
             tasks = [
