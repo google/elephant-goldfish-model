@@ -30,9 +30,10 @@ const within = (path: string, root: string) => path === root || path.startsWith(
 // The installer's read rules deny *.env and *.env.*, then allow *.env.example. Matching ignores
 // case here because macOS and Windows file systems usually do.
 const secret = (path: string) => /\.env($|\.)/i.test(path) && !/\.env\.example$/i.test(path)
-// OpenCode injects AGENTS.md as instructions; the guard strips the injected copy, and reviewers
-// must not fetch it themselves.
-const instructions = (path: string) => basename(path).toLowerCase() === "agents.md"
+// OpenCode injects AGENTS.md as instructions and the guard strips that copy; reviewers must
+// not fetch instruction files (AGENTS.md, CLAUDE.md, or GEMINI.md) themselves.
+const INSTRUCTION_FILES = new Set(["agents.md", "claude.md", "gemini.md"])
+const instructions = (path: string) => INSTRUCTION_FILES.has(basename(path).toLowerCase())
 
 // OpenCode 2.2.6 starts read output with "Read file <path>, lines A-B", counting only the lines
 // it returned, or "Read file <path>, 0 lines".
@@ -294,7 +295,7 @@ export default {
         const roots = await rootsOf(event.sessionID)
         for (const path of reads) {
           if (!real(path) || !reviewerMayRead(path, directory, roots) || lineCount(path) === 0) {
-            throw new Error(`EGM: required read is missing, empty, an AGENTS.md file, or outside the project and the EGM bundle: ${path}`)
+            throw new Error(`EGM: required read is missing, empty, an instruction file (AGENTS.md, CLAUDE.md, or GEMINI.md), or outside the project and the EGM bundle: ${path}`)
           }
         }
       } catch (error) {
@@ -387,7 +388,7 @@ export default {
       }
       if (!permitted) {
         event.effect = "deny"
-        event.message = "EGM reviewers may only read the project and the EGM bundle, excluding .env and AGENTS.md files."
+        event.message = "EGM reviewers may only read the project and the EGM bundle, excluding .env files and instruction files (AGENTS.md, CLAUDE.md, GEMINI.md)."
       }
     })
   },
