@@ -138,6 +138,11 @@ def test_cli_scores_outputs_covering_every_fixture(tmp_path: Path) -> None:
             "Outputs miss fixture case IDs: budget-overrun",
         ),
         ({**GOOD_OUTPUTS, "unknown-case": GOOD_OUTPUTS["budget-overrun"]}, "Outputs name unknown case IDs: unknown-case"),
+        (
+            {"unknown-case": GOOD_OUTPUTS["budget-overrun"]},
+            "Outputs miss fixture case IDs: budget-overrun, keyboard-shipping-unquoted, shipped-notes-only; "
+            "name unknown case IDs: unknown-case",
+        ),
         ([], "Outputs must be a JSON object keyed by case_id, got list"),
         ("budget-overrun", "Outputs must be a JSON object keyed by case_id, got str"),
     ],

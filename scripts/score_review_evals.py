@@ -89,10 +89,13 @@ def main() -> int:
         if not isinstance(outputs, dict):
             raise ValueError(f"Outputs must be a JSON object keyed by case_id, got {type(outputs).__name__}")
         case_ids = {fx["case_id"] for fx in fixtures}
+        problems = []
         if missing := sorted(case_ids - outputs.keys()):
-            raise ValueError(f"Outputs miss fixture case IDs: {', '.join(missing)}")
+            problems.append(f"miss fixture case IDs: {', '.join(missing)}")
         if unknown := sorted(outputs.keys() - case_ids):
-            raise ValueError(f"Outputs name unknown case IDs: {', '.join(unknown)}")
+            problems.append(f"name unknown case IDs: {', '.join(unknown)}")
+        if problems:
+            raise ValueError(f"Outputs {'; '.join(problems)}")
     results = {
         fx["case_id"]: score_case(
             fx["expected_decision"], outputs[fx["case_id"]],
