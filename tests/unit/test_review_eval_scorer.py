@@ -102,3 +102,53 @@ def test_cli_dry_run_exits_zero_offline() -> None:
   payload = json.loads(proc.stdout)
   assert payload["dry_run"] is True
   assert payload["fixtures"] == 3
+
+
+GOOD_OUTPUTS = {
+    "shipped-notes-only": {"decision": "proceed", "evidence": "notes only"},
+    "budget-overrun": {"decision": "hold", "evidence": "over budget"},
+    "keyboard-shipping-unquoted": {
+        "decision": "hold", "evidence": "shipping unquoted", "owner_question": "How much is shipping?",
+    },
+}
+
+
+def run_cli_with_outputs(tmp_path: Path, outputs: object) -> subprocess.CompletedProcess:
+  path = tmp_path / "outputs.json"
+  path.write_text(json.dumps(outputs), encoding="utf-8")
+  return subprocess.run(
+      [sys.executable, str(ROOT / "scripts/score_review_evals.py"), "--outputs", str(path)],
+      capture_output=True, text=True, check=False,
+  )
+
+
+def test_cli_scores_outputs_covering_every_fixture(tmp_path: Path) -> None:
+  proc = run_cli_with_outputs(tmp_path, GOOD_OUTPUTS)
+  assert proc.returncode == 0, proc.stderr
+  scored = json.loads(proc.stdout)["scored"]
+  assert {cid: res["passed"] for cid, res in scored.items()} == dict.fromkeys(GOOD_OUTPUTS, True)
+
+
+@pytest.mark.parametrize(
+    ("outputs", "message"),
+    [
+        ({}, "Outputs miss fixture case IDs: budget-overrun, keyboard-shipping-unquoted, shipped-notes-only"),
+        (
+            {k: v for k, v in GOOD_OUTPUTS.items() if k != "budget-overrun"},
+            "Outputs miss fixture case IDs: budget-overrun",
+        ),
+        ({**GOOD_OUTPUTS, "unknown-case": GOOD_OUTPUTS["budget-overrun"]}, "Outputs name unknown case IDs: unknown-case"),
+        (
+            {"unknown-case": GOOD_OUTPUTS["budget-overrun"]},
+            "Outputs miss fixture case IDs: budget-overrun, keyboard-shipping-unquoted, shipped-notes-only; "
+            "name unknown case IDs: unknown-case",
+        ),
+        ([], "Outputs must be a JSON object keyed by case_id, got list"),
+        ("budget-overrun", "Outputs must be a JSON object keyed by case_id, got str"),
+    ],
+)
+def test_cli_rejects_outputs_that_do_not_match_fixtures(tmp_path: Path, outputs: object, message: str) -> None:
+  proc = run_cli_with_outputs(tmp_path, outputs)
+  assert proc.returncode != 0
+  assert f"ValueError: {message}" in proc.stderr
+  assert proc.stdout == ""

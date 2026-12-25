@@ -83,7 +83,19 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     fixtures = parse_fixtures(args.fixtures)
-    outputs = json.loads(args.outputs.read_text(encoding="utf-8")) if args.outputs else {}
+    outputs = {}
+    if args.outputs:
+        outputs = json.loads(args.outputs.read_text(encoding="utf-8"))
+        if not isinstance(outputs, dict):
+            raise ValueError(f"Outputs must be a JSON object keyed by case_id, got {type(outputs).__name__}")
+        case_ids = {fx["case_id"] for fx in fixtures}
+        problems = []
+        if missing := sorted(case_ids - outputs.keys()):
+            problems.append(f"miss fixture case IDs: {', '.join(missing)}")
+        if unknown := sorted(outputs.keys() - case_ids):
+            problems.append(f"name unknown case IDs: {', '.join(unknown)}")
+        if problems:
+            raise ValueError(f"Outputs {'; '.join(problems)}")
     results = {
         fx["case_id"]: score_case(
             fx["expected_decision"], outputs[fx["case_id"]],
