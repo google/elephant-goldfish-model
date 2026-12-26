@@ -20,6 +20,10 @@ paths, and report formats. Do not change published artifacts under the same tag.
    five `version` fields at once. It edits nothing else, and it changes no file
    when the tag is malformed or not newer than the current version, or when a
    manifest is malformed or disagrees with the others.
+   The script stages all five files before replacing any manifest. If a
+   replacement fails, it restores the earlier files. Fix the cause and retry
+   the same tag. If a restore also fails, the error names the affected files
+   and the backup directory. Restore those originals before retrying.
    `scripts/prepare_release.py` rejects a tag when any of them differs.
 2. Run `pytest tests/unit`. Include any migration notes in the PR.
 3. A version change in `plugin.json` on `main` starts **Prepare draft release**.

@@ -15,6 +15,7 @@
 """One-command version bumps across every versioned manifest."""
 
 import json
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -138,3 +139,94 @@ def test_cli_exits_nonzero_on_invalid_tag() -> None:
     )
     assert result.returncode == 1
     assert "error: Tag must" in result.stderr
+
+
+def test_read_only_manifest_leaves_bump_retryable(bump: dict, repo: Path) -> None:
+    tag, _ = _next_tag()
+    files = [(repo / name).resolve() for name in bump["HOST_MANIFESTS"]]
+    before = [path.read_bytes() for path in files]
+    blocked = files[2]
+    mode = blocked.stat().st_mode
+    try:
+        blocked.chmod(0o444)
+        if os.access(blocked, os.W_OK):
+            pytest.skip("This account can write read-only files")
+        with pytest.raises(PermissionError):
+            bump["bump"](repo, tag)
+        assert [path.read_bytes() for path in files] == before
+    finally:
+        blocked.chmod(mode)
+    assert bump["bump"](repo, tag) == list(bump["HOST_MANIFESTS"])
+
+
+@pytest.mark.parametrize("index", range(5))
+def test_failed_replace_restores_originals_and_allows_retry(
+    bump: dict, repo: Path, monkeypatch: pytest.MonkeyPatch, index: int,
+) -> None:
+    tag, _ = _next_tag()
+    files = [(repo / name).resolve() for name in bump["HOST_MANIFESTS"]]
+    files[0].write_bytes(files[0].read_text().replace("\n", "\r\n").encode())
+    before = {path: (path.read_bytes(), path.stat().st_mode) for path in files}
+    entries = set(repo.rglob("*"))
+    replace = Path.replace
+
+    def fail_one(source: Path, target: Path) -> Path:
+        if target == files[index]:
+            raise OSError("cannot replace manifest")
+        return replace(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", fail_one)
+        with pytest.raises(OSError, match="cannot replace manifest"):
+            bump["bump"](repo, tag)
+
+    assert {path: (path.read_bytes(), path.stat().st_mode) for path in files} == before
+    assert set(repo.rglob("*")) == entries
+    assert bump["bump"](repo, tag) == list(bump["HOST_MANIFESTS"])
+
+
+def test_staging_failure_leaves_originals_untouched(
+    bump: dict, repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = _snapshot(bump, repo)
+    entries = set(repo.rglob("*"))
+    copy = shutil.copy2
+
+    def fail_last_backup(source: Path, target: Path) -> Path:
+        if source == (repo / bump["HOST_MANIFESTS"][-1]).resolve():
+            raise OSError("no space left")
+        return copy(source, target)
+
+    monkeypatch.setattr(shutil, "copy2", fail_last_backup)
+    with pytest.raises(OSError, match="no space left"):
+        bump["bump"](repo, _next_tag()[0])
+    assert _snapshot(bump, repo) == before
+    assert set(repo.rglob("*")) == entries
+
+
+def test_failed_restore_keeps_backup_and_continues_rollback(
+    bump: dict, repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    names = bump["HOST_MANIFESTS"]
+    files = [(repo / name).resolve() for name in names]
+    before = [path.read_bytes() for path in files]
+    replace = Path.replace
+
+    def fail_twice(source: Path, target: Path) -> Path:
+        if target == files[2]:
+            raise OSError("replace failed")
+        if target == files[1] and target.read_bytes() != before[1]:
+            raise OSError("restore failed")
+        return replace(source, target)
+
+    monkeypatch.setattr(Path, "replace", fail_twice)
+    with pytest.raises(OSError, match="replace failed.*restore failed") as caught:
+        bump["bump"](repo, _next_tag()[0])
+
+    assert str(files[1]) in str(caught.value)
+    (backup,) = repo.glob(".egm-bump-*")
+    assert str(backup) in str(caught.value)
+    assert (backup / names[1]).read_bytes() == before[1]
+    assert files[1].read_bytes() != before[1]
+    assert files[0].read_bytes() == before[0]
+    assert [path.read_bytes() for path in files[2:]] == before[2:]
