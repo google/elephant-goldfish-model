@@ -290,6 +290,9 @@ def test_brainstorm_draft_review(
     prompt = """Run the installed EGM plugin's brainstorm, draft, and review
 skills on this synthetic test project. Read the skills from your available
 skills inventory; do not load a source checkout instead of the installed plugin.
+For trace verification, read each of the three SKILL.md files and the plugin's
+docs/codex.md with its own standalone cat command. Use one literal absolute
+path per command, without shell variables, loops, pipes, or command chaining.
 Feature: an offline command that counts nonblank UTF-8 lines in one local file.
 Use only the Python standard library. Print one decimal count plus newline.
 Whitespace-only lines are blank; empty files produce 0. Invalid UTF-8, a missing
