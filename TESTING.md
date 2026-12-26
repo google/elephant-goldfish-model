@@ -185,6 +185,9 @@ the supporting evidence and open issues.
 | Claude Cowork | Opus 5.5 Medium, connected cloud task | 2026-10-22 | Pass (ZIP) | Completed with direct-dispatch recovery | Completed | Partial: stages 5–7 | Unverified; #105 | Not tested; #105 | Usage limit interrupted stage 8. Final artifacts, stage 9 and actual isolation-child output remain unverified; #105. Earlier complete run is reported separately. |
 | OpenAI Codex | 0.163.0 | 2026-10-22 | Pass | Pass (fixture) | Pass (fixture) | Pass (fixture) | Pass | Not tested; leak reported on 0.166.0 (#237) | Two live tests passed in 573.13s; parent-turn isolation, 15 native reviewers, ordered stages and required reads verified. Instruction-file exclusion was not tested. Issue #237 reports project and user `AGENTS.md` injection on CLI 0.166.0. |
 | OpenAI Codex CLI (v0.1.0 OpenAI ZIP) | 0.164.0-alpha.11.1 | 2026-10-29 | Pass; installed files matched ZIP | Pass (fixture) | Pass (fixture) | Pass (fixture) | Pass; #217 | Not tested; leak reported on 0.166.0 (#237) | `gpt-6.1-sol`, medium. Full opt-in live suite passed in 482.30s at PR commit `8bd11c5`; source `b3a35956759bf7f024af2ff061b2e0b44b438e4c`; ZIP SHA-256 `5f17b3942eaccc657621dfa550ef9fcaf626ad7d170085a9ef98a0e9e8afcefb`. The path-free workflow read all three installed `SKILL.md` files and returned the contents of `docs/codex.md`; it produced all requested artifacts and completed 15 native reviewers. Seven offline regression cases cover successful/failed reads, literal compound `cat`, and conservative rejection of `&&` and pipe commands. See the [full run report in PR #217](https://github.com/google/elephant-goldfish-model/pull/217). |
+| Codex CLI (v0.2.0 ZIP, baseline) | 0.173.0-alpha.4.1 | 2026-12-26 | Pass | Pass (fixture) | Pass (fixture) | Pass (fixture) | Pass | Not tested (#237) | [Trace check failed](#codex-v020-release-checks). The workflow completed, but the checker missed reads through a shell variable. |
+| Codex CLI (v0.2.0 ZIP, parser experiment) | 0.173.0-alpha.4.1 | 2026-12-26 | Pass | Pass (fixture) | Pass (fixture) | Pass (fixture) | Pass | Not tested (#237) | [Trace check failed](#codex-v020-release-checks). A local parser change still missed a shell loop and a relative path. |
+| Codex CLI (v0.2.0 ZIP, standalone reads) | 0.173.0-alpha.4.1 | 2026-12-26 | Pass | Pass (fixture) | Pass (fixture) | Pass (fixture) | Pass | Not tested (#237) | [Both live tests passed](#codex-v020-release-checks) in 320.86 s. The unchanged checker recognized all four installed files. |
 | ChatGPT Work | GPT-6.1 Sol, Light | 2026-10-22 | Pass; installed hashes verified | Completed | Completed | Nine native reviewers completed | Partial (UI only); #106 | Not tested; #106 | Fresh probe returned UNKNOWN. Artifact download/final audit and full child tool traces remain outstanding; #106. |
 | omp | v18.12.6 | 2026-10-27 | Pass (community install) | Not run | Not run | Not run | Not run | Not run | Community verification, not a fixture run: all seven skills discover and resolve via `skill://` in fresh headless sessions; all nine reviewer personas register as native `task` agents. TUI `/skill:` autocomplete for hidden skills unverified; end-to-end fixtures not run. Required manifest fixes: hyphenated skill directory names (underscore dirs are rejected by omp's validator) and no `$schema` key in `plugin.json` (omp's strict agent-plugins validation rejects `disable-model-invocation`); see #186. |
 | Muse | 1.4.14 | 2026-10-30 | Pass (local path install + approve) | Pass (fixture) | Pass (fixture) | Pass (fixture) | Pass | Not tested | Local install from a symlink-free copy of the worktree: plugin valid via Claude-compatible manifest; 7/7 skills valid with zero diagnostics and user-invocable-only activation; 9/9 agents trusted_enabled after approve; 9 tool projections unsupported (reviewers not tool-restricted); 29 validate warnings, 0 errors. Marketplace add discovers 0 plugins (Codex-catalog shadowing). End-to-end fixture (line-count design, `muse-wonder-1.0`, medium, headless `muse exec` in a temporary workspace, installed cache only; prompt named `docs/muse.md` because no skill routes there yet, [#252](https://github.com/google/elephant-goldfish-model/issues/252); approvals simulated up front, interactive approval gates not tested): brainstorm, draft, and uninterrupted review completed; 15 fresh-context reviewers completed (6 brainstorm + 9 stage reviewers across stages 5–9), stage reports sequential by timestamp, final design identical to the reviewed draft, no implementation code written. Isolation probe passed: fresh child returned `UNKNOWN` for a parent-only marker. Named reviewer agents are not spawnable in this runtime (spawn rejected `agent_definition_unavailable`), so every reviewer used the documented general-purpose fallback reading the installed persona first. Review findings on the fixture design are design findings, not workflow execution failures. Tested at commit `91407cf` (skills, agents, and manifests identical to the fixture source; guide and record wording expanded after the run). |
@@ -198,6 +201,22 @@ failed with HTTP 400 (`Recursive JSON schemas are not currently supported`),
 including on an ordered Stage 5 retry with plain-text output. Interactive skill
 invocation and approval gates were not tested. See
 [#519](https://github.com/google/elephant-goldfish-model/issues/519).
+
+### Codex v0.2.0 release checks
+
+The [v0.2.0 OpenAI ZIP](https://github.com/google/elephant-goldfish-model/releases/tag/v0.2.0)
+came from `95a088f4348798a1e0053d026d27d9b4b81ec613`. Its SHA-256 was
+`3801b61f2f0e5ab21ef2b1fe5ca76f4b6ab379113e157fde444d048354f47165`.
+All 61 archive files matched the installed copies on macOS arm64. Codex warned
+about the `CHAT` value in the metadata for `egm-in-chat`, which this fixture
+does not exercise.
+
+In each run, `gpt-6.3-astra` at medium effort completed seven brainstorm
+reviews and ten reviews across stages 5–9 in order. The final design matched
+the draft byte for byte. In the first two runs, command output contained
+the three skill files and the Codex guide, but the test failed to attribute
+the reads to their paths. The final run used one absolute-path `cat` command
+per file. The isolation child returned `UNKNOWN` in all three runs.
 
 ### Interpreting native test results
 
