@@ -178,6 +178,19 @@ def test_post_job_script_harness_executes_cleanly() -> None:
   assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_new_commits_clear_the_pass_label_before_the_review_runs() -> None:
+  jobs = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))["jobs"]
+  job = jobs["invalidate"]
+  step = job["steps"][0]
+
+  assert job["permissions"] == {"pull-requests": "write", "issues": "write"}
+  # A job-level condition would skip the dependent jobs on every other event.
+  assert "if" not in job
+  assert step["if"] == "github.event.action == 'synchronize'"
+  assert 'name: "triage: passed"' in step["with"]["script"]
+  assert jobs["review"]["needs"] == "invalidate"
+
+
 def test_codeowners_scopes_auto_review_to_workflow_paths_only() -> None:
   lines = [
       line.strip()

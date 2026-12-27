@@ -38,8 +38,32 @@ concurrency:
 permissions: {}
 
 jobs:
+  # The review job can skip or fail, so it cannot be relied on to revoke a pass
+  # that was given to an earlier commit.
+  invalidate:
+    name: "Clear stale triage pass"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - name: "Remove the pass label after new commits"
+        if: github.event.action == 'synchronize'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            await github.rest.issues.removeLabel({
+              ...context.repo,
+              issue_number: context.payload.pull_request.number,
+              name: "triage: passed"
+            }).catch(error => {
+              if (error.status !== 404) throw error;
+            });
+
   review:
     name: "Run Stage-1 Goldfish PR Review"
+    needs: invalidate
     if: >-
       (github.event_name == 'workflow_dispatch' &&
        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
