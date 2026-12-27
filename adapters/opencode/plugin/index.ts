@@ -16,6 +16,8 @@ type Part = { type: string; text?: string; metadata?: any }
 // and skill guidance belong to the parent. Reviewers keep only these sources.
 const KEEP = new Set(["core/date", "core/environment"])
 const REVIEWER_TOOLS = new Set(["read", "glob"])
+// GPT-5 and later models edit files with patch; other models use write and edit.
+const WRITE_TOOLS = new Set(["write", "edit", "patch"])
 const READS_HEADER = "EGM required reads:"
 
 const real = (path: string) => {
@@ -264,7 +266,7 @@ export default {
         }
       }
       // The prompt tells the orchestrator to stop on an incomplete review; this holds it to that.
-      if (event.agent === primary && (event.tool === "write" || event.tool === "edit")) {
+      if (event.agent === primary && WRITE_TOOLS.has(event.tool)) {
         const pending = open.get(event.sessionID)
         if (pending?.size) {
           throw new Error(

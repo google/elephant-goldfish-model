@@ -54,7 +54,7 @@ The V1 adapter does not change.
   the project and the bundle, judged on the resolved path.
 - Reject a review unless the reviewer read its persona and every required
   file in full and returned text.
-- Hold the orchestrator's `write` and `edit` calls until every dispatched
+- Hold the orchestrator's `write`, `edit`, and `patch` calls until every dispatched
   reviewer is complete.
 - Start no reviewer when the guard is not loaded.
 - Pin one OpenCode release, and run a scripted native probe against that pin.
@@ -139,7 +139,7 @@ path. It uses four groups of the OpenCode plugin API (`@opencode/plugin`).
 | --- | --- |
 | `agent.transform` | Registers the reviewer agents. Without the plugin a dispatch fails with `Unknown agent`. |
 | `session` hooks on each model request | For reviewers: keeps the reviewer prompt, date, and environment; drops every other instruction source and every message OpenCode injected; removes every tool but `read` and `glob`. For `egm`: checks each reviewer result that OpenCode delivers. |
-| `tool` hooks before and after a call | Validates each dispatch, records a dispatch that failed, and rejects `write` and `edit` from `egm` while a review is open. |
+| `tool` hooks before and after a call | Validates each dispatch, records a dispatch that failed, and rejects `write`, `edit`, and `patch` from `egm` while a review is open. |
 | `permission` hook | Allows a validated dispatch and denies every other one. Denies reviewer reads outside the allowed roots. Changes an allowed `egm` read to ask when the path resolves through a symlink to a `.env` file or outside the project. |
 
 ### Dispatch and completion flow
@@ -173,7 +173,7 @@ path. It uses four groups of the OpenCode plugin API (`@opencode/plugin`).
    has text. Otherwise the guard
    replaces the result with `EGM: incomplete review`, the reviewer, and the
    reason.
-7. Each dispatch holds `write` and `edit` in its orchestrator session. If the
+7. Each dispatch holds `write`, `edit`, and `patch` in its orchestrator session. If the
    same reviewer starts twice, each result releases only its own hold. An
    incomplete result keeps its hold until a retry of that reviewer takes it
    over. Other dispatches still running must finish independently. A session

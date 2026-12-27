@@ -185,7 +185,7 @@ for (const [first, last] of [["a", "b"], ["b", "a"]]) {
     await guard.start("b")
     await guard.finish(first)
     await guard.finish(first)
-    for (const tool of ["write", "edit"]) await assert.rejects(guard.write(tool), /reviewer is running/)
+    for (const tool of ["write", "edit", "patch"]) await assert.rejects(guard.write(tool), /reviewer is running/)
     await guard.finish(last)
     await guard.write("write")
   })
@@ -204,7 +204,7 @@ test("a sibling's success does not clear an incomplete review; a later retry can
   await guard.write("write")
 })
 
-for (const writeTool of ["write", "edit"]) {
+for (const writeTool of ["write", "edit", "patch"]) {
   test(`a parallel ${writeTool} in the same turn is held while a dispatch validates`, async () => {
     const guard = await fixture()
     const [dispatch, write] = guard.parallel("a", "EGM required reads:", writeTool)
