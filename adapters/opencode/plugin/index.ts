@@ -17,6 +17,12 @@ type Part = { type: string; text?: string; metadata?: any }
 const KEEP = new Set(["core/date", "core/environment"])
 const REVIEWER_TOOLS = new Set(["read", "glob"])
 const READS_HEADER = "EGM required reads:"
+const MAX_SESSIONS = 256
+const touch = <K, V>(map: Map<K, V>, key: K, value: V, limit: number) => {
+  map.delete(key)
+  map.set(key, value)
+  while (map.size > limit) map.delete(map.keys().next().value!)
+}
 
 const real = (path: string) => {
   if (!path) return undefined
@@ -87,6 +93,7 @@ export default {
     }
     const bundleRoot = realpathSync(bundle)
     const isReviewer = (agent: unknown): agent is string => typeof agent === "string" && Object.hasOwn(reviewers, agent)
+    const maxAwaiting = MAX_SESSIONS * ids.length
 
     // Reviewers exist only through this plugin, so without it no reviewer can start.
     await ctx.agent.transform((agents: any) => {
@@ -103,11 +110,15 @@ export default {
     }
     const directories = new Map<string, string>()
     const directoryOf = async (sessionID: string) => {
-      if (!directories.has(sessionID)) {
-        const session = await ctx.session.get({ sessionID })
-        directories.set(sessionID, session?.location?.directory ?? ctx.location.directory)
+      if (directories.has(sessionID)) {
+        const cached = directories.get(sessionID)!
+        touch(directories, sessionID, cached, MAX_SESSIONS)
+        return cached
       }
-      return directories.get(sessionID)!
+      const session = await ctx.session.get({ sessionID })
+      const directory = session?.location?.directory ?? ctx.location.directory
+      touch(directories, sessionID, directory, MAX_SESSIONS)
+      return directory
     }
     // The Location and its project worktree are internal to OpenCode; the bundle is the one allowed external root.
     const rootsOf = async (sessionID: string) => {
@@ -160,10 +171,20 @@ export default {
     type Review = { agent: string; prompt: unknown }
     // Reviewers still running when their dispatch returned (child sessionID -> dispatch).
     const awaiting = new Map<string, Review & { sessionID: string; dispatch: Dispatch }>()
-    const verdicts = new Map<string, string[]>()
+    const release = (sessionID: string, dispatch: Dispatch) => {
+      const pending = open.get(sessionID)
+      if (!pending) return
+      pending.delete(dispatch)
+      if (!pending.size) open.delete(sessionID)
+    }
     const finish = (sessionID: string, dispatch: Dispatch, reasons: string[]) => {
-      if (reasons.length) dispatch.state = "incomplete"
-      else open.get(sessionID)?.delete(dispatch)
+      if (reasons.length) {
+        dispatch.state = "incomplete"
+        const pending = open.get(sessionID)
+        if (pending) touch(open, sessionID, pending, MAX_SESSIONS)
+      } else {
+        release(sessionID, dispatch)
+      }
     }
     const incomplete = async (child: string | undefined, { agent, prompt }: Review) => {
       const reads = declaredReads(prompt)
@@ -219,14 +240,13 @@ export default {
       const [, child, state, attributes] = envelope
       const review = await reviewOf(child)
       if (!review) return text
-      if (!verdicts.has(child)) {
-        verdicts.set(child, state === "completed" ? await incomplete(child, review) : [`ended as ${state}`])
-      }
-      const reasons = verdicts.get(child)!
+      const reasons = state === "completed" ? await incomplete(child, review) : [`ended as ${state}`]
       const pending = awaiting.get(child)
       if (pending?.sessionID === sessionID) {
         finish(sessionID, pending.dispatch, reasons)
+        awaiting.delete(child)
       }
+      if (!pending || pending.sessionID === sessionID) directories.delete(child)
       if (!reasons.length) return text
       return `<background-result kind="subagent" sessionID="${child}" state="${state}"${attributes}>\n${noticeFor(review.agent, reasons)}\n</background-result>`
     }
@@ -238,7 +258,7 @@ export default {
         // stale: execute.after does not fire for calls that fail before execution.
         const grants = live.get(event.sessionID)
         for (const dispatch of grants?.values() ?? []) dispatch.state = "incomplete"
-        grants?.clear()
+        live.delete(event.sessionID)
         for (const message of event.messages ?? []) {
           if (message.role !== "user") continue
           if (typeof message.content === "string") message.content = await checkResults(message.content, event.sessionID)
@@ -267,6 +287,7 @@ export default {
       if (event.agent === primary && (event.tool === "write" || event.tool === "edit")) {
         const pending = open.get(event.sessionID)
         if (pending?.size) {
+          touch(open, event.sessionID, pending, MAX_SESSIONS)
           throw new Error(
             `EGM: no report can be written yet. ${[...pending].map(({ agent, state }) => `${agent} is ${state}`).join(", ")}. ` +
               "Wait for a running reviewer's result; dispatch an incomplete reviewer again or stop and tell the user.",
@@ -283,11 +304,11 @@ export default {
       }
       // A model can send the dispatch and a write as parallel calls in one turn, so hold writes
       // before the first await below gives a parallel write hook a chance to run.
-      if (!live.has(event.sessionID)) live.set(event.sessionID, new Map())
-      if (!open.has(event.sessionID)) open.set(event.sessionID, new Set())
-      const pending = open.get(event.sessionID)!
+      const pending = open.get(event.sessionID) ?? new Set<Dispatch>()
       const dispatch: Dispatch = { agent: event.input.agent, state: "running" }
       pending.add(dispatch)
+      while (pending.size > maxAwaiting) pending.delete(pending.values().next().value!)
+      touch(open, event.sessionID, pending, MAX_SESSIONS)
       try {
         // Fail before the reviewer runs rather than report an incomplete review afterwards.
         const directory = await directoryOf(event.sessionID)
@@ -298,7 +319,7 @@ export default {
           }
         }
       } catch (error) {
-        pending.delete(dispatch)
+        release(event.sessionID, dispatch)
         throw error
       }
       // Every review is a fresh child: never resume a reviewer session.
@@ -308,14 +329,20 @@ export default {
       for (const prior of pending) {
         if (prior !== dispatch && prior.agent === input.agent && prior.state === "incomplete") pending.delete(prior)
       }
-      live.get(event.sessionID)!.set(event.id, dispatch)
+      const grants = live.get(event.sessionID) ?? new Map<string, Dispatch>()
+      touch(grants, event.id, dispatch, maxAwaiting)
+      touch(live, event.sessionID, grants, MAX_SESSIONS)
     })
 
     await ctx.tool.hook("execute.after", async (event: any) => {
       if (event.tool !== "subagent" || event.agent !== primary || !isReviewer(event.input?.agent)) return
       const agent = event.input.agent
-      const dispatch = live.get(event.sessionID)?.get(event.id)
-      live.get(event.sessionID)?.delete(event.id)
+      const grants = live.get(event.sessionID)
+      const dispatch = grants?.get(event.id)
+      if (grants) {
+        grants.delete(event.id)
+        if (!grants.size) live.delete(event.sessionID)
+      }
       if (!dispatch) return
       if (event.status !== "completed") {
         dispatch.state = "incomplete"
@@ -324,7 +351,7 @@ export default {
       const child = event.result?.metadata?.sessionID
       const review = { agent, prompt: event.input.prompt }
       if (child && event.result?.metadata?.status === "running") {
-        awaiting.set(child, { ...review, sessionID: event.sessionID, dispatch })
+        touch(awaiting, child, { ...review, sessionID: event.sessionID, dispatch }, maxAwaiting)
         return
       }
       const reasons = ["did not return a running background session"]
