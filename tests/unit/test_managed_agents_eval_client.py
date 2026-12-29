@@ -134,7 +134,7 @@ def _make_handler(state: _MockGatewayState):
       return body, headers_lower
 
     def _send_json(self, status: int, obj: Any) -> None:
-      raw = json.dumps(obj).encode("utf-8")
+      raw = obj if isinstance(obj, bytes) else json.dumps(obj).encode("utf-8")
       self.send_response(status)
       self.send_header("Content-Type", "application/json")
       self.send_header("Content-Length", str(len(raw)))
@@ -287,6 +287,27 @@ class ClientTest(unittest.TestCase):
     self.server.shutdown()
     self.server.server_close()
     super().tearDown()
+
+  def test_non_json_success_body_raises_client_error(self) -> None:
+    client = ma_client.ClaudeManagedAgentsClient(
+        project_id="test-project-123",
+        workspace_id="wrkspc_test01",
+        base_origin=self.base_origin,
+        token_provider=lambda: "tok_test_jdoe",
+        sleep_fn=lambda _: None,
+    )
+    for body in (
+        b"<html>Sign in to continue</html>",
+        b"\xff\xfe not utf-8",
+    ):
+      with self.subTest(body=body):
+        self.state.queued_responses = [(200, body)]
+        with self.assertRaises(ma_client.ClaudeManagedAgentsError) as err_ctx:
+          client.get_workspace("wrkspc_test01")
+        message = str(err_ctx.exception)
+        self.assertIn("/v1/organizations/workspaces/wrkspc_test01", message)
+        self.assertIn("HTTP 200", message)
+        self.assertNotIn("Sign in", message)
 
   def test_token_resolution_and_origin_validation(self) -> None:
     secret_token = "tok_synthetic_secret_value_do_not_leak"
