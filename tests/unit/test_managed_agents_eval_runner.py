@@ -760,6 +760,33 @@ scenarios:
       server.shutdown()
       server.server_close()
 
+  def test_preflight_rejects_unusable_assertions(self) -> None:
+    def scenario(*assertions: dict[str, str]) -> dict[str, object]:
+      return {
+          "scenario_id": "sample",
+          "turns": [{"user_input": "hello", "assertions": list(assertions)}],
+      }
+
+    for label, assertion in (
+        ("unknown type", {"type": "forbiden_pattern", "pattern": "x"}),
+        ("missing pattern", {"type": "required_pattern"}),
+        ("empty pattern", {"type": "contains", "pattern": ""}),
+    ):
+      with self.subTest(label):
+        with self.assertRaisesRegex(ValueError, "sample.*turn 1.*assertion"):
+          runner._validate_scenario(REPO_ROOT, scenario(assertion))
+
+    for assertion_type in (
+        "required_pattern",
+        "forbidden_pattern",
+        "contains",
+        "not_contains",
+    ):
+      with self.subTest(assertion_type):
+        runner._validate_scenario(
+            REPO_ROOT, scenario({"type": assertion_type, "pattern": "x"})
+        )
+
   def test_real_repo_dry_run_smoke(self) -> None:
     bundle_bytes, included = runner.build_clean_plugin_bundle(REPO_ROOT)
     with tarfile.open(fileobj=io.BytesIO(bundle_bytes), mode="r:gz") as tar:

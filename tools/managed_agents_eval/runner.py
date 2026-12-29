@@ -104,6 +104,12 @@ EXCLUDED_FILE_NAMES = frozenset({
 _BUNDLE_MOUNT_PATH = "/mnt/session/uploads/egm_plugin.tar.gz"
 _RUN_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _GCS_BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$")
+_ASSERTION_TYPES = frozenset({
+    "required_pattern",
+    "forbidden_pattern",
+    "contains",
+    "not_contains",
+})
 _ALLOWED_OUTCOME_VERDICTS = frozenset({
     "satisfied",
     "unsatisfied",
@@ -470,6 +476,16 @@ def _validate_scenario(
       )
     turn_prompts.append(user_input)
     for assertion in _turn_assertions(turn):
+      if assertion.type not in _ASSERTION_TYPES:
+        raise ValueError(
+            f"Scenario {scenario_id!r} turn {turn_idx} has an assertion with"
+            f" unknown type {assertion.type!r}."
+        )
+      if not assertion.pattern:
+        raise ValueError(
+            f"Scenario {scenario_id!r} turn {turn_idx} has a"
+            f" {assertion.type!r} assertion with an empty pattern."
+        )
       if assertion.type in ("required_pattern", "forbidden_pattern"):
         try:
           re.compile(assertion.pattern)
