@@ -4,10 +4,10 @@
 
 | Location | Purpose |
 | --- | --- |
-| [Getting started](getting_started.md) and [FAQ](faq.md) | Installation and everyday use. |
+| [Getting started](getting_started.md) and [FAQ](faq.md) | Installation and everyday use (single-file `docs/designs/` and optional OpenSpec Change bundles). |
 | [Harnesses](harnesses.md), [Claude](claude.md), and [Codex](codex.md) | Host-specific installation and execution. |
 | [Design documents](https://github.com/google/elephant-goldfish-model/blob/main/docs/designs/README.md) | Architecture, workflow rationale, and implementation plans. |
-| [Shared runtime resources](../resources/README.md) | Authoritative execution rules and review standards. |
+| [Shared runtime resources](../resources/README.md) | Authoritative execution rules, format modules (`classic` and OpenSpec Change mode), and review standards. |
 | [Testing playbook](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md) | Commands and evidence requirements. |
 | [PR #103 verification reports](https://github.com/google/elephant-goldfish-model/pull/103) | Detailed harness results and known verification gaps. |
 
@@ -93,6 +93,7 @@ their strengths and weaknesses.
 ## Documentation & Guides
 
 *   [Getting Started](getting_started.md): Installation and core workflow.
+*   [Format Resolver](../resources/formats/resolver.md): How EGM selects `classic` single-file designs vs. optional OpenSpec Change bundles.
 *   [Codex](codex.md): Plugin installation and native workflow verification.
 *   [Claude Code](claude.md): Plugin resources and isolated reviewers.
 *   [Frequently Asked Questions (FAQ)](faq.md): Common questions and answers.

@@ -73,7 +73,9 @@ def prepare(root: Path, tag: str, output: Path, commit: str) -> None:
             archive.rename(destination)
             digest = hashlib.sha256(destination.read_bytes()).hexdigest()
             checksums.append(f"{digest}  {destination.name}\n")
-        (output / "SHA256SUMS").write_text("".join(checksums), encoding="utf-8")
+        (output / "SHA256SUMS").write_text(
+            "".join(checksums), encoding="utf-8", newline="\n"
+        )
         (output / "RELEASE_NOTES.md").write_text(
             f"# EGM {version}\n\nDeclared source: `{commit}`\nTag: `{tag}`\n\n"
             "Local source identity is caller-supplied and is not verified by this script. "

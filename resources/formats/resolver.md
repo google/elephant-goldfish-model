@@ -65,7 +65,7 @@ Evaluate strictly in order:
      target)**: Present **one** single-select question listing `classic` first
      (never append a recommendation or default prefix to option labels):
      - `Classic — Single design doc under docs/designs/<feature>.md`
-     - `OpenSpec — Change bundle (lite): proposal, delta specs, and decisions-only design`
+     - `OpenSpec — Change bundle (lite): proposal, delta specs, and architecture and decisions design`
      - `OpenSpec — Change bundle (full): adds tasks.md and Implementation Readiness review`
    - **Profile (`lite` vs. `full`)**: When `tasks.md` already exists in the
      target change bundle, treat it as `full`. Whenever `openspec` is selected
