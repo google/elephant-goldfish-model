@@ -123,9 +123,20 @@ Opt-in integration tests run the live candidate through a temporary Codex market
 EGM_CODEX_LIVE=1 pytest tests/integration/test_codex.py -v
 ```
 
-Tests verify candidate installation, fresh-context reviewer isolation, and workflow artifacts.
+Tests verify candidate installation, fresh-context reviewer isolation, Format Module delegation reads, and workflow artifacts.
 Each test runs with an authenticated Codex CLI in an isolated sandbox.
 See [Codex integration](docs/codex.md).
+
+With `@fission-ai/openspec` (`>= 1.2.0, < 2.0.0`) available on `PATH` (or
+installed under `tests/integration/openspec-ci/`), run the opt-in OpenSpec
+Format Module E2E suite covering `egm-brainstorm`, `egm-draft`, `egm-review`,
+`egm-review-loop`, `egm-resolve`, and CLI-free `egm-drift-report` (CLI-backed
+tests skip outside `>= 1.2.0, < 2.0.0`; `test_openspec_drift_report_cli_free`
+runs without `openspec`):
+
+```sh
+EGM_CODEX_LIVE=1 pytest tests/integration/test_openspec_codex.py -v
+```
 
 To test a tagged OpenAI release archive instead of the checkout, download the
 archive and `SHA256SUMS` from the same GitHub release, verify the checksum, then
@@ -216,7 +227,10 @@ Track open cloud verification gaps in [#105 (Cowork)](https://github.com/google/
 ### Offline evidence checks
 
 Run `pytest tests/unit/test_claude_traces.py` to exercise the Claude probe's
-native child validator with synthetic records. A persona read request alone is
+native child validator with synthetic records, and
+`pytest tests/unit/test_openspec_e2e_validators.py` to exercise the OpenSpec
+Format Module trace, bundle, write-boundary, and CLI-free drift validators
+offline. A persona read request alone is
 not a successful read: require a matching, non-error, nonempty native tool
 result containing non-whitespace text, either as a string or in native text
 blocks. Missing or unrelated results fail even when the child says `UNKNOWN`.

@@ -218,6 +218,7 @@ def successful_reads(trace: list[dict]) -> set[pathlib.Path]:
 
 def run_codex(
     installed_plugin: InstalledPlugin, workspace: pathlib.Path, prompt: str,
+    *, extra_env: dict[str, str] | None = None, log_name: str | None = None,
 ) -> list[dict]:
     selector, name, source, _ = installed_plugin
     # Ignore unrelated MCP servers, hooks, and plugins from user config while
@@ -238,15 +239,23 @@ def run_codex(
         "-c", "model_reasoning_effort=\"medium\"",
         "-C", str(workspace), "-",
     ]
+    env = {**os.environ, **extra_env} if extra_env else None
     # Logs are outside the child workspace and prompts are sent over stdin.
-    log = workspace.parent / (workspace.name + ".jsonl")
-    with log.open("w") as stdout, log.with_suffix(".stderr").open("w") as stderr:
+    log = workspace.parent / ((log_name or workspace.name) + ".jsonl")
+    with (
+        log.open("w", encoding="utf-8") as stdout,
+        log.with_suffix(".stderr").open("w", encoding="utf-8") as stderr,
+    ):
         result = subprocess.run(
-            command, input=prompt, text=True, stdout=stdout, stderr=stderr,
-            timeout=1200,
+            command, input=prompt, text=True, encoding="utf-8", stdout=stdout,
+            stderr=stderr, env=env, timeout=1200,
         )
     assert result.returncode == 0, f"Codex failed; inspect {log} and its .stderr"
-    events = [json.loads(line) for line in log.read_text().split("\n") if line.strip()]
+    events = [
+        json.loads(line)
+        for line in log.read_text(encoding="utf-8").split("\n")
+        if line.strip()
+    ]
     assert any(e["type"] == "turn.completed" for e in events), log
     assert not any(e["type"] in {"error", "turn.failed"} for e in events), log
     thread_id = next(e["thread_id"] for e in events if e["type"] == "thread.started")
@@ -298,7 +307,8 @@ exits 0. No network, recursive traversal, writes to input, or extra features.
 Author: test fixture. Produce design artifacts only, no implementation code.
 
 This is a noninteractive integration fixture. For this fixture only, the
-synthetic user explicitly approves the anchored hypothesis, Goldfish reviews,
+synthetic user explicitly approves selecting classic format if prompted at
+greenfield format selection, the anchored hypothesis, Goldfish reviews,
 each drafted section, and finalization to docs/designs/line-count.md up front.
 These simulated approvals do not test interactive approval-gate behavior.
 Use direct dispatch for this test so each reviewer is visible in the parent
@@ -312,7 +322,7 @@ Do not invent completed reviewers. Stop with a clear failure if required tools
 are unavailable. Keep the fixture small and reviews concise.
 """
     trace = run_codex(installed_plugin, tmp_path, prompt)
-    root = installed_plugin[3]
+    root = installed_plugin[3].resolve()
     # v0.1.0 uses underscores; current source skill names use hyphens.
     skill_dirs = {
         path.name.replace("_", "-"): path
@@ -327,6 +337,20 @@ are unavailable. Keep the fixture small and reviews concise.
     reads = successful_reads(trace)
     assert required_skill_reads <= reads, "Installed skills not read"
     assert root / "docs/codex.md" in reads, "Codex reference not read"
+    uses_format_resolver = any(
+        "resources/formats/resolver.md" in skill_path.read_text(encoding="utf-8")
+        for skill_path in required_skill_reads
+    )
+    if uses_format_resolver:
+        resolver = root / "resources/formats/resolver.md"
+        assert resolver.is_file(), f"Format resolver missing: {resolver}"
+        assert resolver in reads, "Format resolver not read"
+        assert root / "resources/formats/classic.md" in reads, (
+            "Classic Format Module not read"
+        )
+        assert root / "resources/formats/openspec.md" not in reads, (
+            "Unexpected OpenSpec Format Module read in classic repo"
+        )
     for name in ("concepts_brief.md", "design_draft.md", "docs/designs/line-count.md"):
         artifact = tmp_path / name
         assert artifact.is_file(), f"Missing workflow artifact: {name}"
