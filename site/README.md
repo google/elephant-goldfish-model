@@ -117,7 +117,7 @@ more than one. `robots.txt` points to `sitemap-index.xml`.
 
 The docs collection loads `docs/site/**/*.md` from the repository. The loader
 maps these files to `/guide`, `/install`, `/getting-started`, `/workflow`,
-`/skills`, `/skills/<command>`, `/guides`, and `/guides/<guide>`. Each skill page in `docs/site/skills/`
+`/skills`, `/skills/<command>`, and `/guides/<guide>`. Each skill page in `docs/site/skills/`
 describes one skill for a reader and links to its canonical `SKILL.md`.
 
 Each documentation page has a matching `.md` URL and an alternate link in its

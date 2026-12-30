@@ -54,6 +54,7 @@ export default defineConfig({
         { label: 'Install', slug: 'install' },
         { label: 'Getting started', slug: 'getting-started' },
         { label: 'Drafting and review', slug: 'workflow' },
+        { label: 'Review a design doc', slug: 'guides/review-a-design-doc' },
       ] },
       { label: 'Skills', items: [
         { label: 'Overview', slug: 'skills' },
@@ -67,10 +68,6 @@ export default defineConfig({
         { label: 'Document a codebase', slug: 'skills/egm-bootstrap' },
         { label: 'Check for drift', slug: 'skills/egm-drift-report' },
       ] },
-      { label: 'How-to', items: [
-        { label: 'Overview', slug: 'guides' },
-        { label: 'Review a design doc', slug: 'guides/review-a-design-doc' },
-      ] },
     ],
     plugins: [starlightLlmsTxt({
       details: 'The default draft and review workflow targets software designs. For other documents, configure reviewers and standards with /egm-review-loop. Humans check the findings and approve changes.',
@@ -80,6 +77,7 @@ export default defineConfig({
   markdown: { processor: unified({ remarkPlugins: [remarkRepositoryLinks] }) },
 
   redirects: {
+    '/guides': '/guide',
     '/docs/skills/egm': '/skills/egm',
     '/docs': '/guide',
     '/docs/getting-started': '/getting-started',

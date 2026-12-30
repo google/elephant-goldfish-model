@@ -134,7 +134,7 @@ for (const page of pages) {
 for (const file of ['llms.txt', 'llms-full.txt', 'llms-small.txt', 'pagefind/pagefind.js']) await access(new URL(`../dist/${file}`, import.meta.url));
 const sitemap = await readFile(new URL('../dist/sitemap.xml', import.meta.url), 'utf8');
 for (const page of pages) assert.ok(sitemap.includes(`<loc>https://egm.dev/${page}</loc>`), `${page}: listed in sitemap.xml`);
-const redirects = [['docs', 'guide'], ['docs/getting-started', 'getting-started'], ['docs/workflow', 'workflow'], ['docs/skills', 'skills'],
+const redirects = [['guides', 'guide'], ['docs', 'guide'], ['docs/getting-started', 'getting-started'], ['docs/workflow', 'workflow'], ['docs/skills', 'skills'],
   ...pages.filter(page => page.startsWith('skills/')).map(page => [`docs/${page}`, page])];
 for (const [oldPath, target] of redirects) {
   const html = await readFile(new URL(`../dist/${oldPath}/index.html`, import.meta.url), 'utf8');

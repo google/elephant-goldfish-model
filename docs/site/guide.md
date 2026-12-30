@@ -13,6 +13,7 @@ You decide which questions matter, check the facts, and approve the changes. A r
 
 - [Getting started](/getting-started): try the method and choose an application.
 - [Drafting and review](/workflow): understand how the participants work together.
+- [Review a design doc](/guides/review-a-design-doc): walk through reviewing a plan before you share it.
 - [Skills](/skills): find the command for your next task.
 
 ## Bring the work you have
