@@ -56,6 +56,12 @@ GITHUB_API_BASE = "https://api.github.com"
 DEFAULT_MAX_COMMENTS = 5
 MAX_PROMPT_DIFF_BYTES = 120_000
 MAX_FILE_PATCH_BYTES = 24_000
+MAX_LISTED_UNREVIEWED = 10
+# Omission notes for files that need no review.
+NO_REVIEW_NEEDED_SUFFIXES: tuple[str, ...] = (
+    "(matched ignore_patterns)",
+    "(renamed, 0 changes, no text patch)",
+)
 CLEAN_PASS_LABEL = "triage: passed"
 MAINTAINERS_TEAM_SLUG = "egm-maintainers"
 
@@ -792,6 +798,16 @@ def build_diff_context(
   return "\n".join(sections), omitted
 
 
+def format_unreviewed_notice(unreviewed: Sequence[str]) -> str:
+  """Lists files the model did not read, keeping each name inside a code span."""
+  lines = ["Not reviewed by the automated pass:"]
+  for note in unreviewed[:MAX_LISTED_UNREVIEWED]:
+    lines.append("- `" + " ".join(note.replace("`", "'").split()) + "`")
+  if len(unreviewed) > MAX_LISTED_UNREVIEWED:
+    lines.append(f"- and {len(unreviewed) - MAX_LISTED_UNREVIEWED} more")
+  return "\n".join(lines)
+
+
 def _neutralize_bare_mentions(text: str) -> str:
   """Inserts U+2060 after @ handles to prevent GitHub mentions."""
   return BARE_MENTION_RE.sub(rf"@{WORD_JOINER}\1", text)
@@ -988,8 +1004,12 @@ def build_clean_handoff_plan(
     *,
     repo: str = DEFAULT_REPO,
     team_slug: str = MAINTAINERS_TEAM_SLUG,
+    unreviewed: Sequence[str] = (),
 ) -> dict[str, Any]:
-  """Builds Stage-1-to-Stage-2 clean handoff plan for the maintainers team."""
+  """Builds Stage-1-to-Stage-2 handoff plan for the maintainers team.
+
+  A PR with unreviewed files still goes to maintainers, but is not marked passed.
+  """
   clean_team = team_slug.strip()
   owner = repo.split("/", 1)[0].strip() if "/" in repo else "google"
   request_team = needs_maintainer_assignment(
@@ -1001,11 +1021,16 @@ def build_clean_handoff_plan(
       if clean_team
       else ""
   )
-  body = (
-      f"{header}\n"
-      "Automated first-pass review found zero blocking or major issues."
-      f"{routing_note}"
-  )
+  if unreviewed:
+    verdict = (
+        "Automated first-pass review is incomplete, so this PR is not marked"
+        " as passed."
+    )
+  else:
+    verdict = "Automated first-pass review found zero blocking or major issues."
+  body = f"{header}\n{verdict}{routing_note}"
+  if unreviewed:
+    body += f"\n\n{format_unreviewed_notice(unreviewed)}"
   review_payload: dict[str, Any] = {
       "event": "COMMENT",
       "body": body,
@@ -1015,11 +1040,15 @@ def build_clean_handoff_plan(
     review_payload["commit_id"] = head_sha
   return {
       "action": "clean_handoff",
-      "reason": "CLEAN_HANDOFF_TO_MAINTAINERS",
+      "reason": (
+          "PARTIAL_REVIEW_HANDOFF"
+          if unreviewed
+          else "CLEAN_HANDOFF_TO_MAINTAINERS"
+      ),
       "pr_number": pr_number,
       "head_sha": head_sha,
-      "add_labels": [CLEAN_PASS_LABEL],
-      "remove_labels": [],
+      "add_labels": [] if unreviewed else [CLEAN_PASS_LABEL],
+      "remove_labels": [CLEAN_PASS_LABEL] if unreviewed else [],
       "team_reviewers": [clean_team] if (clean_team and request_team) else [],
       "review_payload": review_payload,
   }
@@ -1542,6 +1571,11 @@ def plan_pr_review(
   diff_text, omitted_files = build_diff_context(
       files, ignore_patterns=repo_config.ignore_patterns
   )
+  unreviewed = [
+      note
+      for note in omitted_files
+      if not note.endswith(NO_REVIEW_NEEDED_SUFFIXES)
+  ]
   if not diff_text.strip():
     handoff = build_clean_handoff_plan(
         resolved_pr,
@@ -1550,9 +1584,11 @@ def plan_pr_review(
         current_head_sha,
         repo=repo,
         team_slug=maintainers_team,
+        unreviewed=unreviewed,
     )
     handoff["depth"] = decision.depth
-    handoff["reason"] = "NO_REVIEWABLE_DIFF_HANDOFF"
+    if not unreviewed:
+      handoff["reason"] = "NO_REVIEWABLE_DIFF_HANDOFF"
     handoff["force_manual"] = force_manual
     return handoff
 
@@ -1642,6 +1678,7 @@ def plan_pr_review(
         current_head_sha,
         repo=repo,
         team_slug=maintainers_team,
+        unreviewed=unreviewed,
     )
     handoff["depth"] = decision.depth
     handoff["model"] = selected_model

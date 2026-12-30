@@ -1398,3 +1398,97 @@ def test_repo_inventory_skips_claude_code_worktrees(tmp_path: pathlib.Path) -> N
   (worktree / "a.md").write_text("a\n", encoding="utf-8")
 
   assert review_pr.collect_repo_inventory(tmp_path) == ("- a.md", {"a.md"})
+
+
+@pytest.mark.parametrize(
+    "files, model_calls, unreviewed",
+    [
+        # Nothing readable: no model call, and no pass.
+        (["oversized"], 0, ["skills/big/SKILL.md"]),
+        # Part of the diff readable: the model is clean, but that is not a pass.
+        (["small", "oversized", "binary"], 1, ["skills/big/SKILL.md", "data.bin"]),
+        # Ignored files and pure renames need no review.
+        (["small", "lockfile", "rename"], 1, []),
+    ],
+)
+def test_plan_pr_review_passes_only_a_fully_reviewed_diff(
+    tmp_path: pathlib.Path, monkeypatch, files, model_calls, unreviewed
+) -> None:
+  catalog = {
+      "small": {
+          "filename": "scripts/check.py",
+          "status": "modified",
+          "changes": 1,
+          "patch": "@@ -1,1 +1,2 @@\n def ok():\n+  pass\n",
+      },
+      "oversized": {
+          "filename": "skills/big/SKILL.md",
+          "status": "added",
+          "changes": 1,
+          "patch": "@@ -0,0 +1,1 @@\n+" + "x" * review_pr.MAX_FILE_PATCH_BYTES,
+      },
+      "binary": {"filename": "data.bin", "status": "added", "changes": 0},
+      "lockfile": {
+          "filename": "site/package-lock.json",
+          "status": "modified",
+          "changes": 9000,
+      },
+      "rename": {
+          "filename": "scripts/new.py",
+          "previous_filename": "scripts/old.py",
+          "status": "renamed",
+          "changes": 0,
+      },
+  }
+  pr_payload = {
+      "number": 501,
+      "state": "open",
+      "body": VALID_PR_BODY,
+      "user": {"login": "contributor"},
+      "base": {"ref": "main"},
+      "head": {"sha": "abc12345"},
+      "labels": [{"name": "triage: passed"}],
+  }
+  monkeypatch.setattr(
+      review_pr, "_github_request_json", lambda url, token, **_kw: (pr_payload, {})
+  )
+  monkeypatch.setattr(
+      review_pr,
+      "_github_paginate",
+      lambda endpoint, token, **_kw: (
+          [catalog[name] for name in files] if endpoint.endswith("/files") else []
+      ),
+  )
+  calls: list[str] = []
+  plan = review_pr.plan_pr_review(
+      repo="google/elephant-goldfish-model",
+      pr_number=501,
+      head_sha="abc12345",
+      github_token="tok",
+      gemini_api_key="key",
+      styleguide_path=tmp_path / "styleguide.md",
+      config_path=CONFIG_PATH,
+      llm_caller=lambda prompt: calls.append(prompt) or {"findings": []},
+  )
+
+  assert len(calls) == model_calls
+  assert plan["action"] == "clean_handoff"
+  assert plan["team_reviewers"] == ["egm-maintainers"]
+  body = plan["review_payload"]["body"]
+  if unreviewed:
+    assert plan["add_labels"] == []
+    assert plan["remove_labels"] == ["triage: passed"]
+    assert "zero blocking" not in body
+    assert all(f"`{name} (" in body for name in unreviewed)
+  else:
+    assert plan["add_labels"] == ["triage: passed"]
+    assert plan["remove_labels"] == []
+    assert "zero blocking" in body
+
+
+def test_unreviewed_notice_caps_the_list_and_contains_filenames() -> None:
+  notes = ["a`\n@org/team (patch > 24000 B)"] + [f"f{i}" for i in range(12)]
+  notice = review_pr.format_unreviewed_notice(notes)
+  assert "- `a' @org/team (patch > 24000 B)`" in notice
+  assert "- and 3 more" in notice
+  assert "f10" not in notice
