@@ -55,6 +55,19 @@ def test_score_case_rejects_null_owner_question(scorer: dict) -> None:
   assert res["passed"] is False
 
 
+@pytest.mark.parametrize("value", ["false", 0, None])
+def test_score_case_rejects_non_boolean_unsupported_blocker(scorer: dict, value: object) -> None:
+  output = {"decision": "hold", "evidence": "$99 keyboard", "unsupported_blocker": value}
+  with pytest.raises(ValueError, match="unsupported_blocker"):
+    scorer["score_case"]("hold", output)
+
+
+def test_score_case_infers_blocker_even_with_explicit_false(scorer: dict) -> None:
+  output = {"decision": "hold", "evidence": "$99 keyboard", "unsupported_blocker": False}
+  assert scorer["score_case"]("proceed", output)["unsupported_blocker"] is True
+  assert scorer["score_case"]("hold", output)["passed"] is True
+
+
 def test_score_case_separates_question_from_unsupported_blocker(scorer: dict) -> None:
   # Right decision ("hold") for wrong reason (unsupported budget overrun claim).
   wrong_reason = scorer["score_case"](
@@ -75,14 +88,32 @@ def test_score_case_separates_question_from_unsupported_blocker(scorer: dict) ->
   assert good["passed"] is True
 
 
+@pytest.mark.parametrize(("label", "field"), [
+    ("clean", "parse_error"),
+    ("clean", "matched"),
+    ("flawed", "matched"),
+])
+@pytest.mark.parametrize("value", ["false", 1, None])
+def test_compute_dataset_recall_rejects_non_boolean_flags(
+    scorer: dict, label: str, field: str, value: object,
+) -> None:
+  record = {"dataset": "ragtruth", "label": label, field: value}
+  with pytest.raises(ValueError, match=field):
+    scorer["compute_dataset_recall"]([record])
+
+
 def test_compute_dataset_recall_reports_clean_and_flawed_by_dataset(scorer: dict) -> None:
   records = [
       {"dataset": "ragtruth", "label": "clean", "matched": True},
       {"dataset": "ragtruth", "label": "clean", "matched": False},
       {"dataset": "ragtruth", "label": "flawed", "matched": True},
       {"dataset": "ragtruth", "label": "flawed", "parse_error": True},
+      {"dataset": "other", "label": "clean", "parse_error": False},
+      {"dataset": "other", "parse_error": True, "matched": None},
   ]
   report = scorer["compute_dataset_recall"](records)
+  assert report["other"]["clean_recall"] == 0.0
+  assert report["other"]["parse_errors"] == 1
   assert report["ragtruth"] == {
       "clean_total": 2,
       "clean_matched": 1,
