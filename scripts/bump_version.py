@@ -52,7 +52,7 @@ def bump(root: Path, tag: str) -> list[str]:
     version = tag_version(tag)
     sources, versions = {}, {}
     for relative in HOST_MANIFESTS:
-        sources[relative] = (root / relative).read_text(encoding="utf-8")
+        sources[relative] = (root / relative).read_bytes().decode("utf-8")
         try:
             manifest = json.loads(sources[relative])
         except json.JSONDecodeError as error:
@@ -68,7 +68,7 @@ def bump(root: Path, tag: str) -> list[str]:
         raise ValueError(f"Tag {tag} must be newer than the current version {current}")
     updated = {name: _edited(name, text, version) for name, text in sources.items()}
     for relative, text in updated.items():
-        (root / relative).write_text(text, encoding="utf-8")
+        (root / relative).write_bytes(text.encode("utf-8"))
     return list(updated)
 
 
