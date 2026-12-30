@@ -36,3 +36,20 @@ def discovered_skills(repo_root: pathlib.Path) -> List[pathlib.Path]:
   ]
   assert skills, f"No skills discovered in {skills_dir}"
   return sorted(skills)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+  """Reports a test as skipped if Windows denied it a symlink."""
+  report = yield
+  # 1314 is ERROR_PRIVILEGE_NOT_HELD. A report hook also covers
+  # unittest.TestCase tests, which catch their own exceptions.
+  if call.excinfo and getattr(call.excinfo.value, "winerror", None) == 1314:
+    report.outcome = "skipped"
+    report.longrepr = (
+        str(item.path),
+        item.location[1] + 1,
+        "Skipped: symlink creation needs Windows Developer Mode or "
+        "SeCreateSymbolicLinkPrivilege (see TESTING.md).",
+    )
+  return report
