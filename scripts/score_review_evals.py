@@ -19,8 +19,12 @@ def parse_fixtures(path: Path = DEFAULT_FIXTURES) -> list[dict]:
     if not matches:
         raise ValueError(f"Malformed or empty review fixtures in {path}")
     cases = []
+    seen_ids: set[str] = set()
     for idx, match in enumerate(matches):
         cid = match.group(1)
+        if cid in seen_ids:
+            raise ValueError(f"Duplicate Case ID {cid!r} in {path}")
+        seen_ids.add(cid)
         end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
         dec_match = DECISION_RE.search(text[match.start():end])
         if not dec_match:

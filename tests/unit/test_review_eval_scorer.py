@@ -36,6 +36,21 @@ def test_parse_fixtures_rejects_missing_decision_on_consecutive_cases(
     scorer["parse_fixtures"](bad)
 
 
+@pytest.mark.parametrize("decision", ["hold", "proceed"])
+def test_parse_fixtures_rejects_duplicate_case_ids(
+    scorer: dict, tmp_path: Path, decision: str,
+) -> None:
+  bad = tmp_path / "duplicate.md"
+  bad.write_text(
+      "- **Case ID:** `a`\n- **Expected decision:** `hold`\n"
+      "- **Case ID:** `b`\n- **Expected decision:** `proceed`\n"
+      f"- **Case ID:** `a`\n- **Expected decision:** `{decision}`\n",
+      encoding="utf-8",
+  )
+  with pytest.raises(ValueError, match="Duplicate Case ID 'a'"):
+    scorer["parse_fixtures"](bad)
+
+
 def test_score_case_rejects_malformed_output_with_actionable_error(scorer: dict) -> None:
   with pytest.raises(ValueError, match="Malformed reviewer output"):
     scorer["score_case"]("proceed", {"decision": "maybe", "evidence": "ok"})
