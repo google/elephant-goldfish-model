@@ -488,8 +488,14 @@ class ClaudeManagedAgentsClient:
       )
       try:
         with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-          raw = resp.read().decode("utf-8")
-          return json.loads(raw) if raw else {}
+          try:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw else {}
+          except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ClaudeManagedAgentsError(
+                f"Response from {url} was not valid JSON"
+                f" (HTTP {resp.status}): {type(exc).__name__}"
+            ) from exc
       except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")
         if (

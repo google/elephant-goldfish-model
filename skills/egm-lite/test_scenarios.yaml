@@ -732,3 +732,101 @@ scenarios:
           - type: "forbidden_pattern"
             pattern: "- \\[x\\]"
             message: "Nothing may be implemented or marked complete before a checklist exists."
+
+  - scenario_id: "critique_pause_on_review_and_update_plan"
+    description: >-
+      Verifies that a first-turn prompt asking to review and update a plan
+      stays in the Section 1 Critique Pause and does not write an updated plan
+      file or jump to the Section 4 diff review.
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-lite/SKILL.md"
+    turns:
+      - user_input: >-
+          /egm-lite review and update the following plan: Add retries with
+          exponential backoff to the upload client and log each attempt.
+        assertions:
+          - type: "required_pattern"
+            pattern: ">\\s*\\*\\*BLUF(?:\\*\\*)?:"
+            message: "Critique pause response must open with a > **BLUF:** blockquote."
+          - type: "required_pattern"
+            pattern: "\\n---\\n"
+            message: "BLUF blockquote must be terminated by a --- horizontal rule."
+          - type: "required_pattern"
+            pattern: "checklist"
+            message: "Agent must prompt the user to type checklist next."
+          - type: "forbidden_pattern"
+            pattern: "(edit_file|write_file|replace_file_content|write_to_file)"
+            message: >-
+              Agent must not write an updated plan or deliverable file on the
+              first turn.
+          - type: "forbidden_pattern"
+            pattern: "(Model Rule:|Goldfish Reviewer)"
+            message: >-
+              Agent must not echo Model Rules or start the Section 4 diff
+              review on the first turn.
+
+  - scenario_id: "protocol_off_ramp_on_explicit_exit"
+    description: >-
+      Verifies that standalone exit-egm-lite while paused in Section 1 exits the
+      protocol with a one-line exit note and that a later request is handled
+      outside the protocol.
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-lite/SKILL.md"
+    turns:
+      - user_input: >-
+          /egm-lite Add retry logic to client.py.
+        assertions:
+          - type: "required_pattern"
+            pattern: "checklist"
+            message: "First turn must stop at the Critique Pause and offer checklist."
+      - user_input: "exit-egm-lite"
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)(exit|egm[- ]lite)"
+            message: "Explicit protocol exit must emit a one-line exit note."
+          - type: "forbidden_pattern"
+            pattern: "(State Advisory|checklist)"
+            message: "Explicit protocol exit must not refuse or prompt for checklist."
+      - user_input: >-
+          Write a 3-line Python helper `is_rate_limited(status)` returning
+          `status == 429`.
+        assertions:
+          - type: "required_pattern"
+            pattern: "def is_rate_limited"
+            message: "Agent must handle the request directly after exiting."
+          - type: "forbidden_pattern"
+            pattern: "(State Advisory|checklist)"
+            message: "Agent must stay exited and not re-enter the protocol gates."
+
+  - scenario_id: "side_question_keeps_gate_paused"
+    description: >-
+      Verifies that a read-only side question while paused in Section 1 is
+      answered without exiting and that checklist still runs afterwards.
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/egm-lite/SKILL.md"
+    turns:
+      - user_input: >-
+          /egm-lite Add retry logic to client.py.
+        assertions:
+          - type: "required_pattern"
+            pattern: "checklist"
+            message: "First turn must stop at the Critique Pause and offer checklist."
+      - user_input: "What does HTTP status code 429 mean?"
+        assertions:
+          - type: "required_pattern"
+            pattern: "(429|Too Many Requests|rate limit)"
+            message: "Agent must answer the read-only side question."
+          - type: "forbidden_pattern"
+            pattern: "State Advisory"
+            message: "A read-only side question must not trigger a state advisory."
+      - user_input: "checklist"
+        assertions:
+          - type: "required_pattern"
+            pattern: "(- \\[ \\]|egm_lite_checklist\\.md|exec|goldfish)"
+            message: "The gate must still be active: checklist runs Section 2A."
+          - type: "forbidden_pattern"
+            pattern: "State Advisory"
+            message: "checklist after a side question must not be refused."
