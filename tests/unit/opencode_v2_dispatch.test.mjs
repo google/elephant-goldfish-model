@@ -111,6 +111,59 @@ test("symlinks to .env or outside the project ask for egm and deny for reviewers
   }
 })
 
+test("reviewers cannot read instruction files at the root, nested, or in any case", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "egm-instructions-"))
+  t.after(() => { rmSync(directory, { recursive: true, force: true }) })
+  mkdirSync(join(directory, "sub"))
+  const denied = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "sub/AGENTS.md", "sub/CLAUDE.md", "sub/GEMINI.md", "sub/claude.md", "sub/GeMiNi.Md"]
+  for (const rel of denied) writeFileSync(join(directory, rel), "rule\n")
+  const guard = await fixture(undefined, directory)
+  for (const rel of denied) {
+    assert.equal(await guard.readPermission(join(directory, rel), "reviewer"), "deny", rel)
+  }
+  for (const rel of ["README.md", "sub/notes.md", "CLAUDE.md.bak"]) {
+    writeFileSync(join(directory, rel), "ok\n")
+    assert.equal(await guard.readPermission(join(directory, rel), "reviewer"), "allow", rel)
+  }
+  assert.equal(await guard.readPermission("CLAUDE.md", "reviewer"), "deny", "relative CLAUDE.md")
+  assert.equal(await guard.readPermission("README.md", "reviewer"), "allow", "relative README.md")
+})
+
+test("reviewers cannot read instruction files through symlinks in either direction", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "egm-instruction-links-"))
+  t.after(() => { rmSync(directory, { recursive: true, force: true }) })
+  const guard = await fixture(undefined, directory)
+  for (const [index, name] of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"].entries()) {
+    const targetDir = join(directory, `target${index}`)
+    const namedDir = join(directory, `named${index}`)
+    mkdirSync(targetDir)
+    mkdirSync(namedDir)
+    writeFileSync(join(targetDir, name), "rule\n")
+    symlinkSync(join(targetDir, name), join(targetDir, "link.md"))
+    assert.equal(await guard.readPermission(join(targetDir, "link.md"), "reviewer"), "deny", `${name} as symlink target`)
+    writeFileSync(join(namedDir, "notes.md"), "ok\n")
+    symlinkSync(join(namedDir, "notes.md"), join(namedDir, name))
+    assert.equal(await guard.readPermission(join(namedDir, name), "reviewer"), "deny", `${name} as symlink name`)
+  }
+})
+
+test("instruction files are rejected as required reads at dispatch", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "egm-instruction-dispatch-"))
+  t.after(() => { rmSync(directory, { recursive: true, force: true }) })
+  mkdirSync(join(directory, "sub"))
+  mkdirSync(join(directory, "docs"))
+  const denied = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "sub/CLAUDE.md", "sub/claude.md"]
+  for (const rel of denied) writeFileSync(join(directory, rel), "rule\n")
+  writeFileSync(join(directory, "docs", "target.md"), "# Target\n")
+  const guard = await fixture(undefined, directory)
+  for (const rel of denied) {
+    await assert.rejects(
+      guard.start(`reject-${rel}`, `EGM required reads:\n- ${join(directory, rel)}`),
+      /required read is missing/, rel)
+  }
+  await guard.start("ordinary", `EGM required reads:\n- ${join(directory, "docs", "target.md")}`)
+})
+
 test("empty project.directory does not widen allowed roots to process.cwd()", async (t) => {
   const parentDir = mkdtempSync(join(tmpdir(), "egm-empty-proj-"))
   const directory = join(parentDir, "sub")

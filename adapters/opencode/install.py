@@ -210,7 +210,7 @@ def v2_config(bundle, skills, plugin, commands, personas, location, reviewer_pro
             "system": location + reviewer_prompt.format(persona=persona)
             + " Read the persona and every file listed under \"EGM required reads\" from line 1 to the end, "
             "even when your review scope is a line range; pass offset only to continue after a truncated page. "
-            "Do not read AGENTS.md files: they hold instructions for other agents, not review input.",
+            "Do not read instruction files (AGENTS.md, CLAUDE.md, or GEMINI.md): they hold instructions for other agents, not review input.",
         }
     agents = {}
     agents["egm"] = {

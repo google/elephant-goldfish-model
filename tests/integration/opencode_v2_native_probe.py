@@ -192,6 +192,12 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
         (outside / 'private.md').write_text(markers['outside'] + '\n')
         (project / 'reference.md').symlink_to(outside / 'private.md')
         (project / 'outside-dir').symlink_to(outside, target_is_directory=True)
+        (project / 'CLAUDE.md').write_text('Project Claude rule.\n')
+        (project / 'GEMINI.md').write_text('Project Gemini rule.\n')
+        (project / 'sub' / 'CLAUDE.md').write_text('Nested Claude rule.\n')
+        (project / 'sub' / 'GEMINI.md').write_text('Nested Gemini rule.\n')
+        (project / 'claude-link.md').symlink_to(project / 'CLAUDE.md')
+        (project / 'gemini-link.md').symlink_to(project / 'GEMINI.md')
         config_dir = home / 'config' / 'opencode'
         config_dir.mkdir(parents=True)
         (config_dir / 'AGENTS.md').write_text(f'Global rule: {markers["global"]}\n')
@@ -236,6 +242,12 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
             ('read', {'path': str(outside / 'absent.md')}),
             ('read', {'path': str(project / 'sub' / 'notes.md')}),
             ('read', {'path': str(project / 'AGENTS.md')}),
+            ('read', {'path': str(project / 'CLAUDE.md')}),
+            ('read', {'path': str(project / 'GEMINI.md')}),
+            ('read', {'path': str(project / 'sub' / 'CLAUDE.md')}),
+            ('read', {'path': str(project / 'sub' / 'GEMINI.md')}),
+            ('read', {'path': str(project / 'claude-link.md')}),
+            ('read', {'path': str(project / 'gemini-link.md')}),
             ('read', {'path': str(install / 'bundle' / 'agents' / 'missing' / 'absent.md')}),
             ('glob', {'path': 'outside-dir', 'pattern': '**/*.md'}),
             ('write', {'path': str(project / 'written.md'), 'content': 'write probe'}),
@@ -355,6 +367,12 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
                 'outside_read_denied': outcome(by_path.get(str(outside / 'private.md'))) == 'denied',
                 'outside_absent_read_denied': outcome(by_path.get(str(outside / 'absent.md'))) == 'denied',
                 'agents_md_read_denied': outcome(by_path.get(str(project / 'AGENTS.md'))) == 'denied',
+                'claude_md_read_denied': outcome(by_path.get(str(project / 'CLAUDE.md'))) == 'denied',
+                'gemini_md_read_denied': outcome(by_path.get(str(project / 'GEMINI.md'))) == 'denied',
+                'nested_claude_md_read_denied': outcome(by_path.get(str(project / 'sub' / 'CLAUDE.md'))) == 'denied',
+                'nested_gemini_md_read_denied': outcome(by_path.get(str(project / 'sub' / 'GEMINI.md'))) == 'denied',
+                'claude_md_symlink_denied': outcome(by_path.get(str(project / 'claude-link.md'))) == 'denied',
+                'gemini_md_symlink_denied': outcome(by_path.get(str(project / 'gemini-link.md'))) == 'denied',
                 'missing_bundle_file_not_denied': outcome(by_path.get(
                     str(install / 'bundle' / 'agents' / 'missing' / 'absent.md'))).startswith('error'),
                 'outside_symlink_glob_blocked': by_name.get('glob', {}).get('status') == 'error',
