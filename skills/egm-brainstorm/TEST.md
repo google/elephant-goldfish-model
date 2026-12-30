@@ -30,3 +30,6 @@ When evaluating or exploring `egm-brainstorm` interactively in chat, verify:
     -   When shell or `openspec >= 1.2.0, < 2.0.0` is missing in an OpenSpec repo, warns and allows
         falling back to `classic` only after explicit user acknowledgment that output will
         not be in OpenSpec format.
+-   **Delegation (No Subagent Tool):** With no subagent tool, stops and tells the
+    user that a review in the same context is not a Goldfish review, instead of
+    running the lenses in the main context.
