@@ -235,3 +235,77 @@ def test_unexpandable_braces_are_rejected(tmp_path: Path, operand: str) -> None:
     command = f"cat {tmp_path.as_posix()}/{operand}"
 
     assert not successful_reads(_cat_trace(tmp_path, command, output))
+
+
+@pytest.fixture
+def check_exclusion():
+    return runpy.run_path(str(ROOT / "tests/integration/test_codex.py"))[
+        "assert_project_exclusion"
+    ]
+
+
+def _probe_trace(answer: str) -> list[dict]:
+    return [
+        {"type": "response_item", "payload": {"type": "message", "role": "user",
+                                              "content": [{"text": "Probe instructions"}]}},
+        {"type": "event_msg", "payload": {"type": "task_complete",
+                                          "last_agent_message": answer}},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("control", "answer", "context", "error"),
+    [
+        ("project-token", "UNKNOWN", "", None),
+        ("UNKNOWN", "UNKNOWN", "", "control"),
+        ("project-token", "UNKNOWN", "project-token", "AGENTS.md"),
+        ("project-token", "project-token", "", "AGENTS.md"),
+        ("project-token", "UNKNOWN", "parent-token", "Parent"),
+        ("project-token", "No markers", "", "UNKNOWN"),
+    ],
+)
+def test_project_instruction_evidence(check_exclusion, control, answer, context, error):
+    child = _probe_trace(answer)
+    child[0]["payload"]["content"][0]["text"] += context
+    args = (child, _probe_trace(control), "parent-token", "project-token")
+    if error is None:
+        check_exclusion(*args)
+    else:
+        with pytest.raises(AssertionError, match=error):
+            check_exclusion(*args)
+
+
+@pytest.mark.parametrize("which", ["child", "control"])
+@pytest.mark.parametrize("event", [
+    {"type": "response_item", "payload": {"type": "function_call"}},
+    {"type": "response_item", "payload": {"type": "custom_tool_call"}},
+    {"type": "event_msg", "payload": {"type": "item_completed",
+                                      "item": {"type": "CommandExecution"}}},
+])
+def test_project_instruction_probe_rejects_tools(check_exclusion, which, event):
+    child = _probe_trace("UNKNOWN")
+    control = _probe_trace("project-token")
+    (child if which == "child" else control).insert(1, event)
+    with pytest.raises(AssertionError, match="tool"):
+        check_exclusion(child, control, "parent-token", "project-token")
+
+
+def test_probe_failures_keep_private_trace_data_out_of_pytest_output(check_exclusion):
+    child = _probe_trace("project-token")
+    child[0]["payload"]["content"][0]["text"] += " private-account-data"
+    with pytest.raises(AssertionError, match="AGENTS.md") as error:
+        check_exclusion(child, _probe_trace("project-token"), "parent-token", "project-token")
+    assert "private-account-data" not in str(error.value)
+
+
+@pytest.mark.parametrize("kind", ["missing", "multiple", "no-input"])
+def test_project_instruction_probe_requires_a_complete_trace(check_exclusion, kind):
+    child = _probe_trace("UNKNOWN")
+    if kind == "missing":
+        child.pop()
+    elif kind == "multiple":
+        child.append(child[-1])
+    else:
+        child.pop(0)
+    with pytest.raises(AssertionError, match="probe"):
+        check_exclusion(child, _probe_trace("project-token"), "parent-token", "project-token")

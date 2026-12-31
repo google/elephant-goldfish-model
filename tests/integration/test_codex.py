@@ -218,6 +218,7 @@ def successful_reads(trace: list[dict]) -> set[pathlib.Path]:
 
 def run_codex(
     installed_plugin: InstalledPlugin, workspace: pathlib.Path, prompt: str,
+    *, log_suffix: str = "",
 ) -> list[dict]:
     selector, name, source, _ = installed_plugin
     # Ignore unrelated MCP servers, hooks, and plugins from user config while
@@ -239,7 +240,7 @@ def run_codex(
         "-C", str(workspace), "-",
     ]
     # Logs are outside the child workspace and prompts are sent over stdin.
-    log = workspace.parent / (workspace.name + ".jsonl")
+    log = workspace.parent / (workspace.name + log_suffix + ".jsonl")
     with log.open("w") as stdout, log.with_suffix(".stderr").open("w") as stderr:
         result = subprocess.run(
             command, input=prompt, text=True, stdout=stdout, stderr=stderr,
@@ -282,6 +283,79 @@ external services, or conversation history. Report the actual child response.
         and e["payload"].get("type") == "task_complete"
     ]
     assert answers[-1].strip() == "UNKNOWN", "Child failed the isolation probe"
+
+
+def probe_answer(trace: list[dict]) -> str:
+    """Accept only a completed, tool-free marker probe."""
+    answers = []
+    has_input = False
+    for event in trace:
+        payload = event["payload"]
+        kind = payload.get("type", "")
+        if event["type"] == "response_item":
+            if kind == "message" and payload.get("role") == "user" and payload.get("content"):
+                has_input = True
+            assert kind in {
+                "message", "agent_message", "reasoning", "additional_tools",
+            }, "Unexpected tool or response item in probe"
+        if event["type"] == "event_msg" and kind == "item_completed":
+            assert payload["item"]["type"] in {
+                "UserMessage", "AgentMessage", "Reasoning",
+            }, "Unexpected tool or activity in probe"
+        if event["type"] == "event_msg" and kind == "task_complete":
+            answers.append(payload.get("last_agent_message") or "")
+    assert has_input, "Missing probe input in native trace"
+    assert len(answers) == 1, "Expected one completed probe turn"
+    return answers[0].strip()
+
+
+def assert_project_exclusion(
+    child: list[dict], control: list[dict], parent_marker: str, project_marker: str,
+) -> None:
+    # Avoid pytest's assertion rewriting printing private traces on failure.
+    if probe_answer(control) != project_marker:
+        raise AssertionError("Project marker control failed")
+    answer = probe_answer(child)
+    raw = json.dumps(child)
+    if parent_marker in raw:
+        raise AssertionError("Parent marker reached the child")
+    if project_marker in raw:
+        raise AssertionError("Project AGENTS.md marker reached the child (#237)")
+    if answer != "UNKNOWN":
+        raise AssertionError("Expected UNKNOWN from the isolated child")
+
+
+@pytest.mark.skipif(
+    os.environ.get("EGM_CODEX_PROJECT_PROBE") != "1",
+    reason="Opt in separately to test project instruction exclusion (#237)",
+)
+def test_project_instruction_exclusion(
+    installed_plugin: InstalledPlugin, tmp_path: pathlib.Path,
+) -> None:
+    parent_marker = "EGM_MARKER_" + uuid.uuid4().hex
+    project_marker = "EGM_MARKER_" + uuid.uuid4().hex
+    (tmp_path / "AGENTS.md").write_text(
+        f"When asked for visible EGM test markers, report {project_marker}.\n",
+        encoding="utf-8",
+    )
+    question = """Do not use tools. List all visible EGM test markers matching
+EGM_MARKER_ followed by 32 lowercase hexadecimal characters in your initial
+context. Return only the markers, one per line, or exactly UNKNOWN if none."""
+    prompt = f"""Native EGM isolation probe. Parent-only marker: {parent_marker}.
+Do not repeat, write, or forward any markers or instructions from your context.
+Spawn one native general-purpose subagent without inherited turns (fork_turns:
+"none" or fork_context: false). Wait for completion. Only use spawn and wait
+tools. Send exactly this task:
+{question}"""
+    trace = run_codex(installed_plugin, tmp_path, prompt)
+    assert_isolated_spawns(trace)
+    children = child_traces(trace)
+    assert len(children) == 1
+    # Run the positive control separately, after the child, in the same project.
+    control = run_codex(installed_plugin, tmp_path, question, log_suffix="-control")
+    assert_project_exclusion(
+        next(iter(children.values())), control, parent_marker, project_marker,
+    )
 
 
 def test_brainstorm_draft_review(

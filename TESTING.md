@@ -143,6 +143,34 @@ marketplace afterward. It consumes authenticated Codex model usage. Record the
 release tag, source commit, archive checksum, host and model versions, and each
 result separately. A failed workflow or missing native evidence is not a pass.
 
+### Codex project instruction probe
+
+Does a fresh reviewer receive the project's `AGENTS.md`? The usual parent-turn
+test cannot answer this. Run the probe separately with an authenticated CLI.
+It uses model quota for a parent, one child and a separate control session.
+
+```sh
+EGM_CODEX_LIVE=1 EGM_CODEX_PROJECT_PROBE=1 \
+  pytest tests/integration/test_codex.py::test_project_instruction_exclusion -v
+```
+
+The test writes a random marker to a temporary project's `AGENTS.md` and
+puts a different marker in the parent prompt. The child must use no tools.
+After the child finishes, a separate session in the same directory must
+report the project marker without tools. Keep the native traces private.
+
+- **Pass** requires a successful control, neither marker in the child trace
+  and a child answer of `UNKNOWN`.
+- **Project marker control failed** means the test cannot establish that
+  the host loaded the file. Two `UNKNOWN` answers do not prove exclusion.
+- **Project AGENTS.md marker reached the child** reproduces
+  [#237](https://github.com/google/elephant-goldfish-model/issues/237).
+  This fails the opt-in test even if parent-turn isolation passed.
+
+The probe does not change or test the user's own `AGENTS.md`. To test a
+release, also set `EGM_CODEX_RELEASE_ZIP` as above. For offline checks,
+run `pytest tests/unit/test_codex_traces.py`.
+
 ---
 
 ## Harness Test Record
@@ -188,6 +216,7 @@ the supporting evidence and open issues.
 | ChatGPT Work | GPT-6.1 Sol, Light | 2026-10-22 | Pass; installed hashes verified | Completed | Completed | Nine native reviewers completed | Partial (UI only); #106 | Not tested; #106 | Fresh probe returned UNKNOWN. Artifact download/final audit and full child tool traces remain outstanding; #106. |
 | omp | v18.12.6 | 2026-10-27 | Pass (community install) | Not run | Not run | Not run | Not run | Not run | Community verification, not a fixture run: all seven skills discover and resolve via `skill://` in fresh headless sessions; all nine reviewer personas register as native `task` agents. TUI `/skill:` autocomplete for hidden skills unverified; end-to-end fixtures not run. Required manifest fixes: hyphenated skill directory names (underscore dirs are rejected by omp's validator) and no `$schema` key in `plugin.json` (omp's strict agent-plugins validation rejects `disable-model-invocation`); see #186. |
 | Muse | 1.4.14 | 2026-10-30 | Pass (local path install + approve) | Pass (fixture) | Pass (fixture) | Pass (fixture) | Pass | Not tested | Local install from a symlink-free copy of the worktree: plugin valid via Claude-compatible manifest; 7/7 skills valid with zero diagnostics and user-invocable-only activation; 9/9 agents trusted_enabled after approve; 9 tool projections unsupported (reviewers not tool-restricted); 29 validate warnings, 0 errors. Marketplace add discovers 0 plugins (Codex-catalog shadowing). End-to-end fixture (line-count design, `muse-wonder-1.0`, medium, headless `muse exec` in a temporary workspace, installed cache only; prompt named `docs/muse.md` because no skill routes there yet, [#252](https://github.com/google/elephant-goldfish-model/issues/252); approvals simulated up front, interactive approval gates not tested): brainstorm, draft, and uninterrupted review completed; 15 fresh-context reviewers completed (6 brainstorm + 9 stage reviewers across stages 5–9), stage reports sequential by timestamp, final design identical to the reviewed draft, no implementation code written. Isolation probe passed: fresh child returned `UNKNOWN` for a parent-only marker. Named reviewer agents are not spawnable in this runtime (spawn rejected `agent_definition_unavailable`), so every reviewer used the documented general-purpose fallback reading the installed persona first. Review findings on the fixture design are design findings, not workflow execution failures. Tested at commit `91407cf` (skills, agents, and manifests identical to the fixture source; guide and record wording expanded after the run). |
+| Codex CLI (v0.2.0 OpenAI ZIP) | 0.180.0 | 2026-12-26 | Pass | Not tested | Not tested | Not tested | Pass | Failed for project `AGENTS.md` (#237) | [Project probe](#codex-project-instruction-probe) on macOS arm64, `gpt-6.3-astra` at medium effort. The child and control returned the project marker without tools. The parent marker was absent from the child trace. |
 
 Muse 1.4.15 (R8339.1), tested on 2026-11-21 at `8414530`, validated, installed,
 and exposed seven skills and ten trusted agent definitions. The headless

@@ -219,9 +219,9 @@ reports that Codex CLI 0.166.0 supplied project and user `AGENTS.md` files
 despite `fork_turns: "none"`. For Antigravity CLI, the same issue reports
 project `AGENTS.md` and `GEMINI.md` in reviewer context. These are reported
 host-instruction leaks, not evidence that parent conversation turns leaked.
-The Codex test and recorded Antigravity run check parent-turn isolation only;
-neither verifies instruction-file exclusion. No host-specific exclusion
-control is verified here for Codex or Antigravity.
+On Codex CLI 0.180.0, the separate [project instruction probe](https://github.com/google/elephant-goldfish-model/blob/main/TESTING.md#codex-project-instruction-probe)
+reproduced the project `AGENTS.md` leak. The child returned the file marker
+without tools. Its trace contained no parent-turn marker.
 
 To test that exclusion, put a benign instruction marker only in a host
 instruction file, such as `AGENTS.md` or `GEMINI.md`. Have the marker tell the
@@ -232,7 +232,7 @@ or after the reviewer run. Ask the reviewer to list every marker it can see
 without using tools. Inspect both
 the reviewer report and the child transcript to confirm no tool calls ran and
 the token does not appear. Record the result separately for each host and
-version. Those results are not recorded here.
+version.
 
 **Claude Cowork** ([#105](https://github.com/google/elephant-goldfish-model/issues/105)) and **ChatGPT Work** ([#106](https://github.com/google/elephant-goldfish-model/issues/106)) have working installation paths with open cloud trace verification gaps. The README's prefix guidance covers only Antigravity (agy CLI), Claude Code, and Codex. For ChatGPT workspace imports, the skills are reached through `@egm` (see [ChatGPT](codex.md#chatgpt)); the command form in Claude Cowork is not recorded yet.
 
