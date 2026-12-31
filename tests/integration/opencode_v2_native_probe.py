@@ -387,7 +387,8 @@ def run(scenario: str, source: Path, binary: Path, output: Path, port: int) -> d
         if scenario == 'empty':
             checks.update({
                 'required_reads_completed': all(outcome(by_path.get(str(p))) == 'completed' for p in (persona, target, standard)),
-                'empty_review_rejected': 'EGM: incomplete review' in first_result and 'returned no review text' in first_result,
+                # OpenCode 2.6 retries an empty reply itself and then ends the reviewer as an error.
+                'empty_review_rejected': 'EGM: incomplete review' in first_result and 'ended as error' in first_result,
             })
         if scenario in ('undeclared', 'unguarded'):
             # Without the guard plugin the reviewers are not registered.
