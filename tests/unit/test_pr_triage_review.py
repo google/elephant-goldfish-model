@@ -1479,7 +1479,7 @@ def test_coerce_positive_line_handles_unicode_digits() -> None:
   assert review_pr._coerce_positive_line("   ") == 0
   assert review_pr._coerce_positive_line("\u00b2") == 0
   assert review_pr._coerce_positive_line("\u00b3") == 0
-  assert review_pr._coerce_positive_line("\u0661") == 0
+  assert review_pr._coerce_positive_line("\u0661") == 1
   assert review_pr._coerce_positive_line(None) == 0
   assert review_pr._coerce_positive_line(True) == 0
   assert review_pr._coerce_positive_line(1.5) == 0

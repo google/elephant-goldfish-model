@@ -817,7 +817,7 @@ def _coerce_positive_line(value: Any) -> int:
     return value if value > 0 else 0
   if isinstance(value, str):
     stripped = value.strip()
-    if stripped.isascii() and stripped.isdigit():
+    if stripped.isdigit():
       try:
         parsed = int(stripped)
       except ValueError:
