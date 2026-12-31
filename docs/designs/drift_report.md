@@ -158,7 +158,7 @@ The drift detection skill is implemented across the following files:
 | `resources/formats/resolver.md` | Format Resolver | Selects the active Format Module(s) and rejects excluded or archived paths. |
 | `resources/formats/*.md` | Format Modules | Per-format `## Drift Scope` and Scratch Reports contracts loaded dynamically by `resolver.md`. |
 | `skills/egm-drift-report/SKILL.md` | Skill Definition | Implements `/egm-drift-report` sequential document scanner, hybrid gate, divergence heuristics analyzer, and report generator delegating format specifics to Format Modules. |
-| `skills/egm-drift-report/TEST.md` | Manual Test Plan | Manual checklist covering single-format and hybrid drift checks, format-defined annotations, and excluded-path rejection. |
+| `skills/egm-drift-report/TEST.md` | Manual Test Plan | Manual checklist covering single-format and hybrid drift checks, format-defined annotations, and excluded-path rejection, plus the protocol steps to verify interactively. `tests/unit/test_drift_report_scenarios.py` checks the missing-directory and no-drift scenarios against sample replies. |
 | `skills/egm-drift-report/test_scenarios.yaml` | Evaluation Scenario | Defines drift evaluation scenarios (validated structurally by `tests/unit/test_scenario_coverage.py` without running a model; live model evals run opt-in via `tools/managed_agents_eval`). |
 
 ## References
