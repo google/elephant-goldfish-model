@@ -1464,3 +1464,48 @@ def test_repo_inventory_skips_claude_code_worktrees(tmp_path: pathlib.Path) -> N
   (worktree / "a.md").write_text("a\n", encoding="utf-8")
 
   assert review_pr.collect_repo_inventory(tmp_path) == ("- a.md", {"a.md"})
+
+
+def test_coerce_positive_line_handles_unicode_digits() -> None:
+  import review_pr
+
+  assert review_pr._coerce_positive_line(5) == 5
+  assert review_pr._coerce_positive_line("5") == 5
+  assert review_pr._coerce_positive_line(0) == 0
+  assert review_pr._coerce_positive_line(-3) == 0
+  assert review_pr._coerce_positive_line("0") == 0
+  assert review_pr._coerce_positive_line("-3") == 0
+  assert review_pr._coerce_positive_line("") == 0
+  assert review_pr._coerce_positive_line("   ") == 0
+  assert review_pr._coerce_positive_line("\u00b2") == 0
+  assert review_pr._coerce_positive_line("\u00b3") == 0
+  assert review_pr._coerce_positive_line("\u0661") == 1
+  assert review_pr._coerce_positive_line(None) == 0
+  assert review_pr._coerce_positive_line(True) == 0
+  assert review_pr._coerce_positive_line(1.5) == 0
+  assert review_pr._coerce_positive_line([]) == 0
+  assert review_pr._coerce_positive_line({}) == 0
+  assert review_pr._coerce_positive_line("1.5") == 0
+  assert review_pr._coerce_positive_line("+5") == 0
+
+  normalized = review_pr.normalize_findings([
+      {"severity": "Major", "path": "a/b.py", "line": "\u00b2",
+       "summary": "x", "fix": "y"}
+  ])
+  assert normalized == [
+      {"severity": "Major", "path": "a/b.py", "line": 0,
+       "summary": "x", "fix": "y", "suggestion": ""}
+  ]
+
+
+def test_retry_delay_seconds_handles_unicode_retry_after() -> None:
+  import review_pr
+
+  headers = {"Retry-After": "\u00b2"}
+  assert review_pr._retry_delay_seconds(0, headers) == float(min(8, 2 ** 0))
+
+  ascii_headers = {"Retry-After": "3"}
+  assert review_pr._retry_delay_seconds(0, ascii_headers) == 3.0
+
+  empty_headers = {"Retry-After": ""}
+  assert review_pr._retry_delay_seconds(0, empty_headers) == 1.0

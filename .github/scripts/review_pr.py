@@ -818,7 +818,10 @@ def _coerce_positive_line(value: Any) -> int:
   if isinstance(value, str):
     stripped = value.strip()
     if stripped.isdigit():
-      parsed = int(stripped)
+      try:
+        parsed = int(stripped)
+      except ValueError:
+        return 0
       return parsed if parsed > 0 else 0
   return 0
 
@@ -1174,8 +1177,12 @@ def _retry_delay_seconds(
 ) -> float:
   if headers:
     retry_after = headers.get("Retry-After") or headers.get("retry-after") or ""
-    if retry_after.strip().isdigit():
-      return min(15.0, max(1.0, float(int(retry_after.strip()))))
+    stripped_retry_after = retry_after.strip()
+    if stripped_retry_after.isascii() and stripped_retry_after.isdigit():
+      try:
+        return min(15.0, max(1.0, float(int(stripped_retry_after))))
+      except ValueError:
+        pass
   return float(min(8, 2**attempt))
 
 
