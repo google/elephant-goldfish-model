@@ -163,7 +163,25 @@ Reviewers cannot open URLs. Do not pass documentation URLs in
 workspace and pass that path instead.
 
 Normal subagents exclude parent conversation history. `omitClaudeMd` additionally
-excludes user/project/local instruction files, but managed policies still apply.
+excludes startup instruction files (root `CLAUDE.md`, `CLAUDE.local.md`, and
+unconditional `.claude/rules/*.md`), though managed policies still apply. In
+[#727](https://github.com/google/elephant-goldfish-model/issues/727) (Claude Code
+2.1.352), auto memory and project skill descriptions were also absent at startup
+for the reviewer adapter (without isolating whether `omitClaudeMd` excluded
+them), and the following context could still reach a reviewer:
+
+- **Recent git commit subjects** in the git status snapshot at startup. Users can
+  disable this session-wide with `"includeGitInstructions": false` in Claude Code
+  settings.
+- **`SubagentStart` hook `additionalContext`**. Hooks receive the namespaced
+  `agent_type` and can skip `egm:egm-*` reviewers (or `<plugin>:egm-*` for a
+  uniquely named `--plugin-dir` copy).
+- **Subdirectory instruction files** (`CLAUDE.md` and `CLAUDE.local.md`) when a
+  reviewer reads files under those directories (such as `docs/designs/`).
+- **Path-scoped `.claude/rules/` files** when a reviewer reads any file
+  matching their `paths` pattern, including root files.
+- **MCP server instructions** loaded after the reviewer's first tool call.
+
 This is context and tool isolation, not filesystem isolation: reviewers can read
 accessible files. Pass any required review constraints explicitly and keep
 unrelated history, logs, and memory out of the review task.

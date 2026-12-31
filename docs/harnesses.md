@@ -214,7 +214,11 @@ the repository root. On shell-less profiles (such as the experimental
   canonical `openspec/specs/` regardless of shell or CLI availability.
 
 Claude reviewer adapters set `omitClaudeMd: true`; see the
-[Claude integration](claude.md#reviewer-isolation). For Codex, issue [#237](https://github.com/google/elephant-goldfish-model/issues/237)
+[Claude integration](claude.md#reviewer-isolation). Issue
+[#727](https://github.com/google/elephant-goldfish-model/issues/727) reports that
+recent git commit subjects, `SubagentStart` hook context, subdirectory
+`CLAUDE.md`/path-scoped rules loaded on file read, and MCP server instructions
+after the first tool call can still reach Claude Code reviewers. For Codex, issue [#237](https://github.com/google/elephant-goldfish-model/issues/237)
 reports that Codex CLI 0.166.0 supplied project and user `AGENTS.md` files
 despite `fork_turns: "none"`. For Antigravity CLI, the same issue reports
 project `AGENTS.md` and `GEMINI.md` in reviewer context. These are reported
