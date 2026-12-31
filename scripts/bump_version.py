@@ -18,6 +18,8 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
+import tempfile
 
 from prepare_release import HOST_MANIFESTS, tag_version
 
@@ -40,6 +42,45 @@ def _edited(relative: str, text: str, version: str) -> str:
     if json.loads(updated) != {**json.loads(text), "version": version}:
         raise ValueError(f"{relative}: version field could not be replaced safely")
     return updated
+
+
+def _write_manifests(root: Path, updated: dict[str, str]) -> None:
+    """Stage all writes and keep byte-for-byte backups until every replace succeeds."""
+    staging = Path(tempfile.mkdtemp(prefix=".egm-bump-", dir=root))
+    staged = []
+    replaced = []
+    failures = []
+    try:
+        for relative, text in updated.items():
+            path = (root / relative).resolve(strict=True)
+            # A rename can bypass a read-only file's permissions on POSIX.
+            path.open("r+b").close()
+            backup = staging / relative
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, backup)
+            candidate = backup.with_suffix(".new")
+            candidate.write_text(text, encoding="utf-8")
+            shutil.copymode(path, candidate)
+            staged.append((path, candidate, backup))
+
+        for path, candidate, backup in staged:
+            candidate.replace(path)
+            replaced.append((path, backup))
+    except OSError as error:
+        for path, backup in reversed(replaced):
+            try:
+                backup.replace(path)
+            except OSError as restore_error:
+                failures.append(f"{path}: {restore_error}")
+        if failures:
+            raise OSError(
+                f"{error}. Rollback failed for {', '.join(failures)}. "
+                f"Originals retained in {staging}"
+            ) from error
+        raise
+    finally:
+        if not failures:
+            shutil.rmtree(staging)
 
 
 def bump(root: Path, tag: str) -> list[str]:
@@ -67,8 +108,7 @@ def bump(root: Path, tag: str) -> list[str]:
     if _release(version) <= _release(current):
         raise ValueError(f"Tag {tag} must be newer than the current version {current}")
     updated = {name: _edited(name, text, version) for name, text in sources.items()}
-    for relative, text in updated.items():
-        (root / relative).write_text(text, encoding="utf-8")
+    _write_manifests(root, updated)
     return list(updated)
 
 
