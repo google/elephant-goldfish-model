@@ -228,14 +228,15 @@ test("a rejected parallel dispatch cleans up its tentative hold without clearing
   await assert.rejects(guard.write("write"), /reviewer is incomplete/)
 })
 
-async function trackedFixture(reviewText = "Review complete") {
+async function trackedFixture(reviewText = "Review complete", directory = process.cwd()) {
   const tool = {}, session = {}, permission = {}
   const children = new Map()
   const getCalls = new Map()
+  const contextCalls = new Map()
   const options = { primary: "egm", bundle, reviewers: { reviewer: persona }, agents: { reviewer: {} } }
   await guard.setup({
     options,
-    location: { directory: process.cwd() },
+    location: { directory },
     agent: { transform() {} },
     permission: { hook(name, fn) { permission[name] = fn } },
     tool: { hook(name, fn) { tool[name] = fn } },
@@ -247,19 +248,21 @@ async function trackedFixture(reviewText = "Review complete") {
         return child ? { agent: child.agent } : {}
       },
       context: async ({ sessionID }) => {
+        contextCalls.set(sessionID, (contextCalls.get(sessionID) ?? 0) + 1)
         const child = children.get(sessionID)
+        const reads = [{ path: persona, lines }, ...(child?.extraReads ?? [])]
         return [
           ...(child ? [{ type: "user", text: child.prompt }] : []),
           {
             type: "assistant",
             content: [
               { type: "text", text: reviewText },
-              {
+              ...reads.map(({ path, lines: count }) => ({
                 type: "tool", name: "read", state: {
-                  status: "completed", input: { path: persona },
-                  content: [{ type: "text", text: `Read file ${persona}, lines 1-${lines}` }],
+                  status: "completed", input: { path },
+                  content: [{ type: "text", text: `Read file ${path}, lines 1-${count}` }],
                 },
-              },
+              })),
             ],
           },
         ]
@@ -268,14 +271,15 @@ async function trackedFixture(reviewText = "Review complete") {
   })
   return {
     getCount: (sessionID) => getCalls.get(sessionID) ?? 0,
+    contextCount: (sessionID) => contextCalls.get(sessionID) ?? 0,
     async before(sessionID, id, prompt = "EGM required reads:") {
       const event = { agent: "egm", sessionID, id, tool: "subagent", input: { agent: "reviewer", prompt } }
       await tool["execute.before"](event)
       return event
     },
-    async start(sessionID, id, prompt = "EGM required reads:") {
+    async start(sessionID, id, prompt = "EGM required reads:", extraReads = []) {
       const event = await this.before(sessionID, id, prompt)
-      children.set(`ses_${id}`, { agent: "reviewer", prompt })
+      children.set(`ses_${id}`, { agent: "reviewer", prompt, extraReads })
       await tool["execute.after"]({ ...event, status: "completed", result: { metadata: { sessionID: `ses_${id}`, status: "running" } } })
     },
     async finish(sessionID, id, state = "completed", body = "review") {
@@ -299,59 +303,146 @@ async function trackedFixture(reviewText = "Review complete") {
   }
 }
 
-test("checked results evict child awaiting, verdict, and directory state while duplicate deliveries stay idempotent", async () => {
+test("checked results evict child awaiting and directory state while caching verdicts across replays", async () => {
   const g = await trackedFixture()
 
-  // Complete review: first delivery checks and evicts; duplicate delivery stays identical.
+  // Complete review: first delivery checks and evicts awaiting/directory; replay reuses cached verdict.
   await g.start("parent-ok", "ok1")
   const okFirst = await g.finish("parent-ok", "ok1")
   assert.match(okFirst, /\nreview\n/)
   await g.write("parent-ok")
   const okGetsAfterFirst = g.getCount("ses_ok1")
+  const okContextsAfterFirst = g.contextCount("ses_ok1")
   const okSecond = await g.finish("parent-ok", "ok1")
   assert.equal(okSecond, okFirst)
-  assert.ok(g.getCount("ses_ok1") > okGetsAfterFirst, "duplicate check reconstructs child after eviction")
+  assert.equal(g.getCount("ses_ok1"), okGetsAfterFirst, "replayed result reuses cached verdict without session.get")
+  assert.equal(g.contextCount("ses_ok1"), okContextsAfterFirst, "replayed result reuses cached verdict without session.context")
   await g.write("parent-ok")
   const okGetsBeforeRead = g.getCount("ses_ok1")
   await g.readPermission("ses_ok1", persona, "reviewer")
-  assert.equal(g.getCount("ses_ok1"), okGetsBeforeRead + 1, "child directory was evicted after duplicate check")
+  assert.equal(g.getCount("ses_ok1"), okGetsBeforeRead + 1, "child directory was evicted after first check")
 
-  // Failed review: first delivery uses awaiting without session.get; duplicate reconstructs identically.
+  // Failed review: first delivery uses awaiting without session.get; replay reuses cached verdict.
   await g.start("parent-fail", "fail1")
   const failFirst = await g.finish("parent-fail", "fail1", "failed")
   assert.match(failFirst, /EGM: incomplete review/)
   assert.equal(g.getCount("ses_fail1"), 0)
+  assert.equal(g.contextCount("ses_fail1"), 0)
   await assert.rejects(g.write("parent-fail"), /reviewer is incomplete/)
   const failSecond = await g.finish("parent-fail", "fail1", "failed")
   assert.equal(failSecond, failFirst)
-  assert.equal(g.getCount("ses_fail1"), 1, "duplicate failed result reconstructs via session.get after awaiting eviction")
+  assert.equal(g.getCount("ses_fail1"), 0, "replayed failed result reuses cached verdict without session.get")
+  assert.equal(g.contextCount("ses_fail1"), 0, "replayed failed result reuses cached verdict without session.context")
   await assert.rejects(g.write("parent-fail"), /reviewer is incomplete/)
 
   // After retry succeeds, re-delivering the old failed result stays identical without re-blocking writes.
   await g.start("parent-fail", "retry1")
   assert.match(await g.finish("parent-fail", "retry1"), /\nreview\n/)
   assert.equal(await g.finish("parent-fail", "fail1", "failed"), failFirst)
+  assert.equal(g.getCount("ses_fail1"), 0)
+  assert.equal(g.contextCount("ses_fail1"), 0)
   await g.write("parent-fail")
 
-  // Incomplete review (missing required file): duplicate delivery returns the exact same notice.
+  // Incomplete review (missing required file): replay returns the exact same cached notice.
   await g.start("parent-inc", "inc1", `EGM required reads:\n- ${persona}\n- ${standard}`)
   const incFirst = await g.finish("parent-inc", "inc1")
   assert.match(incFirst, /EGM: incomplete review/)
   assert.ok(incFirst.includes(standard))
   const incGetsAfterFirst = g.getCount("ses_inc1")
+  const incContextsAfterFirst = g.contextCount("ses_inc1")
   const incSecond = await g.finish("parent-inc", "inc1")
   assert.equal(incSecond, incFirst)
-  assert.ok(g.getCount("ses_inc1") > incGetsAfterFirst)
+  assert.equal(g.getCount("ses_inc1"), incGetsAfterFirst)
+  assert.equal(g.contextCount("ses_inc1"), incContextsAfterFirst)
   await assert.rejects(g.write("parent-inc"), /reviewer is incomplete/)
 
-  // Empty review text: duplicate delivery returns the exact same notice.
+  // Empty review text: replay returns the exact same cached notice.
   const emptyGuard = await trackedFixture("")
   await emptyGuard.start("parent-empty", "empty1")
   const emptyFirst = await emptyGuard.finish("parent-empty", "empty1")
   assert.match(emptyFirst, /returned no review text/)
   const emptyGetsAfterFirst = emptyGuard.getCount("ses_empty1")
+  const emptyContextsAfterFirst = emptyGuard.contextCount("ses_empty1")
   assert.equal(await emptyGuard.finish("parent-empty", "empty1"), emptyFirst)
-  assert.ok(emptyGuard.getCount("ses_empty1") > emptyGetsAfterFirst)
+  assert.equal(emptyGuard.getCount("ses_empty1"), emptyGetsAfterFirst)
+  assert.equal(emptyGuard.contextCount("ses_empty1"), emptyContextsAfterFirst)
+})
+
+test("replayed completed results stay valid after a required file grows and verdicts stay LRU-bounded", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "egm-verdicts-"))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const doc = join(directory, "design.md")
+  writeFileSync(doc, "# Design\nInitial draft\n")
+
+  const g = await trackedFixture("Review complete", directory)
+  const prompt = `EGM required reads:\n- ${doc}`
+  const extraReads = [{ path: doc, lines: 2 }]
+
+  // First completed delivery verifies against initial 2-line file and caches verdict.
+  await g.start("parent-grow", "grow1", prompt, extraReads)
+  const first = await g.finish("parent-grow", "grow1")
+  assert.match(first, /\nreview\n/)
+  await g.write("parent-grow")
+  const getsAfterFirst = g.getCount("ses_grow1")
+  const contextsAfterFirst = g.contextCount("ses_grow1")
+
+  // Later in the session the design doc grows; replaying the earlier result must keep the cached completed verdict.
+  writeFileSync(doc, "# Design\nInitial draft\nAdded section after review\nMore detail\n")
+  const replayed = await g.finish("parent-grow", "grow1")
+  assert.equal(replayed, first)
+  assert.equal(g.getCount("ses_grow1"), getsAfterFirst, "replay must not re-fetch session")
+  assert.equal(g.contextCount("ses_grow1"), contextsAfterFirst, "replay must not re-read child context")
+  await g.write("parent-grow")
+
+  // Verdicts cache is LRU-bounded by maxAwaiting (256 * 1 reviewer = 256).
+  const docLru = join(directory, "lru-design.md")
+  writeFileSync(docLru, "# Design\nInitial draft\n")
+  const lruGuard = await trackedFixture("Review complete", directory)
+  const lruPrompt = `EGM required reads:\n- ${docLru}`
+  const lruReads = [{ path: docLru, lines: 2 }]
+
+  await lruGuard.start("verdict-0", "v0", lruPrompt, lruReads)
+  assert.match(await lruGuard.finish("verdict-0", "v0"), /\nreview\n/)
+  await lruGuard.start("verdict-hot", "vhot", lruPrompt, lruReads)
+  assert.match(await lruGuard.finish("verdict-hot", "vhot"), /\nreview\n/)
+
+  const hotGetsAfterFirst = lruGuard.getCount("ses_vhot")
+  const hotContextsAfterFirst = lruGuard.contextCount("ses_vhot")
+
+  for (let i = 1; i <= 260; i++) {
+    if (i === 150) {
+      assert.match(await lruGuard.finish("verdict-hot", "vhot"), /\nreview\n/)
+      assert.equal(lruGuard.getCount("ses_vhot"), hotGetsAfterFirst)
+      assert.equal(lruGuard.contextCount("ses_vhot"), hotContextsAfterFirst)
+    }
+    await lruGuard.start(`verdict-${i}`, `v${i}`, lruPrompt, lruReads)
+    assert.match(await lruGuard.finish(`verdict-${i}`, `v${i}`), /\nreview\n/)
+  }
+
+  const oldestGetsBefore = lruGuard.getCount("ses_v0")
+  const oldestContextsBefore = lruGuard.contextCount("ses_v0")
+  const newestGetsBefore = lruGuard.getCount("ses_v260")
+  const newestContextsBefore = lruGuard.contextCount("ses_v260")
+
+  // Grow docLru so an evicted verdict visibly re-evaluates while cached verdicts stay valid.
+  writeFileSync(docLru, "# Design\nInitial draft\nExpanded later\nFourth line\n")
+
+  assert.match(await lruGuard.finish("verdict-hot", "vhot"), /\nreview\n/)
+  assert.equal(lruGuard.getCount("ses_vhot"), hotGetsAfterFirst, "recently touched verdict stays cached")
+  assert.equal(lruGuard.contextCount("ses_vhot"), hotContextsAfterFirst)
+
+  assert.match(await lruGuard.finish("verdict-260", "v260"), /\nreview\n/)
+  assert.equal(lruGuard.getCount("ses_v260"), newestGetsBefore, "most recent verdict stays cached")
+  assert.equal(lruGuard.contextCount("ses_v260"), newestContextsBefore)
+
+  const evicted = await lruGuard.finish("verdict-0", "v0")
+  assert.match(evicted, /EGM: incomplete review/)
+  assert.ok(evicted.includes(docLru))
+  assert.ok(lruGuard.getCount("ses_v0") > oldestGetsBefore, "oldest untouched verdict was evicted")
+  assert.ok(lruGuard.contextCount("ses_v0") > oldestContextsBefore, "evicted verdict fell back to context re-evaluation")
+  const evictedGetsBeforeRead = lruGuard.getCount("ses_v0")
+  await lruGuard.readPermission("ses_v0", persona, "reviewer")
+  assert.equal(lruGuard.getCount("ses_v0"), evictedGetsBeforeRead + 1, "child directory was evicted again after re-evaluation")
 })
 
 test("completed and rejected dispatch cycles do not retain empty open or live entries", async () => {

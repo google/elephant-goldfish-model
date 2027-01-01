@@ -169,8 +169,10 @@ export default {
     const open = new Map<string, Set<Dispatch>>()
 
     type Review = { agent: string; prompt: unknown }
+    type Verdict = { agent: string; reasons: string[] }
     // Reviewers still running when their dispatch returned (child sessionID -> dispatch).
     const awaiting = new Map<string, Review & { sessionID: string; dispatch: Dispatch }>()
+    const verdicts = new Map<string, Verdict>()
     const release = (sessionID: string, dispatch: Dispatch) => {
       const pending = open.get(sessionID)
       if (!pending) return
@@ -238,17 +240,24 @@ export default {
       const envelope = RESULT.exec(text)
       if (!envelope) return text
       const [, child, state, attributes] = envelope
-      const review = await reviewOf(child)
-      if (!review) return text
-      const reasons = state === "completed" ? await incomplete(child, review) : [`ended as ${state}`]
+      let verdict = verdicts.get(child)
+      if (verdict) {
+        touch(verdicts, child, verdict, maxAwaiting)
+      } else {
+        const review = await reviewOf(child)
+        if (!review) return text
+        const reasons = state === "completed" ? await incomplete(child, review) : [`ended as ${state}`]
+        verdict = verdicts.get(child) ?? { agent: review.agent, reasons }
+        touch(verdicts, child, verdict, maxAwaiting)
+      }
       const pending = awaiting.get(child)
       if (pending?.sessionID === sessionID) {
-        finish(sessionID, pending.dispatch, reasons)
+        finish(sessionID, pending.dispatch, verdict.reasons)
         awaiting.delete(child)
       }
       if (!pending || pending.sessionID === sessionID) directories.delete(child)
-      if (!reasons.length) return text
-      return `<background-result kind="subagent" sessionID="${child}" state="${state}"${attributes}>\n${noticeFor(review.agent, reasons)}\n</background-result>`
+      if (!verdict.reasons.length) return text
+      return `<background-result kind="subagent" sessionID="${child}" state="${state}"${attributes}>\n${noticeFor(verdict.agent, verdict.reasons)}\n</background-result>`
     }
 
     const contextHook = isolate(true)
