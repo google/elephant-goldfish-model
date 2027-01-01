@@ -654,6 +654,95 @@ class ClientTest(unittest.TestCase):
     self.assertIsNotNone(eof_outcome.error_message)
     self.assertIn("prematurely", eof_outcome.error_message or "")
 
+  def test_sse_error_frames_reject_non_object_json_and_redact_secrets(
+      self,
+  ) -> None:
+    client = ma_client.ClaudeManagedAgentsClient(
+        project_id="test-project-123",
+        workspace_id="wrkspc_test01",
+        base_origin=self.base_origin,
+        token_provider=lambda: "tok_test_jdoe",
+    )
+    idle_frame = (
+        "session.status_idle",
+        json.dumps({
+            "type": "session.status_idle",
+            "id": "i_after_err",
+            "stop_reason": {"type": "end_turn"},
+        }),
+    )
+    secret = "sse_secret_tok_do_not_leak"
+
+    non_object_cases = (
+        (
+            json.dumps(f"gateway overloaded: Bearer {secret}"),
+            "gateway overloaded",
+            True,
+        ),
+        (
+            json.dumps(["rate_limited", f"Bearer {secret}"]),
+            "rate_limited",
+            True,
+        ),
+        ("503", "503", False),
+        ("null", "null", False),
+    )
+    for raw_data, expected_detail, has_secret in non_object_cases:
+      with self.subTest(raw_data=raw_data):
+        self.state.sse_streams = [[("error", raw_data), idle_frame]]
+        outcome = client.run_eval_session(
+            agent_id="agent_test01",
+            environment_id="env_test01",
+            turns=["Hello"],
+        )
+        message = outcome.error_message or ""
+        self.assertIn("SSE error frame for sess_test01:", message)
+        self.assertIn(expected_detail, message)
+        self.assertNotIn(secret, message)
+        if has_secret:
+          self.assertIn("Bearer [REDACTED]", message)
+
+    redaction_frames = (
+        (
+            "error",
+            f"proxy error\ndata: Authorization: Bearer {secret}",
+            "SSE error frame for sess_test01:",
+        ),
+        (
+            "session.error",
+            json.dumps({
+                "type": "session.error",
+                "error": {"message": f"Upstream rejected Bearer {secret}"},
+            }),
+            "SSE session error for sess_test01:",
+        ),
+    )
+    for ev_name, raw_data, expected_prefix in redaction_frames:
+      with self.subTest(ev_name=ev_name):
+        self.state.sse_streams = [[(ev_name, raw_data)]]
+        outcome = client.run_eval_session(
+            agent_id="agent_test01",
+            environment_id="env_test01",
+            turns=["Hello"],
+        )
+        message = outcome.error_message or ""
+        self.assertIn(expected_prefix, message)
+        self.assertIn("Bearer [REDACTED]", message)
+        self.assertNotIn(secret, message)
+        self.assertNotIn("\n", message)
+
+    with mock.patch.object(
+        ma_client.urllib.request,
+        "urlopen",
+        side_effect=urllib.error.URLError(f"reset with Bearer {secret}"),
+    ):
+      with self.assertRaises(ma_client.ClaudeManagedAgentsError) as err_ctx:
+        client._iter_sse_events("sess_test01")
+    stream_err = str(err_ctx.exception)
+    self.assertIn("SSE stream failed for sess_test01:", stream_err)
+    self.assertIn("Bearer [REDACTED]", stream_err)
+    self.assertNotIn(secret, stream_err)
+
   def test_gcloud_fallback_and_error_branches(self) -> None:
     with tempfile.TemporaryDirectory() as tmp_dir:
       tmp_path = pathlib.Path(tmp_dir)
