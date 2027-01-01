@@ -849,19 +849,35 @@ class ClaudeManagedAgentsClient:
         parsed = json.loads(payload_str)
       except json.JSONDecodeError as exc:
         if ev_name == "error":
+          detail = _sanitize_error_text(payload_str) or "empty payload"
           raise ClaudeManagedAgentsError(
-              f"SSE error frame for {session_id}: {payload_str}"
+              f"SSE error frame for {session_id}: {detail}"
           ) from exc
         return False, None
 
       if not isinstance(parsed, dict):
+        if ev_name == "error":
+          raw_detail = (
+              parsed
+              if isinstance(parsed, str) and parsed.strip()
+              else payload_str
+          )
+          detail = _sanitize_error_text(raw_detail) or "empty payload"
+          raise ClaudeManagedAgentsError(
+              f"SSE error frame for {session_id}: {detail}"
+          )
         return False, None
 
       ev_type = str(parsed.get("type") or ev_name)
       if ev_name == "error" or ev_type in ("error", "session.error"):
         err_detail = parsed.get("error") or parsed.get("message") or parsed
+        if isinstance(err_detail, str):
+          raw_err = err_detail if err_detail.strip() else json.dumps(parsed)
+        else:
+          raw_err = json.dumps(err_detail)
+        detail = _sanitize_error_text(raw_err) or "empty payload"
         raise ClaudeManagedAgentsError(
-            f"SSE session error for {session_id}: {err_detail}"
+            f"SSE session error for {session_id}: {detail}"
         )
       terminal = ev_type in ("session.status_idle", "session.status_terminated")
       return terminal, (ev_name, parsed)
@@ -938,8 +954,9 @@ class ClaudeManagedAgentsClient:
         TimeoutError,
         OSError,
     ) as exc:
+      detail = _sanitize_error_text(str(exc)) or type(exc).__name__
       raise ClaudeManagedAgentsError(
-          f"SSE stream failed for {session_id}: {exc}"
+          f"SSE stream failed for {session_id}: {detail}"
       ) from exc
 
     if not saw_terminal:
